@@ -1,0 +1,590 @@
+{
+  "datasets": [
+    {
+      "name": "d10_audit_activity",
+      "displayName": "Audit Activity",
+      "queryLines": [
+        "WITH scoped AS (\n",
+        " SELECT event_date, action_name, service_name, to_json(user_identity) AS identity_key\n",
+        " FROM system.access.audit WHERE event_date BETWEEN date_sub(current_date(),29) AND current_date()\n",
+        "), coded AS (\n",
+        " SELECT event_date,action_name,service_name,\n",
+        " CASE WHEN identity_key IS NOT NULL AND identity_key <> '{}' THEN dense_rank() OVER (ORDER BY identity_key) END AS actor_number\n",
+        " FROM scoped\n",
+        ") SELECT event_date,action_name,service_name,actor_number,COUNT(*) AS events\n",
+        "FROM coded GROUP BY ALL\n"
+      ],
+      "columns": [
+        {
+          "displayName": "kpi_grant_and_permission_changes",
+          "expression": "SUM(CASE WHEN action_name IN ('updatePermissions','grantPermissions') THEN events ELSE 0 END)"
+        }
+      ]
+    },
+    {
+      "name": "d10_maven_lineage",
+      "displayName": "Maven Lineage",
+      "queryLines": [
+        "SELECT CAST(event_time AS DATE) AS event_date,source_table_full_name,target_table_full_name,entity_type, MAX(event_time) AS last_seen\n",
+        "FROM system.access.table_lineage WHERE (startswith(lower(source_table_full_name),'maven_dev.') OR startswith(lower(target_table_full_name),'maven_dev.'))\n",
+        "AND source_table_full_name IS NOT NULL AND target_table_full_name IS NOT NULL AND CAST(event_time AS DATE) BETWEEN date_sub(current_date(),29) AND current_date() GROUP BY ALL\n"
+      ],
+      "columns": [
+        {
+          "displayName": "kpi_distinct_maven_lineage_edges",
+          "expression": "COUNT(DISTINCT source_table_full_name,target_table_full_name)"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "d10_p0",
+      "displayName": "Governance & Security",
+      "layout": [
+        {
+          "widget": {
+            "name": "d10_p0_filter_action_name",
+            "queries": [
+              {
+                "name": "q_audit_activity",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "action_name",
+                      "expression": "`action_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_audit_activity",
+                    "fieldName": "action_name",
+                    "displayName": "action_name"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Action Name",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_p0_filter_service_name",
+            "queries": [
+              {
+                "name": "q_audit_activity",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "service_name",
+                      "expression": "`service_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_audit_activity",
+                    "fieldName": "service_name",
+                    "displayName": "service_name"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Service Name",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_p0_filter_event_date",
+            "queries": [
+              {
+                "name": "q_audit_activity",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_maven_lineage",
+                "query": {
+                  "datasetName": "d10_maven_lineage",
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_audit_activity",
+                    "fieldName": "event_date",
+                    "displayName": "event_date"
+                  },
+                  {
+                    "queryName": "q_maven_lineage",
+                    "fieldName": "event_date",
+                    "displayName": "event_date"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Event Date",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(events)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "Audit events · 30 days",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_grant_and_permission_changes)",
+                      "expression": "MEASURE(`kpi_grant_and_permission_changes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_grant_and_permission_changes)"
+                }
+              },
+              "frame": {
+                "title": "Grant and permission changes",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d10_maven_lineage",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_distinct_maven_lineage_edges)",
+                      "expression": "MEASURE(`kpi_distinct_maven_lineage_edges`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_distinct_maven_lineage_edges)"
+                }
+              },
+              "frame": {
+                "title": "Distinct Maven lineage edges",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(DISTINCT actor_number)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "Distinct active identities",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(events)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "event_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Access and governance events over time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_w_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d10_audit_activity",
+                  "fields": [
+                    {
+                      "name": "action_name",
+                      "expression": "`action_name`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(events)"
+                    },
+                    {
+                      "name": "service_name",
+                      "expression": "`service_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "action_name",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "service_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Audit actions by service",
+                "showTitle": true
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 8,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d10_w_9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d10_maven_lineage",
+                  "fields": [
+                    {
+                      "name": "last_seen",
+                      "expression": "`last_seen`"
+                    },
+                    {
+                      "name": "source_table_full_name",
+                      "expression": "`source_table_full_name`"
+                    },
+                    {
+                      "name": "target_table_full_name",
+                      "expression": "`target_table_full_name`"
+                    },
+                    {
+                      "name": "entity_type",
+                      "expression": "`entity_type`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`last_seen`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "last_seen",
+                    "title": "Last Seen",
+                    "displayName": "Last Seen",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "source_table_full_name",
+                    "title": "Source Table Full Name",
+                    "displayName": "Source Table Full Name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "target_table_full_name",
+                    "title": "Target Table Full Name",
+                    "displayName": "Target Table Full Name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "entity_type",
+                    "title": "Entity Type",
+                    "displayName": "Entity Type",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Maven lineage summary",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 25
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

@@ -1,0 +1,1529 @@
+{
+  "datasets": [
+    {
+      "name": "d2_customer_metrics",
+      "displayName": "Customer Metrics",
+      "queryLines": [
+        "WITH loyalty AS (\n",
+        "  SELECT customer_id, MAX_BY(named_struct('tier',loyalty_tier,'country',country),\n",
+        "    named_struct('baskets',baskets,'ltv',customer_ltv,'tier',loyalty_tier,'country',country)) AS profile,\n",
+        "    SUM(baskets) AS baskets, SUM(customer_ltv) AS customer_ltv\n",
+        "  FROM maven_dev.gold.agg_customer_loyalty\n",
+        "  WHERE customer_id <> -1\n",
+        "  GROUP BY customer_id\n",
+        "), segments AS (\n",
+        "  SELECT customer_id, MAX_BY(rfm_segment, named_struct('purchased',last_purchase_date,'segment',rfm_segment)) AS rfm_segment\n",
+        "  FROM maven_dev.gold.agg_customer_rfm_segments\n",
+        "  WHERE customer_id <> -1\n",
+        "  GROUP BY customer_id\n",
+        ")\n",
+        "SELECT l.customer_id, l.profile.tier AS loyalty_tier, l.profile.country AS country,\n",
+        "  COALESCE(s.rfm_segment, 'Unclassified') AS rfm_segment, l.baskets, l.customer_ltv,\n",
+        "  CASE WHEN l.baskets > 1 THEN 1 ELSE 0 END AS repeat_customer\n",
+        "FROM loyalty l LEFT JOIN segments s ON s.customer_id = l.customer_id\n"
+      ],
+      "columns": [
+        {
+          "displayName": "kpi_average_basket_value",
+          "expression": "ROUND(SUM(customer_ltv) / NULLIF(SUM(baskets), 0), 2)"
+        },
+        {
+          "displayName": "kpi_repeat_customer_rate",
+          "expression": "ROUND(100.0 * SUM(repeat_customer) / NULLIF(COUNT(customer_id), 0), 2)"
+        }
+      ]
+    },
+    {
+      "name": "d2_top_customers",
+      "displayName": "Top Customers",
+      "queryLines": [
+        "WITH loyalty AS (\n",
+        "  SELECT customer_id, MAX_BY(named_struct('tier',loyalty_tier,'country',country),\n",
+        "    named_struct('baskets',baskets,'ltv',customer_ltv,'tier',loyalty_tier,'country',country)) AS profile,\n",
+        "    SUM(baskets) AS baskets, SUM(customer_ltv) AS customer_ltv\n",
+        "  FROM maven_dev.gold.agg_customer_loyalty\n",
+        "  WHERE customer_id <> -1\n",
+        "  GROUP BY customer_id\n",
+        "), segments AS (\n",
+        "  SELECT customer_id, MAX_BY(rfm_segment, named_struct('purchased',last_purchase_date,'segment',rfm_segment)) AS rfm_segment\n",
+        "  FROM maven_dev.gold.agg_customer_rfm_segments\n",
+        "  WHERE customer_id <> -1\n",
+        "  GROUP BY customer_id\n",
+        ")\n",
+        "SELECT l.customer_id, l.profile.tier AS loyalty_tier, l.profile.country AS country,\n",
+        "  COALESCE(s.rfm_segment, 'Unclassified') AS rfm_segment, l.baskets, l.customer_ltv,\n",
+        "  CASE WHEN l.baskets > 1 THEN 1 ELSE 0 END AS repeat_customer\n",
+        "FROM loyalty l LEFT JOIN segments s ON s.customer_id = l.customer_id\n",
+        "ORDER BY customer_ltv DESC, customer_id LIMIT 20\n"
+      ]
+    },
+    {
+      "name": "d11_agg_product_affinity",
+      "displayName": "Agg Product Affinity",
+      "queryLines": [
+        "SELECT product_a_id, product_a_name, department_a, product_b_id, product_b_name, department_b, pair_baskets, support, confidence_a_to_b, lift, CASE WHEN lift > 1 THEN 1 ELSE 0 END AS high_lift\n",
+        "FROM maven_dev.gold.agg_product_affinity\n"
+      ]
+    },
+    {
+      "name": "d11_top_pairs",
+      "displayName": "Top Pairs",
+      "queryLines": [
+        "SELECT product_a_id, product_a_name, department_a, product_b_id, product_b_name, department_b, pair_baskets, support, confidence_a_to_b, lift\n",
+        "FROM maven_dev.gold.agg_product_affinity ORDER BY lift DESC, product_a_id, product_b_id LIMIT 15\n"
+      ]
+    },
+    {
+      "name": "d11_agg_customer_rfm_segments",
+      "displayName": "Agg Customer Rfm Segments",
+      "queryLines": [
+        "SELECT customer_id, rfm_segment, loyalty_tier, country, monetary_value,\n",
+        "  CASE WHEN rfm_segment='Champions' THEN monetary_value ELSE 0 END AS champion_revenue,\n",
+        "  CASE WHEN rfm_segment='At Risk' THEN monetary_value ELSE 0 END AS risk_revenue\n",
+        "FROM maven_dev.gold.agg_customer_rfm_segments WHERE customer_id <> -1\n"
+      ]
+    },
+    {
+      "name": "d11_risk_summary",
+      "displayName": "Risk Summary",
+      "queryLines": [
+        "SELECT rfm_segment, loyalty_tier, country, COUNT(DISTINCT customer_id) AS customers, SUM(monetary_value) AS revenue\n",
+        "FROM maven_dev.gold.agg_customer_rfm_segments WHERE customer_id <> -1 AND rfm_segment IN ('At Risk','Hibernating') GROUP BY ALL ORDER BY revenue DESC\n"
+      ]
+    },
+    {
+      "name": "d11_segment_comparison",
+      "displayName": "Segment Comparison",
+      "queryLines": [
+        "WITH by_tier AS (\n",
+        " SELECT rfm_segment,loyalty_tier,COUNT(DISTINCT customer_id) AS customers,SUM(monetary_value) AS revenue FROM maven_dev.gold.agg_customer_rfm_segments WHERE customer_id <> -1 GROUP BY ALL\n",
+        ") SELECT rfm_segment,loyalty_tier,'Customers' AS series,customers AS amount FROM by_tier\n",
+        "UNION ALL SELECT rfm_segment,loyalty_tier,'Revenue' AS series,revenue AS amount FROM by_tier\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "d2_p0",
+      "displayName": "Customer Analytics",
+      "layout": [
+        {
+          "widget": {
+            "name": "d2_p0_filter_loyalty_tier",
+            "queries": [
+              {
+                "name": "q_customer_metrics",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_top_customers",
+                "query": {
+                  "datasetName": "d2_top_customers",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_customer_metrics",
+                    "fieldName": "loyalty_tier",
+                    "displayName": "loyalty_tier"
+                  },
+                  {
+                    "queryName": "q_top_customers",
+                    "fieldName": "loyalty_tier",
+                    "displayName": "loyalty_tier"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Loyalty Tier",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_p0_filter_country",
+            "queries": [
+              {
+                "name": "q_customer_metrics",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_top_customers",
+                "query": {
+                  "datasetName": "d2_top_customers",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_customer_metrics",
+                    "fieldName": "country",
+                    "displayName": "country"
+                  },
+                  {
+                    "queryName": "q_top_customers",
+                    "fieldName": "country",
+                    "displayName": "country"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Country",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_p0_filter_rfm_segment",
+            "queries": [
+              {
+                "name": "q_customer_metrics",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_top_customers",
+                "query": {
+                  "datasetName": "d2_top_customers",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_customer_metrics",
+                    "fieldName": "rfm_segment",
+                    "displayName": "rfm_segment"
+                  },
+                  {
+                    "queryName": "q_top_customers",
+                    "fieldName": "rfm_segment",
+                    "displayName": "rfm_segment"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Rfm Segment",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(DISTINCT customer_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "Active customers",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_average_basket_value)",
+                      "expression": "MEASURE(`kpi_average_basket_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_average_basket_value)"
+                }
+              },
+              "frame": {
+                "title": "Average basket value",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "AVG(customer_ltv)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "Average customer LTV",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_repeat_customer_rate)",
+                      "expression": "MEASURE(`kpi_repeat_customer_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_repeat_customer_rate)"
+                }
+              },
+              "frame": {
+                "title": "Repeat customer rate %",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "COUNT(DISTINCT customer_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "loyalty_tier",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Loyalty tier mix",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "COUNT(DISTINCT customer_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "country",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Customers by country",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 8,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_metrics",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "COUNT(DISTINCT customer_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rfm_segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Customers by RFM segment",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d2_w_10",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_top_customers",
+                  "fields": [
+                    {
+                      "name": "customer_id",
+                      "expression": "`customer_id`"
+                    },
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "baskets",
+                      "expression": "`baskets`"
+                    },
+                    {
+                      "name": "customer_ltv",
+                      "expression": "`customer_ltv`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`customer_ltv`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "customer_id",
+                    "title": "Customer Id",
+                    "displayName": "Customer Id",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "loyalty_tier",
+                    "title": "Loyalty Tier",
+                    "displayName": "Loyalty Tier",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "country",
+                    "title": "Country",
+                    "displayName": "Country",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "rfm_segment",
+                    "title": "Rfm Segment",
+                    "displayName": "Rfm Segment",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "baskets",
+                    "title": "Baskets",
+                    "displayName": "Baskets",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "customer_ltv",
+                    "title": "Customer Ltv",
+                    "displayName": "Customer Ltv",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 5,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Top 20 customers by lifetime value · overall ranking",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 25
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "d11_p0",
+      "displayName": "Innovation Showcase",
+      "layout": [
+        {
+          "widget": {
+            "name": "d11_p0_filter_department_a",
+            "queries": [
+              {
+                "name": "q_agg_product_affinity",
+                "query": {
+                  "datasetName": "d11_agg_product_affinity",
+                  "fields": [
+                    {
+                      "name": "department_a",
+                      "expression": "`department_a`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_top_pairs",
+                "query": {
+                  "datasetName": "d11_top_pairs",
+                  "fields": [
+                    {
+                      "name": "department_a",
+                      "expression": "`department_a`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_agg_product_affinity",
+                    "fieldName": "department_a",
+                    "displayName": "department_a"
+                  },
+                  {
+                    "queryName": "q_top_pairs",
+                    "fieldName": "department_a",
+                    "displayName": "department_a"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Department A",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_p0_filter_rfm_segment",
+            "queries": [
+              {
+                "name": "q_agg_customer_rfm_segments",
+                "query": {
+                  "datasetName": "d11_agg_customer_rfm_segments",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_risk_summary",
+                "query": {
+                  "datasetName": "d11_risk_summary",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_segment_comparison",
+                "query": {
+                  "datasetName": "d11_segment_comparison",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_agg_customer_rfm_segments",
+                    "fieldName": "rfm_segment",
+                    "displayName": "rfm_segment"
+                  },
+                  {
+                    "queryName": "q_risk_summary",
+                    "fieldName": "rfm_segment",
+                    "displayName": "rfm_segment"
+                  },
+                  {
+                    "queryName": "q_segment_comparison",
+                    "fieldName": "rfm_segment",
+                    "displayName": "rfm_segment"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Rfm Segment",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_p0_filter_loyalty_tier",
+            "queries": [
+              {
+                "name": "q_agg_customer_rfm_segments",
+                "query": {
+                  "datasetName": "d11_agg_customer_rfm_segments",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_risk_summary",
+                "query": {
+                  "datasetName": "d11_risk_summary",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_segment_comparison",
+                "query": {
+                  "datasetName": "d11_segment_comparison",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "q_agg_customer_rfm_segments",
+                    "fieldName": "loyalty_tier",
+                    "displayName": "loyalty_tier"
+                  },
+                  {
+                    "queryName": "q_risk_summary",
+                    "fieldName": "loyalty_tier",
+                    "displayName": "loyalty_tier"
+                  },
+                  {
+                    "queryName": "q_segment_comparison",
+                    "fieldName": "loyalty_tier",
+                    "displayName": "loyalty_tier"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Loyalty Tier",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d11_agg_product_affinity",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(high_lift)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "Product pairs with lift above 1",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d11_agg_product_affinity",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "MAX(lift)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "Maximum lift",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d11_agg_customer_rfm_segments",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(champion_revenue)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "Champions revenue",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d11_agg_customer_rfm_segments",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(risk_revenue)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value"
+                }
+              },
+              "frame": {
+                "title": "At-risk revenue",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_w_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d11_segment_comparison",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(amount)"
+                    },
+                    {
+                      "name": "series",
+                      "expression": "`series`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rfm_segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "series",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "RFM segment customers and revenue",
+                "showTitle": true
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d11_top_pairs",
+                  "fields": [
+                    {
+                      "name": "product_a_name",
+                      "expression": "`product_a_name`"
+                    },
+                    {
+                      "name": "department_a",
+                      "expression": "`department_a`"
+                    },
+                    {
+                      "name": "product_b_name",
+                      "expression": "`product_b_name`"
+                    },
+                    {
+                      "name": "department_b",
+                      "expression": "`department_b`"
+                    },
+                    {
+                      "name": "pair_baskets",
+                      "expression": "`pair_baskets`"
+                    },
+                    {
+                      "name": "support",
+                      "expression": "`support`"
+                    },
+                    {
+                      "name": "confidence_a_to_b",
+                      "expression": "`confidence_a_to_b`"
+                    },
+                    {
+                      "name": "lift",
+                      "expression": "`lift`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`lift`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "product_a_name",
+                    "title": "Product A Name",
+                    "displayName": "Product A Name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "department_a",
+                    "title": "Department A",
+                    "displayName": "Department A",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "product_b_name",
+                    "title": "Product B Name",
+                    "displayName": "Product B Name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "department_b",
+                    "title": "Department B",
+                    "displayName": "Department B",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "pair_baskets",
+                    "title": "Pair Baskets",
+                    "displayName": "Pair Baskets",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "support",
+                    "title": "Support",
+                    "displayName": "Support",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 5,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "confidence_a_to_b",
+                    "title": "Confidence A To B",
+                    "displayName": "Confidence A To B",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 6,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "lift",
+                    "title": "Lift",
+                    "displayName": "Lift",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 7,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Top 15 cross-sell pairs by lift · overall ranking",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 25
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d11_w_9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d11_risk_summary",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "customers",
+                      "expression": "`customers`"
+                    },
+                    {
+                      "name": "revenue",
+                      "expression": "`revenue`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`revenue`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "country",
+                    "title": "Country",
+                    "displayName": "Country",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "loyalty_tier",
+                    "title": "Loyalty Tier",
+                    "displayName": "Loyalty Tier",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "rfm_segment",
+                    "title": "Rfm Segment",
+                    "displayName": "Rfm Segment",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "customers",
+                    "title": "Customers",
+                    "displayName": "Customers",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "revenue",
+                    "title": "Revenue",
+                    "displayName": "Revenue",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "At-risk and hibernating customers by country and tier",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 25
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
