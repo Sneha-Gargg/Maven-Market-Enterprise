@@ -1,0 +1,1269 @@
+{
+  "datasets": [
+    {
+      "name": "d3_fact_online_orders",
+      "displayName": "Fact Online Orders",
+      "queryLines": [
+        "SELECT order_id, event_ts, customer_sk, sales_region, payment_method, order_status, net_order_value\n",
+        "FROM maven_dev.gold.fact_online_orders\n"
+      ]
+    },
+    {
+      "name": "d3_rank_fact_online_orders",
+      "displayName": "Rank Fact Online Orders",
+      "queryLines": [
+        "SELECT order_id, event_ts, sales_region, payment_method, order_status, net_order_value\n",
+        "FROM maven_dev.gold.fact_online_orders  ORDER BY event_ts DESC, order_id LIMIT 50\n"
+      ]
+    },
+    {
+      "name": "d3_series_4",
+      "displayName": "Orders by minute",
+      "queryLines": [
+        "WITH minutes AS (\n",
+        " SELECT date_trunc('minute', event_ts) AS minute_start, sales_region, payment_method, order_status,\n",
+        " COUNT(DISTINCT order_id) AS orders, SUM(net_order_value) AS revenue\n",
+        " FROM maven_dev.gold.fact_online_orders GROUP BY ALL\n",
+        ")\n",
+        "SELECT minute_start, sales_region, payment_method, order_status, orders, revenue FROM minutes\n"
+      ]
+    },
+    {
+      "name": "d3_latest_order_minute",
+      "displayName": "Latest available order minute",
+      "queryLines": [
+        "WITH order_rows AS (\n",
+        "SELECT date_trunc('minute',event_ts) AS minute_start, order_id, customer_sk, sales_region, payment_method, order_status, net_order_value FROM maven_dev.gold.fact_online_orders\n",
+        "\n",
+        ")\n",
+        "SELECT order_rows.*, NULLIF(customer_sk,-1) AS known_customer_sk FROM order_rows\n",
+        "WHERE minute_start=(SELECT MAX(minute_start) FROM order_rows)\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "maven_3",
+      "displayName": "Real-Time Orders",
+      "layout": [
+        {
+          "widget": {
+            "name": "d3_heading_3",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Latest recorded minute · across the order feed"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_latest_order_minute",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(DISTINCT order_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Orders</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_latest_order_minute",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(net_order_value)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operator": ">=",
+                          "value": 0
+                        },
+                        "fontColor": "#087E79"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Net revenue</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_latest_order_minute",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(DISTINCT known_customer_sk)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0,
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operator": ">=",
+                          "value": 0
+                        },
+                        "fontColor": "#087E79"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Active customers</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "COUNT(DISTINCT order_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Total online orders</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "MAX(event_ts)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Latest event time</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_extra_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_series_4",
+                  "fields": [
+                    {
+                      "name": "minute_start",
+                      "expression": "`minute_start`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(orders)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Orders per minute",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "minute_start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#24558C"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_extra_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_series_4",
+                  "fields": [
+                    {
+                      "name": "minute_start",
+                      "expression": "`minute_start`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(revenue)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Revenue per minute",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "minute_start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#087E79"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 5,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "COUNT(DISTINCT order_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "color": {
+                  "fieldName": "payment_method",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "angle": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Orders by payment method",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_10",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "COUNT(DISTINCT order_id)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "order_status",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "title": "Orders by status",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#24558C"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 10,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d3_w_11",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_rank_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "event_ts",
+                      "expression": "`event_ts`"
+                    },
+                    {
+                      "name": "order_id",
+                      "expression": "`order_id`"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    },
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    },
+                    {
+                      "name": "net_order_value",
+                      "expression": "`net_order_value`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`event_ts`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "event_ts",
+                    "title": "Event ts",
+                    "displayName": "Event ts",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "order_id",
+                    "title": "Order ID",
+                    "displayName": "Order ID",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "title": "Sales region",
+                    "displayName": "Sales region",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "payment_method",
+                    "title": "Payment method",
+                    "displayName": "Payment method",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "order_status",
+                    "title": "Order status",
+                    "displayName": "Order status",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "net_order_value",
+                    "title": "Net order value",
+                    "displayName": "Net order value",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 5,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "50 most recent online orders · overall",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 15,
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_50",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Operating detail"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_51",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT payment_method)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Payment methods",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_52",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT sales_region)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Regions with orders",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 23,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_53",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(net_order_value)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "bar",
+              "version": 3,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Net online order value by region",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "sales_region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    },
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#255984"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "mv_58",
+            "queries": [
+              {
+                "name": "mv_55",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_56",
+                "query": {
+                  "datasetName": "d3_latest_order_minute",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_57",
+                "query": {
+                  "datasetName": "d3_series_4",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Sales Region",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_55",
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "queryName": "mv_56",
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "queryName": "mv_57",
+                    "fieldName": "sales_region"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_62",
+            "queries": [
+              {
+                "name": "mv_59",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_60",
+                "query": {
+                  "datasetName": "d3_latest_order_minute",
+                  "fields": [
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_61",
+                "query": {
+                  "datasetName": "d3_series_4",
+                  "fields": [
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Payment Method",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_59",
+                    "fieldName": "payment_method"
+                  },
+                  {
+                    "queryName": "mv_60",
+                    "fieldName": "payment_method"
+                  },
+                  {
+                    "queryName": "mv_61",
+                    "fieldName": "payment_method"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_66",
+            "queries": [
+              {
+                "name": "mv_63",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_64",
+                "query": {
+                  "datasetName": "d3_latest_order_minute",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_65",
+                "query": {
+                  "datasetName": "d3_series_4",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Order Status",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_63",
+                    "fieldName": "order_status"
+                  },
+                  {
+                    "queryName": "mv_64",
+                    "fieldName": "order_status"
+                  },
+                  {
+                    "queryName": "mv_65",
+                    "fieldName": "order_status"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#E9EFF4",
+        "dark": "#101C29"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#162635"
+      },
+      "widgetBorderColor": {
+        "light": "#91A6B9",
+        "dark": "#536D83"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#2272B4"
+      },
+      "visualizationColors": [
+        "#24558C",
+        "#087E79",
+        "#BE771E",
+        "#BC4057",
+        "#5678C4",
+        "#8768AC",
+        "#539BB9"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetCornerRadius": 10,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter"
+        },
+        "widgetTitle": {
+          "fontWeight": 600
+        }
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "SUCCEEDED",
+          "color": "#087E79"
+        },
+        {
+          "value": "COMPLETED",
+          "color": "#087E79"
+        },
+        {
+          "value": "FAILED",
+          "color": "#BC4057"
+        },
+        {
+          "value": "CANCELED",
+          "color": "#BE771E"
+        },
+        {
+          "value": "IN PROGRESS",
+          "color": "#5678C4"
+        },
+        {
+          "value": "Revenue",
+          "color": "#24558C"
+        },
+        {
+          "value": "Gross profit",
+          "color": "#087E79"
+        },
+        {
+          "value": "Passed",
+          "color": "#087E79"
+        },
+        {
+          "value": "Failed",
+          "color": "#BC4057"
+        },
+        {
+          "value": "Bronze",
+          "color": "#B57543"
+        },
+        {
+          "value": "Silver",
+          "color": "#8195A6"
+        },
+        {
+          "value": "Golden",
+          "color": "#CAA231"
+        },
+        {
+          "value": "Normal",
+          "color": "#24558C"
+        }
+      ]
+    },
+    "applyModeEnabled": false
+  }
+}

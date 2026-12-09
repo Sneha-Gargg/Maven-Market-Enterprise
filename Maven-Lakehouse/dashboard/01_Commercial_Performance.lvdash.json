@@ -1,0 +1,2354 @@
+{
+  "datasets": [
+    {
+      "name": "d1_monthly_sales",
+      "displayName": "Monthly Sales",
+      "queryLines": [
+        "SELECT f.sales_region, date_format(try_to_timestamp(CAST(f.date_key AS STRING), 'yyyyMMdd'), 'yyyy-MM') AS year_month,\n",
+        " p.department, p.product_category, SUM(f.net_sales) AS net_sales, SUM(f.gross_profit) AS gross_profit, SUM(f.quantity) AS units_sold\n",
+        "FROM maven_dev.gold.fact_sales f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n",
+        "GROUP BY ALL\n"
+      ],
+      "columns": [
+        {
+          "displayName": "kpi_margin",
+          "expression": "100.0 * SUM(gross_profit) / NULLIF(SUM(net_sales), 0)"
+        }
+      ]
+    },
+    {
+      "name": "d1_monthly_growth",
+      "displayName": "Monthly Growth",
+      "queryLines": [
+        "WITH totals AS (SELECT f.sales_region, date_format(try_to_timestamp(CAST(f.date_key AS STRING), 'yyyyMMdd'), 'yyyy-MM') AS year_month,\n",
+        " p.department, p.product_category, SUM(f.net_sales) AS net_sales, SUM(f.gross_profit) AS gross_profit, SUM(f.quantity) AS units_sold\n",
+        "FROM maven_dev.gold.fact_sales f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n",
+        "GROUP BY ALL\n",
+        "), periods AS (\n",
+        " SELECT sales_region, department, year_month, SUM(net_sales) AS revenue FROM totals GROUP BY ALL\n",
+        "), contributions AS (\n",
+        " SELECT sales_region, department, year_month, revenue, 0 AS prior FROM periods\n",
+        " UNION ALL\n",
+        " SELECT sales_region, department, date_format(add_months(to_date(concat(year_month,'-01')),1),'yyyy-MM'), 0, revenue FROM periods\n",
+        "), dense_months AS (\n",
+        " SELECT sales_region, department, year_month, SUM(revenue) AS revenue, SUM(prior) AS prior FROM contributions GROUP BY ALL\n",
+        "), history AS (\n",
+        " SELECT *, LAG(revenue) OVER (PARTITION BY sales_region,department ORDER BY year_month) AS lag_revenue,\n",
+        " LAG(year_month) OVER (PARTITION BY sales_region,department ORDER BY year_month) AS last_month FROM dense_months\n",
+        ")\n",
+        "SELECT sales_region, department, year_month, revenue,\n",
+        " CASE WHEN last_month=date_format(add_months(to_date(concat(year_month,'-01')),-1),'yyyy-MM') THEN lag_revenue ELSE prior END AS prev_revenue\n",
+        "FROM history WHERE year_month IN (SELECT DISTINCT year_month FROM periods)\n"
+      ],
+      "columns": [
+        {
+          "displayName": "kpi_mom_revenue_growth_latest_selected_month",
+          "expression": "100.0 * (SUM(revenue)-SUM(prev_revenue)) / NULLIF(SUM(prev_revenue), 0)"
+        }
+      ]
+    },
+    {
+      "name": "d1_rank_agg_top_stores",
+      "displayName": "Rank Agg Top Stores",
+      "queryLines": [
+        "SELECT store_id, store_name, sales_region, net_sales, gross_profit\n",
+        "FROM maven_dev.gold.agg_top_stores  ORDER BY net_sales DESC, store_id LIMIT 10\n"
+      ]
+    },
+    {
+      "name": "d1_rank_agg_top_products",
+      "displayName": "Rank Agg Top Products",
+      "queryLines": [
+        "SELECT product_id, name, department, net_sales, gross_profit\n",
+        "FROM maven_dev.gold.agg_top_products  ORDER BY net_sales DESC, product_id LIMIT 10\n"
+      ]
+    },
+    {
+      "name": "d1_series_4",
+      "displayName": "Monthly revenue and profit",
+      "queryLines": [
+        "WITH src AS (\n",
+        "SELECT f.sales_region, date_format(try_to_timestamp(CAST(f.date_key AS STRING), 'yyyyMMdd'), 'yyyy-MM') AS year_month,\n",
+        " p.department, p.product_category, SUM(f.net_sales) AS net_sales, SUM(f.gross_profit) AS gross_profit, SUM(f.quantity) AS units_sold\n",
+        "FROM maven_dev.gold.fact_sales f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n",
+        "GROUP BY ALL\n",
+        ")\n",
+        "SELECT year_month, sales_region, department, 'Revenue' AS series, net_sales AS amount FROM src\n",
+        "UNION ALL\n",
+        "SELECT year_month, sales_region, department, 'Gross profit' AS series, gross_profit AS amount FROM src\n"
+      ]
+    },
+    {
+      "name": "d4_agg_returns_rate_month",
+      "displayName": "Agg Returns Rate Month",
+      "queryLines": [
+        "SELECT sales_region, department, year_month, units_sold, net_sales, returned_qty, returned_value\n",
+        "FROM maven_dev.gold.agg_returns_rate_month\n"
+      ],
+      "columns": [
+        {
+          "displayName": "kpi_unit_return_rate",
+          "expression": "100.0 * SUM(returned_qty) / NULLIF(SUM(units_sold), 0)"
+        },
+        {
+          "displayName": "kpi_value_return_rate",
+          "expression": "100.0 * SUM(returned_value) / NULLIF(SUM(net_sales), 0)"
+        },
+        {
+          "displayName": "kpi_monthly_unit_return_rate",
+          "expression": "100.0 * SUM(returned_qty) / NULLIF(SUM(units_sold), 0)"
+        }
+      ]
+    },
+    {
+      "name": "d4_return_reasons",
+      "displayName": "Return Reasons",
+      "queryLines": [
+        "SELECT f.sales_region, p.department, date_format(try_to_timestamp(CAST(f.date_key AS STRING),'yyyyMMdd'),'yyyy-MM') AS year_month,\n",
+        " f.return_reason, f.returned_value, f.returned_qty FROM maven_dev.gold.fact_returns f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n"
+      ]
+    },
+    {
+      "name": "d4_product_pareto",
+      "displayName": "Product Pareto",
+      "queryLines": [
+        "WITH totals AS (\n",
+        " SELECT p.product_id, p.name, p.department, SUM(f.returned_value) AS return_value, SUM(f.returned_qty) AS return_units\n",
+        " FROM maven_dev.gold.fact_returns f JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk GROUP BY ALL\n",
+        ") SELECT product_id, name, department, return_value, return_units,\n",
+        " 100.0 * SUM(return_value) OVER (ORDER BY return_value DESC, product_id ROWS UNBOUNDED PRECEDING) / NULLIF(SUM(return_value) OVER (), 0) AS cumulative_pct\n",
+        "FROM totals ORDER BY return_value DESC, product_id LIMIT 15\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "maven_1",
+      "displayName": "Sales & Profit",
+      "layout": [
+        {
+          "widget": {
+            "name": "d1_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(net_sales)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operator": ">=",
+                          "value": 0
+                        },
+                        "fontColor": "#087E79"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Revenue</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(gross_profit)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operator": ">=",
+                          "value": 0
+                        },
+                        "fontColor": "#087E79"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Gross profit</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_margin)",
+                      "expression": "MEASURE(`kpi_margin`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_margin)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Gross margin %</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(units_sold)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Units sold</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_growth",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_mom_revenue_growth_latest_selected_month)",
+                      "expression": "MEASURE(`kpi_mom_revenue_growth_latest_selected_month`)"
+                    },
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`year_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_mom_revenue_growth_latest_selected_month)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operator": ">=",
+                          "value": 0
+                        },
+                        "fontColor": "#087E79"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Revenue growth % · latest month</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_series_4",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(amount)"
+                    },
+                    {
+                      "name": "series",
+                      "expression": "`series`"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`year_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "series",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Series"
+                }
+              },
+              "frame": {
+                "title": "Monthly revenue and gross profit",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_10",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(net_sales)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "sales_region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "title": "Revenue by region",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#24558C"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(gross_profit)"
+                    },
+                    {
+                      "name": "product_category",
+                      "expression": "`product_category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "department",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "product_category",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Product category"
+                }
+              },
+              "frame": {
+                "title": "Gross profit by department and category",
+                "showTitle": true
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 10,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_heading_3",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Overall leaders · all months and regions"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_11",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_rank_agg_top_stores",
+                  "fields": [
+                    {
+                      "name": "store_id",
+                      "expression": "`store_id`"
+                    },
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "`net_sales`"
+                    },
+                    {
+                      "name": "gross_profit",
+                      "expression": "`gross_profit`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`net_sales`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_id",
+                    "title": "Store ID",
+                    "displayName": "Store ID",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "title": "Store name",
+                    "displayName": "Store name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "title": "Sales region",
+                    "displayName": "Sales region",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "net_sales",
+                    "title": "Net sales",
+                    "displayName": "Net sales",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "gross_profit",
+                    "title": "Gross profit",
+                    "displayName": "Gross profit",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Top 10 stores by revenue · overall ranking",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 15,
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d1_w_12",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_rank_agg_top_products",
+                  "fields": [
+                    {
+                      "name": "product_id",
+                      "expression": "`product_id`"
+                    },
+                    {
+                      "name": "name",
+                      "expression": "`name`"
+                    },
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "`net_sales`"
+                    },
+                    {
+                      "name": "gross_profit",
+                      "expression": "`gross_profit`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`net_sales`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "product_id",
+                    "title": "Product ID",
+                    "displayName": "Product ID",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "name",
+                    "title": "Name",
+                    "displayName": "Name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "department",
+                    "title": "Department",
+                    "displayName": "Department",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "net_sales",
+                    "title": "Net sales",
+                    "displayName": "Net sales",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "gross_profit",
+                    "title": "Gross profit",
+                    "displayName": "Gross profit",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Top 10 products by revenue · overall ranking",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 15,
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_0",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Operating detail"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 29,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT sales_region)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Selling regions",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT department)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Departments",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 30,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(units_sold)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "bar",
+              "version": 3,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Units sold by department",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "department",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    },
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#255984"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "maven_4",
+      "displayName": "Returns Analysis",
+      "layout": [
+        {
+          "widget": {
+            "name": "d4_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_unit_return_rate)",
+                      "expression": "MEASURE(`kpi_unit_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_unit_return_rate)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Unit return rate %</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_value_return_rate)",
+                      "expression": "MEASURE(`kpi_value_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_value_return_rate)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Value return rate %</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(returned_value)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Total return value</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "value",
+                      "expression": "SUM(returned_qty)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "value",
+                  "rowNumber": 0
+                }
+              },
+              "frame": {
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Units returned</span>",
+                  "fields": []
+                },
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "measure(kpi_monthly_unit_return_rate)",
+                      "expression": "MEASURE(`kpi_monthly_unit_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`year_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(kpi_monthly_unit_return_rate)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "title": "Monthly unit return rate %",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#24558C"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(returned_value)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "department",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "title": "Return value by department",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#24558C"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "return_reason",
+                      "expression": "`return_reason`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(returned_qty)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "return_reason",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "title": "Returned units by reason",
+                "showTitle": true
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#24558C"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 9,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_10",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_product_pareto",
+                  "fields": [
+                    {
+                      "name": "product_id",
+                      "expression": "`product_id`"
+                    },
+                    {
+                      "name": "name",
+                      "expression": "`name`"
+                    },
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "return_units",
+                      "expression": "`return_units`"
+                    },
+                    {
+                      "name": "return_value",
+                      "expression": "`return_value`"
+                    },
+                    {
+                      "name": "cumulative_pct",
+                      "expression": "`cumulative_pct`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`return_value`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "product_id",
+                    "title": "Product ID",
+                    "displayName": "Product ID",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "name",
+                    "title": "Name",
+                    "displayName": "Name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "department",
+                    "title": "Department",
+                    "displayName": "Department",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "return_units",
+                    "title": "Return units",
+                    "displayName": "Return units",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "return_value",
+                    "title": "Return value",
+                    "displayName": "Return value",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "cumulative_pct",
+                    "title": "Cumulative %",
+                    "displayName": "Cumulative %",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 5,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Top 15 products · cumulative share of all return value, overall",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 15,
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_5",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Operating detail"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT return_reason)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Return reasons",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT sales_region)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Regions with returns",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 24,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "SUM(returned_qty)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "bar",
+              "version": 3,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Units returned by department",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "department",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    },
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "x": {
+                  "fieldName": "amount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#08796F"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "mv_15",
+            "queries": [
+              {
+                "name": "mv_10",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_11",
+                "query": {
+                  "datasetName": "d1_monthly_growth",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_12",
+                "query": {
+                  "datasetName": "d1_series_4",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_13",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_14",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Sales Region",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_10",
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "queryName": "mv_11",
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "queryName": "mv_12",
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "queryName": "mv_13",
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "queryName": "mv_14",
+                    "fieldName": "sales_region"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_21",
+            "queries": [
+              {
+                "name": "mv_16",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_17",
+                "query": {
+                  "datasetName": "d1_monthly_growth",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_18",
+                "query": {
+                  "datasetName": "d1_series_4",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_19",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_20",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Year Month",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_16",
+                    "fieldName": "year_month"
+                  },
+                  {
+                    "queryName": "mv_17",
+                    "fieldName": "year_month"
+                  },
+                  {
+                    "queryName": "mv_18",
+                    "fieldName": "year_month"
+                  },
+                  {
+                    "queryName": "mv_19",
+                    "fieldName": "year_month"
+                  },
+                  {
+                    "queryName": "mv_20",
+                    "fieldName": "year_month"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_27",
+            "queries": [
+              {
+                "name": "mv_22",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_23",
+                "query": {
+                  "datasetName": "d1_monthly_growth",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_24",
+                "query": {
+                  "datasetName": "d1_series_4",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_25",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_26",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Department",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_22",
+                    "fieldName": "department"
+                  },
+                  {
+                    "queryName": "mv_23",
+                    "fieldName": "department"
+                  },
+                  {
+                    "queryName": "mv_24",
+                    "fieldName": "department"
+                  },
+                  {
+                    "queryName": "mv_25",
+                    "fieldName": "department"
+                  },
+                  {
+                    "queryName": "mv_26",
+                    "fieldName": "department"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#E9EFF4",
+        "dark": "#101C29"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#162635"
+      },
+      "widgetBorderColor": {
+        "light": "#91A6B9",
+        "dark": "#536D83"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#2272B4"
+      },
+      "visualizationColors": [
+        "#24558C",
+        "#087E79",
+        "#BE771E",
+        "#BC4057",
+        "#5678C4",
+        "#8768AC",
+        "#539BB9"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetCornerRadius": 10,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter"
+        },
+        "widgetTitle": {
+          "fontWeight": 600
+        }
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "SUCCEEDED",
+          "color": "#087E79"
+        },
+        {
+          "value": "COMPLETED",
+          "color": "#087E79"
+        },
+        {
+          "value": "FAILED",
+          "color": "#BC4057"
+        },
+        {
+          "value": "CANCELED",
+          "color": "#BE771E"
+        },
+        {
+          "value": "IN PROGRESS",
+          "color": "#5678C4"
+        },
+        {
+          "value": "Revenue",
+          "color": "#24558C"
+        },
+        {
+          "value": "Gross profit",
+          "color": "#087E79"
+        },
+        {
+          "value": "Passed",
+          "color": "#087E79"
+        },
+        {
+          "value": "Failed",
+          "color": "#BC4057"
+        },
+        {
+          "value": "Bronze",
+          "color": "#B57543"
+        },
+        {
+          "value": "Silver",
+          "color": "#8195A6"
+        },
+        {
+          "value": "Golden",
+          "color": "#CAA231"
+        },
+        {
+          "value": "Normal",
+          "color": "#24558C"
+        }
+      ]
+    },
+    "applyModeEnabled": false
+  }
+}
