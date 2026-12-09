@@ -106,6 +106,7 @@ def repair_stores(df: DataFrame) -> DataFrame:
         df
         .withColumn("store_id_int", F.expr("try_cast(trim(store_id) as int)"))
         .withColumn("region_id_int", F.expr("try_cast(trim(region_id) as int)"))
+        .withColumn("store_name_clean", F.trim("store_name"))
         .withColumn("first_opened_dt", F.coalesce(
             F.expr("try_to_date(trim(first_opened_date), 'M/d/yyyy')"),
             F.expr("try_to_date(trim(first_opened_date), 'yyyy-MM-dd')")
@@ -116,7 +117,10 @@ def repair_stores(df: DataFrame) -> DataFrame:
         ))
         .withColumn("total_sqft_int", F.expr("try_cast(trim(total_sqft) as int)"))
         .withColumn("grocery_sqft_int", F.expr("try_cast(trim(grocery_sqft) as int)"))
-        .withColumn("is_repaired", F.lit(False))
+        .withColumn(
+            "is_repaired",
+            F.coalesce(F.col("store_name_clean") != F.col("store_name"), F.lit(False))
+        )
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("store_id_int").isNull(), F.lit("INVALID_STORE_ID")),
             F.when(F.col("region_id_int").isNull(), F.lit("INVALID_REGION_ID")),

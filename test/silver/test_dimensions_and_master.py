@@ -66,33 +66,41 @@ def test_repair_calendar_flags_invalid_date(spark):
 
 
 # --- 2. repair_stores (2 tests) ---
-def test_repair_stores_parses_valid_dates_and_casts_integers(spark):
-    cols = ["store_id", "region_id", "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"]
+def test_repair_stores_parses_valid_dates_and_flags_padded_store_name(spark):
+    cols = ["store_id", "region_id", "store_name", "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"]
     schema = StructType([StructField(c, StringType(), True) for c in cols])
     df_in = spark.createDataFrame([
-        (" 1 ", " 10 ", "1/5/2020", "2023-06-01", "20000", "15000"),
+        (" 1 ", " 10 ", "  Maven Store 1  ", "1/5/2020", "2023-06-01", "20000", "15000"),
+        ("2", "10", "Maven Store 2", "1/5/2020", "2023-06-01", "20000", "15000"),
     ], schema=schema)
 
-    row = repair_stores(df_in).first()
-    assert row["store_id_int"] == 1
-    assert row["region_id_int"] == 10
-    assert row["first_opened_dt"] == date(2020, 1, 5)
-    assert row["last_remodel_dt"] == date(2023, 6, 1)
-    assert row["total_sqft_int"] == 20000
-    assert row["grocery_sqft_int"] == 15000
-    assert row["_error_reasons"] == []
+    rows = repair_stores(df_in).collect()
+    assert rows[0]["store_id_int"] == 1
+    assert rows[0]["region_id_int"] == 10
+    assert rows[0]["store_name_clean"] == "Maven Store 1"
+    assert rows[0]["first_opened_dt"] == date(2020, 1, 5)
+    assert rows[0]["last_remodel_dt"] == date(2023, 6, 1)
+    assert rows[0]["total_sqft_int"] == 20000
+    assert rows[0]["grocery_sqft_int"] == 15000
+    assert rows[0]["is_repaired"] is True
+    assert rows[0]["_error_reasons"] == []
+
+    assert rows[1]["store_name_clean"] == "Maven Store 2"
+    assert rows[1]["is_repaired"] is False
+    assert rows[1]["_error_reasons"] == []
 
 
 def test_repair_stores_flags_invalid_ids_and_sqft_violation(spark):
-    cols = ["store_id", "region_id", "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"]
+    cols = ["store_id", "region_id", "store_name", "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"]
     schema = StructType([StructField(c, StringType(), True) for c in cols])
     df_in = spark.createDataFrame([
-        ("2", "10", "1/5/2020", "2023-06-01", "10000", "12000"),
-        ("bad", "bad", "1/5/2020", "2023-06-01", "10000", "8000"),
+        ("2", "10", "Maven Store 2", "1/5/2020", "2023-06-01", "10000", "12000"),
+        ("bad", "bad", None, "1/5/2020", "2023-06-01", "10000", "8000"),
     ], schema=schema)
 
     rows = repair_stores(df_in).collect()
     assert rows[0]["_error_reasons"] == ["GROCERY_EXCEEDS_TOTAL_SQFT"]
+    assert rows[1]["is_repaired"] is False
     assert "INVALID_STORE_ID" in rows[1]["_error_reasons"]
     assert "INVALID_REGION_ID" in rows[1]["_error_reasons"]
 
