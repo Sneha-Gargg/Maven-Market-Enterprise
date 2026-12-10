@@ -3,25 +3,14 @@ import sys
 import pytest
 from pyspark.sql import SparkSession
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SILVER_SRC = os.path.join(REPO_ROOT, "src", "silver")
-if SILVER_SRC not in sys.path:
-    sys.path.insert(0, SILVER_SRC)
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for layer in ("bronze", "silver", "gold"):
+    layer_path = os.path.join(REPO_ROOT, "src", layer)
+    if os.path.isdir(layer_path) and layer_path not in sys.path:
+        sys.path.insert(0, layer_path)
+
 
 @pytest.fixture(scope="session")
 def spark():
-    active = SparkSession.getActiveSession()
-    if active is not None:
-        yield active
-        return
-
-    session = (
-        SparkSession.builder
-        .master("local[2]")
-        .appName("maven-silver-unit-tests")
-        .config("spark.sql.shuffle.partitions", "2")
-        .config("spark.ui.enabled", "false")
-        .getOrCreate()
-    )
-    yield session
-    session.stop()
+    spark_session = SparkSession.builder.getOrCreate()
+    yield spark_session

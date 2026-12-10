@@ -1,8 +1,61 @@
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
+from pyspark.sql.types import (
+    BooleanType,
+    DoubleType,
+    IntegerType,
+    LongType,
+    StringType,
+    StructField,
+    StructType,
+    TimestampType,
+)
 from pyspark.sql.window import Window
 
 
+# ==============================================================================
+# Schema Contracts (for assertSchemaEqual unit tests)
+# ==============================================================================
+def get_dim_customer_schema() -> StructType:
+    """Returns the expected output schema for gold.dim_customer."""
+    return StructType([
+        StructField("customer_sk", LongType(), False),
+        StructField("customer_id", IntegerType(), True),
+        StructField("first_name", StringType(), True),
+        StructField("last_name", StringType(), True),
+        StructField("email", StringType(), True),
+        StructField("loyalty_tier", StringType(), True),
+        StructField("loyalty_points", IntegerType(), True),
+        StructField("city", StringType(), True),
+        StructField("state", StringType(), True),
+        StructField("country", StringType(), True),
+        StructField("effective_from", TimestampType(), True),
+        StructField("effective_to", TimestampType(), True),
+        StructField("is_current", BooleanType(), False),
+    ])
+
+
+def get_product_affinity_schema() -> StructType:
+    """Returns the expected output schema for gold.agg_product_affinity."""
+    return StructType([
+        StructField("product_a_id", IntegerType(), True),
+        StructField("product_a_name", StringType(), True),
+        StructField("department_a", StringType(), True),
+        StructField("product_b_id", IntegerType(), True),
+        StructField("product_b_name", StringType(), True),
+        StructField("department_b", StringType(), True),
+        StructField("pair_baskets", LongType(), False),
+        StructField("total_baskets", LongType(), False),
+        StructField("support", DoubleType(), True),
+        StructField("confidence_a_to_b", DoubleType(), True),
+        StructField("confidence_b_to_a", DoubleType(), True),
+        StructField("lift", DoubleType(), True),
+    ])
+
+
+# ==============================================================================
+# Pure PySpark Transformation Helpers
+# ==============================================================================
 def safe_pct(numerator_col: str, denominator_col: str, alias_name: str):
     """Returns (numerator / denominator) * 100 as decimal(6,2), or NULL when denominator is 0."""
     return (
