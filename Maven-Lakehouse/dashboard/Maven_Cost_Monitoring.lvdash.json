@@ -320,6 +320,134 @@
           "expression": "100.0*SUM(CASE WHEN tag_value<>'untagged' THEN usd ELSE 0 END)/NULLIF(SUM(usd),0)"
         }
       ]
+    },
+    {
+      "name": "3132d7f6",
+      "displayName": "User Cost Attribution by SKU",
+      "queryLines": [
+        "-- Query 3: User & SKU Cost Attribution (Replaces Tag-Based Attribution)\r\n",
+        "\r\n",
+        "SELECT\r\n",
+        "  u.usage_date,\r\n",
+        "  COALESCE(u.identity_metadata.run_as, 'system_or_unassigned') AS owner,\r\n",
+        "  u.billing_origin_product AS product,\r\n",
+        "  u.sku_name,\r\n",
+        "  SUM(u.usage_quantity) AS total_dbus,\r\n",
+        "  ROUND(SUM(u.usage_quantity * lp.pricing.default), 2) AS list_cost_usd\r\n",
+        "FROM system.billing.usage u\r\n",
+        "  LEFT JOIN system.billing.list_prices lp\r\n",
+        "    ON u.cloud = lp.cloud\r\n",
+        "    AND u.sku_name = lp.sku_name\r\n",
+        "    AND u.usage_start_time >= lp.price_start_time\r\n",
+        "    AND (lp.price_end_time IS NULL OR u.usage_start_time < lp.price_end_time)\r\n",
+        "WHERE u.usage_date >= CURRENT_DATE - INTERVAL 90 DAYS\r\n",
+        "  AND u.usage_unit = 'DBU'\r\n",
+        "GROUP BY 1, 2, 3, 4\r\n",
+        "ORDER BY u.usage_date DESC, list_cost_usd DESC;"
+      ]
+    },
+    {
+      "name": "job_runs",
+      "displayName": "Job costs (last 90 days)",
+      "config": {
+        "version": "1.1",
+        "source": "WITH jobs AS (\n  SELECT job_id, name FROM system.lakeflow.jobs\n  WHERE workspace_id = '7405608721539387'\n  QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1\n) SELECT u.usage_date, u.usage_metadata.job_id AS job_id,\n  COALESCE(j.name, u.usage_metadata.job_id) AS job_name,\n  u.usage_metadata.job_run_id AS job_run_id, u.sku_name, u.billing_origin_product AS product,\n  COALESCE(u.identity_metadata.run_as, 'unknown') AS run_as,\n  u.usage_quantity AS dbus, u.usage_quantity * p.pricing.default AS usd\nFROM system.billing.usage u LEFT JOIN system.billing.list_prices p\n  ON p.account_id = u.account_id AND p.cloud = u.cloud AND p.sku_name = u.sku_name\n  AND p.usage_unit = u.usage_unit AND p.currency_code = 'USD'\n  AND u.usage_start_time >= p.price_start_time\n  AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\nLEFT JOIN jobs j ON j.job_id = u.usage_metadata.job_id WHERE u.workspace_id = '7405608721539387' AND u.usage_metadata.job_id IS NOT NULL\n  AND u.usage_date >= date_sub(current_date(), 90)",
+        "dimensions": [
+          {
+            "expr": "usage_date"
+          },
+          {
+            "expr": "job_id"
+          },
+          {
+            "expr": "job_name"
+          },
+          {
+            "expr": "job_run_id"
+          },
+          {
+            "expr": "sku_name"
+          },
+          {
+            "expr": "product"
+          },
+          {
+            "expr": "run_as"
+          }
+        ],
+        "measures": [
+          {
+            "name": "job_cost_usd",
+            "expr": "SUM(usd)"
+          },
+          {
+            "name": "job_dbus",
+            "expr": "SUM(dbus)"
+          },
+          {
+            "name": "job_runs",
+            "expr": "COUNT(DISTINCT job_run_id)"
+          },
+          {
+            "name": "cost_per_run_usd",
+            "expr": "SUM(usd) / NULLIF(COUNT(DISTINCT job_run_id), 0)"
+          },
+          {
+            "name": "jobs_billed",
+            "expr": "COUNT(DISTINCT job_id)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline_updates",
+      "displayName": "Pipeline costs (last 90 days)",
+      "config": {
+        "version": "1.1",
+        "source": "WITH p AS (\n  SELECT pipeline_id, name FROM system.lakeflow.pipelines\n  WHERE workspace_id = '7405608721539387'\n  QUALIFY ROW_NUMBER() OVER (PARTITION BY pipeline_id ORDER BY change_time DESC) = 1\n) SELECT u.usage_date, u.usage_metadata.dlt_pipeline_id AS pipeline_id,\n  COALESCE(p.name, u.usage_metadata.dlt_pipeline_id) AS pipeline_name,\n  u.usage_metadata.dlt_update_id AS update_id, u.sku_name, u.billing_origin_product AS product,\n  u.usage_quantity AS dbus, u.usage_quantity * lp.pricing.default AS usd\nFROM system.billing.usage u LEFT JOIN system.billing.list_prices lp\n  ON lp.account_id = u.account_id AND lp.cloud = u.cloud AND lp.sku_name = u.sku_name\n  AND lp.usage_unit = u.usage_unit AND lp.currency_code = 'USD'\n  AND u.usage_start_time >= lp.price_start_time\n  AND (lp.price_end_time IS NULL OR u.usage_start_time < lp.price_end_time)\nLEFT JOIN p ON p.pipeline_id = u.usage_metadata.dlt_pipeline_id WHERE u.workspace_id = '7405608721539387' AND u.usage_metadata.dlt_pipeline_id IS NOT NULL\n  AND u.usage_date >= date_sub(current_date(), 90)",
+        "dimensions": [
+          {
+            "expr": "usage_date"
+          },
+          {
+            "expr": "pipeline_id"
+          },
+          {
+            "expr": "pipeline_name"
+          },
+          {
+            "expr": "update_id"
+          },
+          {
+            "expr": "sku_name"
+          },
+          {
+            "expr": "product"
+          }
+        ],
+        "measures": [
+          {
+            "name": "pipeline_cost_usd",
+            "expr": "SUM(usd)"
+          },
+          {
+            "name": "pipeline_dbus",
+            "expr": "SUM(dbus)"
+          },
+          {
+            "name": "pipeline_updates",
+            "expr": "COUNT(DISTINCT update_id)"
+          },
+          {
+            "name": "cost_per_update_usd",
+            "expr": "SUM(usd) / NULLIF(COUNT(DISTINCT update_id), 0)"
+          },
+          {
+            "name": "pipelines_billed",
+            "expr": "COUNT(DISTINCT pipeline_id)"
+          }
+        ]
+      }
     }
   ],
   "pages": [
@@ -1192,6 +1320,12 @@
                   "fields": []
                 }
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F3F4F6",
+                "dark": "#1F2937"
+              }
             }
           },
           "position": {
@@ -1211,8 +1345,8 @@
                   "datasetName": "c_product",
                   "fields": [
                     {
-                      "name": "v",
-                      "expression": "SUM(usd)"
+                      "name": "sum(usd)",
+                      "expression": "SUM(`usd`)"
                     }
                   ],
                   "disaggregated": false
@@ -1220,18 +1354,18 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Priced spend",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Priced spend",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "sum(usd)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -1243,6 +1377,14 @@
                     }
                   }
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -1263,8 +1405,8 @@
                   "datasetName": "c_product",
                   "fields": [
                     {
-                      "name": "v",
-                      "expression": "SUM(dbus)"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     }
                   ],
                   "disaggregated": false
@@ -1272,27 +1414,28 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "DBUs used",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "DBUs used",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
-                  "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  }
+                  "fieldName": "sum(dbus)",
+                  "rowNumber": 0
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -1313,8 +1456,8 @@
                   "datasetName": "c_product",
                   "fields": [
                     {
-                      "name": "v",
-                      "expression": "SUM(unpriced)"
+                      "name": "sum(unpriced)",
+                      "expression": "SUM(`unpriced`)"
                     }
                   ],
                   "disaggregated": false
@@ -1322,27 +1465,28 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Unpriced rows",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Unpriced rows",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
-                  "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  }
+                  "fieldName": "sum(unpriced)",
+                  "rowNumber": 0
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -1434,12 +1578,12 @@
                   "datasetName": "c_resources",
                   "fields": [
                     {
-                      "name": "sku_name",
-                      "expression": "`sku_name`"
+                      "name": "sum(unpriced)",
+                      "expression": "SUM(`unpriced`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(unpriced)"
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
                     }
                   ],
                   "disaggregated": false
@@ -1447,49 +1591,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Unpriced billing rows by SKU",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Unpriced billing rows by SKU",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(unpriced)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "sku_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1510,12 +1657,12 @@
                   "datasetName": "c_resources",
                   "fields": [
                     {
-                      "name": "resource_type",
-                      "expression": "`resource_type`"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(dbus)"
+                      "name": "resource_type",
+                      "expression": "`resource_type`"
                     }
                   ],
                   "disaggregated": false
@@ -1523,49 +1670,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "DBUs by resource type",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "DBUs by resource type",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(dbus)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "resource_type",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1590,8 +1740,8 @@
                       "expression": "`usage_date`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(dbus)"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     }
                   ],
                   "disaggregated": false
@@ -1599,34 +1749,42 @@
               }
             ],
             "spec": {
-              "widgetType": "line",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Daily DBU consumption",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Daily DBU consumption",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
               "encodings": {
                 "x": {
                   "fieldName": "usage_date",
-                  "scale": {
-                    "type": "temporal"
-                  },
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
                   }
                 },
                 "y": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
+                  "fieldName": "sum(dbus)",
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
                   }
                 }
+              },
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1651,8 +1809,8 @@
                       "expression": "`usage_date`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(unpriced)"
+                      "name": "sum(unpriced)",
+                      "expression": "SUM(`unpriced`)"
                     }
                   ],
                   "disaggregated": false
@@ -1660,34 +1818,42 @@
               }
             ],
             "spec": {
-              "widgetType": "line",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Daily pricing gaps · records",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Daily pricing gaps · records",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
               "encodings": {
                 "x": {
                   "fieldName": "usage_date",
-                  "scale": {
-                    "type": "temporal"
-                  },
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
                   }
                 },
                 "y": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
+                  "fieldName": "sum(unpriced)",
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
                   }
                 }
+              },
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1712,6 +1878,12 @@
                   "fields": []
                 }
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F3F4F6",
+                "dark": "#1F2937"
+              }
             }
           },
           "position": {
@@ -1731,12 +1903,12 @@
                   "datasetName": "c_compare",
                   "fields": [
                     {
-                      "name": "resource_id",
-                      "expression": "`resource_id`"
+                      "name": "sum(current_usd)",
+                      "expression": "SUM(`current_usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(current_usd)"
+                      "name": "resource_id",
+                      "expression": "`resource_id`"
                     }
                   ],
                   "disaggregated": false
@@ -1744,49 +1916,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Spend by resource ID · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Spend by resource ID · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(current_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "resource_id",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1807,12 +1982,12 @@
                   "datasetName": "c_resources",
                   "fields": [
                     {
-                      "name": "resource_type",
-                      "expression": "`resource_type`"
+                      "name": "sum(usd)",
+                      "expression": "SUM(`usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(usd)"
+                      "name": "resource_type",
+                      "expression": "`resource_type`"
                     }
                   ],
                   "disaggregated": false
@@ -1820,49 +1995,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Spend by resource type · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Spend by resource type · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "resource_type",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1883,12 +2061,12 @@
                   "datasetName": "c_resources",
                   "fields": [
                     {
-                      "name": "attribution",
-                      "expression": "`attribution`"
+                      "name": "sum(usd)",
+                      "expression": "SUM(`usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(usd)"
+                      "name": "attribution",
+                      "expression": "`attribution`"
                     }
                   ],
                   "disaggregated": false
@@ -1896,49 +2074,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Spend with and without a resource ID · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Spend with and without a resource ID · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "attribution",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1959,12 +2140,12 @@
                   "datasetName": "c_product",
                   "fields": [
                     {
-                      "name": "sku_name",
-                      "expression": "`sku_name`"
+                      "name": "sum(usd)",
+                      "expression": "SUM(`usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(usd)"
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
                     }
                   ],
                   "disaggregated": false
@@ -1972,46 +2153,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Spend by SKU · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Spend by SKU · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "sku_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
+                "label": {
+                  "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#255984"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -2036,12 +2223,12 @@
                       "expression": "`usage_date`"
                     },
                     {
-                      "name": "current_usd",
-                      "expression": "SUM(current_usd)"
+                      "name": "sum(current_usd)",
+                      "expression": "SUM(`current_usd`)"
                     },
                     {
-                      "name": "prior_usd",
-                      "expression": "SUM(prior_usd)"
+                      "name": "sum(prior_usd)",
+                      "expression": "SUM(`prior_usd`)"
                     }
                   ],
                   "disaggregated": false
@@ -2049,33 +2236,39 @@
               }
             ],
             "spec": {
-              "widgetType": "line",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Priced spend vs the same days one week earlier · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Priced spend vs the same days one week earlier · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#94A3B8"
+                ]
+              },
+              "widgetType": "line",
               "encodings": {
                 "x": {
                   "fieldName": "usage_date",
-                  "scale": {
-                    "type": "temporal"
-                  },
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
                   }
                 },
                 "y": {
                   "fields": [
                     {
-                      "fieldName": "current_usd",
+                      "fieldName": "sum(current_usd)",
                       "displayName": "Selected day"
                     },
                     {
-                      "fieldName": "prior_usd",
+                      "fieldName": "sum(prior_usd)",
                       "displayName": "Seven days earlier"
                     }
                   ],
@@ -2087,11 +2280,8 @@
                   }
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64",
-                  "#037C76"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -2112,12 +2302,12 @@
                   "datasetName": "c_compare",
                   "fields": [
                     {
-                      "name": "product",
-                      "expression": "`product`"
+                      "name": "sum(change_usd)",
+                      "expression": "SUM(`change_usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(change_usd)"
+                      "name": "product",
+                      "expression": "`product`"
                     }
                   ],
                   "disaggregated": false
@@ -2125,49 +2315,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Change in priced spend by product · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Change in priced spend by product · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(change_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "product",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -2188,12 +2381,12 @@
                   "datasetName": "c_resources",
                   "fields": [
                     {
-                      "name": "product",
-                      "expression": "`product`"
+                      "name": "sum(usd)",
+                      "expression": "SUM(`usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(usd)"
+                      "name": "product",
+                      "expression": "`product`"
                     }
                   ],
                   "disaggregated": false
@@ -2201,49 +2394,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Spend by billing product · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Spend by billing product · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "product",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -2264,12 +2460,12 @@
                   "datasetName": "c_resources",
                   "fields": [
                     {
-                      "name": "product",
-                      "expression": "`product`"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(dbus)"
+                      "name": "product",
+                      "expression": "`product`"
                     }
                   ],
                   "disaggregated": false
@@ -2277,49 +2473,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "DBUs by billing product",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "DBUs by billing product",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(dbus)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "product",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -2343,6 +2542,12 @@
                   ],
                   "fields": []
                 }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F3F4F6",
+                "dark": "#1F2937"
               }
             }
           },
@@ -2434,12 +2639,12 @@
                   "datasetName": "c_warehouse",
                   "fields": [
                     {
-                      "name": "warehouse",
-                      "expression": "`warehouse`"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(dbus)"
+                      "name": "warehouse",
+                      "expression": "`warehouse`"
                     }
                   ],
                   "disaggregated": false
@@ -2447,46 +2652,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Warehouse usage · DBUs",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Warehouse usage · DBUs",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(dbus)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "warehouse",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
+                "label": {
+                  "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#255984"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -2607,6 +2818,12 @@
                   "fields": []
                 }
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F3F4F6",
+                "dark": "#1F2937"
+              }
             }
           },
           "position": {
@@ -2626,7 +2843,7 @@
                   "datasetName": "c_team",
                   "fields": [
                     {
-                      "name": "v",
+                      "name": "measure(metric_cost_13_v)",
                       "expression": "MEASURE(`metric_cost_13_v`)"
                     }
                   ],
@@ -2635,18 +2852,18 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Tagged spend",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Tagged spend",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "measure(metric_cost_13_v)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -2658,6 +2875,14 @@
                     }
                   }
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -2678,7 +2903,7 @@
                   "datasetName": "c_team",
                   "fields": [
                     {
-                      "name": "v",
+                      "name": "measure(metric_cost_14_v)",
                       "expression": "MEASURE(`metric_cost_14_v`)"
                     }
                   ],
@@ -2687,18 +2912,18 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Untagged spend",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Untagged spend",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "measure(metric_cost_14_v)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -2710,6 +2935,14 @@
                     }
                   }
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -2730,7 +2963,7 @@
                   "datasetName": "c_team",
                   "fields": [
                     {
-                      "name": "v",
+                      "name": "measure(metric_cost_15_v)",
                       "expression": "MEASURE(`metric_cost_15_v`)"
                     }
                   ],
@@ -2739,28 +2972,29 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Team coverage",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Team coverage",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "measure(metric_cost_15_v)",
                   "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  },
                   "formatTemplate": "{{ @formatted }}%"
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -2781,12 +3015,12 @@
                   "datasetName": "c_team",
                   "fields": [
                     {
-                      "name": "tag_value",
-                      "expression": "`tag_value`"
+                      "name": "sum(usd)",
+                      "expression": "SUM(`usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(usd)"
+                      "name": "tag_value",
+                      "expression": "`tag_value`"
                     }
                   ],
                   "disaggregated": false
@@ -2794,49 +3028,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Spend by team · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Spend by team · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "tag_value",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#037C76"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -2857,12 +3094,12 @@
                   "datasetName": "c_tags",
                   "fields": [
                     {
-                      "name": "tag_label",
-                      "expression": "`tag_label`"
+                      "name": "sum(usd)",
+                      "expression": "SUM(`usd`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(usd)"
+                      "name": "tag_label",
+                      "expression": "`tag_label`"
                     }
                   ],
                   "disaggregated": false
@@ -2870,46 +3107,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Spend by tag · select one key",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Spend by tag · select one key",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "tag_label",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
+                "label": {
+                  "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#255984"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -3030,6 +3273,12 @@
                   "fields": []
                 }
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F3F4F6",
+                "dark": "#1F2937"
+              }
             }
           },
           "position": {
@@ -3049,8 +3298,8 @@
                   "datasetName": "c_anomaly",
                   "fields": [
                     {
-                      "name": "v",
-                      "expression": "SUM(anomaly_day)"
+                      "name": "sum(anomaly_day)",
+                      "expression": "SUM(`anomaly_day`)"
                     }
                   ],
                   "disaggregated": false
@@ -3058,28 +3307,29 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Anomalous days",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Anomalous days",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "sum(anomaly_day)",
                   "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  },
-                  "formatTemplate": "$ {{ @formatted }}"
+                  "formatTemplate": "{{ @formatted }} days"
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -3100,8 +3350,8 @@
                   "datasetName": "c_anomaly",
                   "fields": [
                     {
-                      "name": "v",
-                      "expression": "SUM(elevated_day)"
+                      "name": "sum(elevated_day)",
+                      "expression": "SUM(`elevated_day`)"
                     }
                   ],
                   "disaggregated": false
@@ -3109,28 +3359,29 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Elevated days",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Elevated days",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "sum(elevated_day)",
                   "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  },
-                  "formatTemplate": "$ {{ @formatted }}"
+                  "formatTemplate": "{{ @formatted }} days"
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -3155,8 +3406,8 @@
                       "expression": "`status`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "COUNT(usage_date)"
+                      "name": "count(usage_date)",
+                      "expression": "COUNT(`usage_date`)"
                     }
                   ],
                   "disaggregated": false
@@ -3164,49 +3415,58 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Days by monitoring status",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Days by monitoring status",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#183E64"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "count(usage_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "status",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
-                "x": {
-                  "fieldName": "amount",
+                "color": {
+                  "fieldName": "status",
                   "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
+                    "type": "categorical"
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -3390,6 +3650,12 @@
                   "fields": []
                 }
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F3F4F6",
+                "dark": "#1F2937"
+              }
             }
           },
           "position": {
@@ -3409,7 +3675,7 @@
                   "datasetName": "c_forecast",
                   "fields": [
                     {
-                      "name": "v",
+                      "name": "measure(metric_cost_20_v)",
                       "expression": "MEASURE(`metric_cost_20_v`)"
                     }
                   ],
@@ -3418,18 +3684,18 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Forecast spend",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Forecast spend",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "measure(metric_cost_20_v)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -3441,6 +3707,14 @@
                     }
                   }
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -3461,8 +3735,8 @@
                   "datasetName": "c_forecast",
                   "fields": [
                     {
-                      "name": "v",
-                      "expression": "SUM(is_forecast)"
+                      "name": "sum(is_forecast)",
+                      "expression": "SUM(`is_forecast`)"
                     }
                   ],
                   "disaggregated": false
@@ -3470,28 +3744,29 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Forecast days",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Forecast days",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
+                  "fieldName": "sum(is_forecast)",
                   "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  },
-                  "formatTemplate": "$ {{ @formatted }}"
+                  "formatTemplate": "{{ @formatted }} days"
                 }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF"
               }
             }
           },
@@ -3587,12 +3862,12 @@
                       "expression": "`usage_date`"
                     },
                     {
-                      "name": "lower_usd",
-                      "expression": "SUM(lower_usd)"
+                      "name": "sum(lower_usd)",
+                      "expression": "SUM(`lower_usd`)"
                     },
                     {
-                      "name": "upper_usd",
-                      "expression": "SUM(upper_usd)"
+                      "name": "sum(upper_usd)",
+                      "expression": "SUM(`upper_usd`)"
                     }
                   ],
                   "disaggregated": false
@@ -3600,33 +3875,39 @@
               }
             ],
             "spec": {
-              "widgetType": "line",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Daily 95% forecast bounds · USD",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Daily 95% forecast bounds · USD",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#94A3B8",
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
               "encodings": {
                 "x": {
                   "fieldName": "usage_date",
-                  "scale": {
-                    "type": "temporal"
-                  },
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
                   }
                 },
                 "y": {
                   "fields": [
                     {
-                      "fieldName": "lower_usd",
+                      "fieldName": "sum(lower_usd)",
                       "displayName": "Lower 95%"
                     },
                     {
-                      "fieldName": "upper_usd",
+                      "fieldName": "sum(upper_usd)",
                       "displayName": "Upper 95%"
                     }
                   ],
@@ -3638,11 +3919,8 @@
                   }
                 }
               },
-              "mark": {
-                "colors": [
-                  "#183E64",
-                  "#037C76"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -3736,64 +4014,2672 @@
       ],
       "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "jobs_monitoring",
+      "displayName": "Job Costs",
+      "layout": [
+        {
+          "widget": {
+            "name": "jf_date",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f5410571128d94c6404729571423_usage_date",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "usage_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Usage date"
+              },
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_date",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f5410571128d94c6404729571423_usage_date"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jf_job",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f5410571128d94c6404729571423_job_name",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "job_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Job",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "job_name",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f5410571128d94c6404729571423_job_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jf_sku",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f5410571128d94c6404729571423_sku_name",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "sku_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "SKU"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "sku_name",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f5410571128d94c6404729571423_sku_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jk_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(job_cost_usd)",
+                      "expression": "MEASURE(`job_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Job spend · USD",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(job_cost_usd)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jk_dbu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(job_dbus)",
+                      "expression": "MEASURE(`job_dbus`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Job DBUs"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(job_dbus)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jk_runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(job_runs)",
+                      "expression": "MEASURE(`job_runs`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Billed runs"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(job_runs)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "jk_cpr",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(cost_per_run_usd)",
+                      "expression": "MEASURE(`cost_per_run_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Avg cost per run · USD"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(cost_per_run_usd)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "measure(job_cost_usd)",
+                      "expression": "MEASURE(`job_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Daily job spend · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(job_cost_usd)",
+                  "displayName": "job_cost_usd",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "j_top",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(job_cost_usd)",
+                      "expression": "MEASURE(`job_cost_usd`)"
+                    },
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Most expensive jobs · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(job_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "job_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "j_cpr",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(cost_per_run_usd)",
+                      "expression": "MEASURE(`cost_per_run_usd`)"
+                    },
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Cost per run by job · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(cost_per_run_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "job_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "j_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "run_as",
+                      "expression": "`run_as`"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "measure(job_runs)",
+                      "expression": "MEASURE(`job_runs`)"
+                    },
+                    {
+                      "name": "measure(job_dbus)",
+                      "expression": "MEASURE(`job_dbus`)"
+                    },
+                    {
+                      "name": "measure(job_cost_usd)",
+                      "expression": "MEASURE(`job_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Job cost detail"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "job_name"
+                  },
+                  {
+                    "fieldName": "run_as"
+                  },
+                  {
+                    "fieldName": "sku_name"
+                  },
+                  {
+                    "fieldName": "measure(job_runs)"
+                  },
+                  {
+                    "fieldName": "measure(job_dbus)"
+                  },
+                  {
+                    "fieldName": "measure(job_cost_usd)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "j_sku",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(job_cost_usd)",
+                      "expression": "MEASURE(`job_cost_usd`)"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Job spend by SKU · USD"
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(job_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "sku_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "j_runas",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(job_cost_usd)",
+                      "expression": "MEASURE(`job_cost_usd`)"
+                    },
+                    {
+                      "name": "run_as",
+                      "expression": "`run_as`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Job spend by run-as identity · USD"
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(job_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "run_as",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 20,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "j_daily_runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "measure(job_runs)",
+                      "expression": "MEASURE(`job_runs`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily billed job runs"
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(job_runs)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "j_product_pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "measure(job_cost_usd)",
+                      "expression": "MEASURE(`job_cost_usd`)"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Job spend share by product"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(job_cost_usd)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 25,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "pipeline_monitoring",
+      "displayName": "Pipeline Costs",
+      "layout": [
+        {
+          "widget": {
+            "name": "pf_date",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f54105af1eeea114505e3551b6ab_usage_date",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "usage_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Usage date"
+              },
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_date",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f54105af1eeea114505e3551b6ab_usage_date"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pf_pipe",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f54105af1eeea114505e3551b6ab_pipeline_name",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "pipeline_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f54105af1eeea114505e3551b6ab_pipeline_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pf_sku",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f54105af1eeea114505e3551b6ab_sku_name",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "sku_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "SKU"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "sku_name",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f54105af1eeea114505e3551b6ab_sku_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pk_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "measure(pipeline_cost_usd)",
+                      "expression": "MEASURE(`pipeline_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline spend · USD"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(pipeline_cost_usd)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pk_dbu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "measure(pipeline_dbus)",
+                      "expression": "MEASURE(`pipeline_dbus`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline DBUs"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(pipeline_dbus)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pk_ups",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "measure(pipeline_updates)",
+                      "expression": "MEASURE(`pipeline_updates`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Billed updates",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(pipeline_updates)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pk_cpu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "measure(cost_per_update_usd)",
+                      "expression": "MEASURE(`cost_per_update_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Avg cost per update · USD"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(cost_per_update_usd)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "measure(pipeline_cost_usd)",
+                      "expression": "MEASURE(`pipeline_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Daily pipeline spend · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(pipeline_cost_usd)",
+                  "displayName": "pipeline_cost_usd",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "p_top",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "measure(pipeline_cost_usd)",
+                      "expression": "MEASURE(`pipeline_cost_usd`)"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Most expensive pipelines · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(pipeline_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "pipeline_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "p_sku",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "measure(pipeline_cost_usd)",
+                      "expression": "MEASURE(`pipeline_cost_usd`)"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Pipeline spend by SKU · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(pipeline_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "sku_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "p_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "measure(pipeline_updates)",
+                      "expression": "MEASURE(`pipeline_updates`)"
+                    },
+                    {
+                      "name": "measure(pipeline_dbus)",
+                      "expression": "MEASURE(`pipeline_dbus`)"
+                    },
+                    {
+                      "name": "measure(pipeline_cost_usd)",
+                      "expression": "MEASURE(`pipeline_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline cost detail"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "pipeline_name"
+                  },
+                  {
+                    "fieldName": "sku_name"
+                  },
+                  {
+                    "fieldName": "measure(pipeline_updates)"
+                  },
+                  {
+                    "fieldName": "measure(pipeline_dbus)"
+                  },
+                  {
+                    "fieldName": "measure(pipeline_cost_usd)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_cpu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "measure(cost_per_update_usd)",
+                      "expression": "MEASURE(`cost_per_update_usd`)"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Cost per update by pipeline · USD"
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(cost_per_update_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "pipeline_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "p_daily_updates",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "measure(pipeline_updates)",
+                      "expression": "MEASURE(`pipeline_updates`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily billed pipeline updates"
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(pipeline_updates)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 20,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "p_daily_by_pipe",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "measure(pipeline_cost_usd)",
+                      "expression": "MEASURE(`pipeline_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily spend by pipeline · USD"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(pipeline_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "pipeline_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "user_attribution",
+      "displayName": "User & SKU Costs",
+      "layout": [
+        {
+          "widget": {
+            "name": "f_date",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f4810dfc113bb8d1c094bfe0f9ba_usage_date",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "usage_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Usage date"
+              },
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_date",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f4810dfc113bb8d1c094bfe0f9ba_usage_date"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_owner",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f4810dfc113bb8d1c094bfe0f9ba_owner",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    },
+                    {
+                      "name": "owner_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Owner"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "owner",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f4810dfc113bb8d1c094bfe0f9ba_owner"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_prod",
+            "queries": [
+              {
+                "name": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f4810dfc113bb8d1c094bfe0f9ba_product",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "product_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Product"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "product",
+                    "queryName": "dashboards/01f1f480bb04127ba440342bb597e453/datasets/01f1f4810dfc113bb8d1c094bfe0f9ba_product"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "List cost · USD"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(list_cost_usd)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k_dbu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "sum(total_dbus)",
+                      "expression": "SUM(`total_dbus`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "DBUs"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_dbus)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k_users",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "countdistinct(owner)",
+                      "expression": "COUNT(DISTINCT `owner`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Active owners"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(owner)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "by_owner",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    },
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Cost by owner · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(list_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "owner",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "by_sku",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Cost by SKU · USD",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(list_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "sku_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily cost by product · USD"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(list_cost_usd)",
+                  "displayName": "list_cost_usd",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "displayName": "product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "pivot",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "owner"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "product"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`owner`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`product`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Owner by product · USD"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "owner",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "product",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "sum(list_cost_usd)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "u_daily_dbus",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "sum(total_dbus)",
+                      "expression": "SUM(`total_dbus`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily DBUs"
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(total_dbus)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "u_product_pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Cost share by product"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(list_cost_usd)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 21,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "u_owner_dbus",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "sum(total_dbus)",
+                      "expression": "SUM(`total_dbus`)"
+                    },
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "DBUs by owner"
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(total_dbus)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "owner",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "u_owner_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3132d7f6",
+                  "fields": [
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    },
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily cost by owner · USD"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(list_cost_usd)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "owner",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 26,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#E6EDF1",
-        "dark": "#0D1C26"
+        "light": "#F3F4F6",
+        "dark": "#111827"
       },
       "widgetBackgroundColor": {
         "light": "#FFFFFF",
-        "dark": "#162635"
+        "dark": "#1E293B"
       },
       "widgetBorderColor": {
-        "light": "#8C9FB1",
-        "dark": "#58738A"
+        "light": "#E0E7FF",
+        "dark": "#334155"
       },
       "selectionColor": {
-        "light": "#2272B4",
-        "dark": "#2272B4"
+        "light": "#EC4899",
+        "dark": "#F472B6"
       },
       "visualizationColors": [
-        "#183E64",
-        "#037C76",
-        "#A86B18",
-        "#AE4954",
-        "#746A9A",
-        "#4688A8"
+        "#6366F1",
+        "#EC4899",
+        "#14B8A6",
+        "#F59E0B",
+        "#8B5CF6",
+        "#06B6D4",
+        "#EF4444",
+        "#22C55E",
+        "#F97316",
+        "#3B82F6"
       ],
       "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
-      "widgetCornerRadius": 10,
+      "widgetPadding": 12,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 12,
+      "widgetShadow": 20,
       "fontSettings": {
         "base": {
           "fontFamily": "Inter"
         },
         "widgetTitle": {
+          "fontFamily": "Poppins",
+          "fontColor": {
+            "light": "#312E81",
+            "dark": "#E0E7FF"
+          },
+          "fontSize": 15,
           "fontWeight": 600
         }
       },
+      "gridLineColor": {
+        "light": "#EEF2FF",
+        "dark": "#1E293B"
+      },
       "visualizationColorMappings": [
         {
-          "value": "Actual",
-          "color": "#183E64"
-        },
-        {
-          "value": "Forecast",
-          "color": "#037C76"
-        },
-        {
-          "value": "Prior 14-day mean",
-          "color": "#A86B18"
-        },
-        {
           "value": "Anomaly",
-          "color": "#AE4954"
+          "color": "#EF4444"
         },
         {
           "value": "Elevated",
-          "color": "#A86B18"
+          "color": "#F59E0B"
+        },
+        {
+          "value": "Normal",
+          "color": "#22C55E"
+        },
+        {
+          "value": "Building baseline",
+          "color": "#94A3B8"
+        },
+        {
+          "value": "Missing price",
+          "color": "#8B5CF6"
+        },
+        {
+          "value": "Actual",
+          "color": "#6366F1"
+        },
+        {
+          "value": "Forecast",
+          "color": "#EC4899"
+        },
+        {
+          "value": "Prior 14-day mean",
+          "color": "#F59E0B"
         }
       ]
     },

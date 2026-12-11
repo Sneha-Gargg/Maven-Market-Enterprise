@@ -119,6 +119,215 @@
         " 100.0 * SUM(return_value) OVER (ORDER BY return_value DESC, product_id ROWS UNBOUNDED PRECEDING) / NULLIF(SUM(return_value) OVER (), 0) AS cumulative_pct\n",
         "FROM totals ORDER BY return_value DESC, product_id LIMIT 15\n"
       ]
+    },
+    {
+      "name": "d2_customer_loyalty",
+      "displayName": "Customer Loyalty",
+      "config": {
+        "source": "maven_dev.gold.agg_customer_loyalty",
+        "measures": [
+          {
+            "name": "customer_count",
+            "expr": "COUNT(DISTINCT customer_id)"
+          },
+          {
+            "name": "repeat_customers",
+            "expr": "COUNT(DISTINCT customer_id) FILTER (WHERE baskets > 1)"
+          },
+          {
+            "name": "repeat_rate_pct",
+            "expr": "100.0 * MEASURE(repeat_customers) / NULLIF(MEASURE(customer_count), 0)"
+          },
+          {
+            "name": "total_ltv",
+            "expr": "SUM(customer_ltv)"
+          },
+          {
+            "name": "avg_ltv",
+            "expr": "SUM(customer_ltv) / NULLIF(COUNT(DISTINCT customer_id), 0)"
+          },
+          {
+            "name": "total_baskets",
+            "expr": "SUM(baskets)"
+          },
+          {
+            "name": "avg_basket_value",
+            "expr": "SUM(customer_ltv) / NULLIF(SUM(baskets), 0)"
+          },
+          {
+            "name": "total_units",
+            "expr": "SUM(total_units)"
+          }
+        ],
+        "filter": "customer_id <> -1",
+        "version": "1.1",
+        "comment": "Customer loyalty, basket and LTV metrics (known customers only).",
+        "dimensions": [
+          {
+            "expr": "customer_id"
+          },
+          {
+            "expr": "loyalty_tier"
+          },
+          {
+            "expr": "country"
+          },
+          {
+            "name": "basket_band",
+            "expr": "CASE WHEN baskets = 1 THEN '1 basket (one-time)'\n     WHEN baskets <= 3 THEN '2-3 baskets'\n     WHEN baskets <= 10 THEN '4-10 baskets'\n     ELSE '11+ baskets' END"
+          }
+        ]
+      }
+    },
+    {
+      "name": "d3_orders_minute",
+      "displayName": "Orders Per Minute",
+      "config": {
+        "source": "maven_dev.gold.agg_orders_per_minute",
+        "measures": [
+          {
+            "name": "orders",
+            "expr": "SUM(order_count)"
+          },
+          {
+            "name": "revenue",
+            "expr": "SUM(revenue_per_minute)"
+          },
+          {
+            "name": "active_customers",
+            "expr": "SUM(active_customers)"
+          },
+          {
+            "name": "latest_event_time",
+            "expr": "MAX(latest_event_ts)"
+          },
+          {
+            "name": "avg_orders_per_minute",
+            "expr": "SUM(order_count) / NULLIF(COUNT(DISTINCT minute_start), 0)"
+          },
+          {
+            "name": "avg_revenue_per_minute",
+            "expr": "SUM(revenue_per_minute) / NULLIF(COUNT(DISTINCT minute_start), 0)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Near-real-time online orders bucketed per minute of event time.",
+        "dimensions": [
+          {
+            "expr": "minute_start"
+          },
+          {
+            "expr": "payment_method"
+          },
+          {
+            "expr": "sales_region"
+          }
+        ]
+      }
+    },
+    {
+      "name": "d3_online_orders",
+      "displayName": "Online Orders",
+      "config": {
+        "source": "maven_dev.gold.fact_online_orders",
+        "measures": [
+          {
+            "name": "order_count",
+            "expr": "COUNT(DISTINCT order_id)"
+          },
+          {
+            "name": "active_customers",
+            "expr": "COUNT(DISTINCT customer_sk)"
+          },
+          {
+            "name": "gross_order_value",
+            "expr": "SUM(gross_order_value)"
+          },
+          {
+            "name": "discount_amount",
+            "expr": "SUM(discount_amount)"
+          },
+          {
+            "name": "net_order_value",
+            "expr": "SUM(net_order_value)"
+          },
+          {
+            "name": "avg_order_value",
+            "expr": "SUM(net_order_value) / NULLIF(COUNT(DISTINCT order_id), 0)"
+          },
+          {
+            "name": "latest_event_time",
+            "expr": "MAX(event_ts)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Online orders fact (latest state per order), RLS by sales_region.",
+        "dimensions": [
+          {
+            "expr": "sales_region"
+          },
+          {
+            "expr": "payment_method"
+          },
+          {
+            "expr": "order_status"
+          },
+          {
+            "expr": "channel"
+          },
+          {
+            "expr": "event_ts"
+          }
+        ]
+      }
+    },
+    {
+      "name": "d5_store_performance",
+      "displayName": "Store Performance",
+      "config": {
+        "source": "maven_dev.gold.agg_top_stores",
+        "measures": [
+          {
+            "name": "net_sales",
+            "expr": "SUM(net_sales)"
+          },
+          {
+            "name": "gross_profit",
+            "expr": "SUM(gross_profit)"
+          },
+          {
+            "name": "units_sold",
+            "expr": "SUM(units_sold)"
+          },
+          {
+            "name": "margin_pct",
+            "expr": "100.0 * SUM(gross_profit) / NULLIF(SUM(net_sales), 0)"
+          },
+          {
+            "name": "store_count",
+            "expr": "COUNT(DISTINCT store_id)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Store-level sales and profit for regional managers.",
+        "dimensions": [
+          {
+            "expr": "store_id"
+          },
+          {
+            "expr": "store_name"
+          },
+          {
+            "expr": "store_type"
+          },
+          {
+            "expr": "store_city"
+          },
+          {
+            "expr": "sales_region"
+          }
+        ]
+      }
     }
   ],
   "pages": [
@@ -136,8 +345,8 @@
                   "datasetName": "d1_monthly_sales",
                   "fields": [
                     {
-                      "name": "value",
-                      "expression": "SUM(net_sales)"
+                      "name": "sum(net_sales)",
+                      "expression": "SUM(`net_sales`)"
                     }
                   ],
                   "disaggregated": false
@@ -145,48 +354,55 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Revenue</span>",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "value",
+                  "fieldName": "sum(net_sales)",
                   "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  },
                   "style": {
                     "rules": [
                       {
                         "condition": {
-                          "operator": ">=",
-                          "value": 0
+                          "operator": ">="
                         },
-                        "fontColor": "#087E79"
+                        "foreground": "#087E79"
                       }
                     ]
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
                   }
                 }
               },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Revenue</span>",
-                  "fields": []
-                },
-                "showTitle": true
-              },
               "data": {
                 "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 0,
-            "width": 2,
+            "width": 4,
             "height": 2
           }
         },
@@ -200,8 +416,8 @@
                   "datasetName": "d1_monthly_sales",
                   "fields": [
                     {
-                      "name": "value",
-                      "expression": "SUM(gross_profit)"
+                      "name": "sum(gross_profit)",
+                      "expression": "SUM(`gross_profit`)"
                     }
                   ],
                   "disaggregated": false
@@ -209,48 +425,55 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Gross profit</span>",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "value",
+                  "fieldName": "sum(gross_profit)",
                   "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  },
                   "style": {
                     "rules": [
                       {
                         "condition": {
-                          "operator": ">=",
-                          "value": 0
+                          "operator": ">="
                         },
-                        "fontColor": "#087E79"
+                        "foreground": "#087E79"
                       }
                     ]
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
                   }
                 }
-              },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Gross profit</span>",
-                  "fields": []
-                },
-                "showTitle": true
               },
               "data": {
                 "queryName": "main_query"
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
             }
           },
           "position": {
-            "x": 2,
+            "x": 4,
             "y": 0,
-            "width": 2,
+            "width": 4,
             "height": 2
           }
         },
@@ -273,38 +496,37 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Gross margin %</span>",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
                   "fieldName": "measure(kpi_margin)",
                   "rowNumber": 0,
-                  "formatTemplate": "{{ @formatted }}%",
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "exact",
-                      "places": 2
-                    }
-                  }
+                  "formatTemplate": "{{ @formatted }}%"
                 }
-              },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Gross margin %</span>",
-                  "fields": []
-                },
-                "showTitle": true
               },
               "data": {
                 "queryName": "main_query"
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
             }
           },
           "position": {
-            "x": 4,
+            "x": 8,
             "y": 0,
-            "width": 2,
+            "width": 4,
             "height": 2
           }
         },
@@ -318,8 +540,8 @@
                   "datasetName": "d1_monthly_sales",
                   "fields": [
                     {
-                      "name": "value",
-                      "expression": "SUM(units_sold)"
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
                     }
                   ],
                   "disaggregated": false
@@ -327,30 +549,36 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Units sold</span>",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "value",
+                  "fieldName": "sum(units_sold)",
                   "rowNumber": 0
                 }
               },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Units sold</span>",
-                  "fields": []
-                },
-                "showTitle": true
-              },
               "data": {
                 "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 2,
-            "width": 3,
+            "width": 6,
             "height": 2
           }
         },
@@ -366,23 +594,20 @@
                     {
                       "name": "measure(kpi_mom_revenue_growth_latest_selected_month)",
                       "expression": "MEASURE(`kpi_mom_revenue_growth_latest_selected_month`)"
-                    },
-                    {
-                      "name": "year_month",
-                      "expression": "`year_month`"
                     }
                   ],
-                  "disaggregated": false,
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "`year_month`"
-                    }
-                  ]
+                  "disaggregated": false
                 }
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Revenue growth % · latest month</span>",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
@@ -390,42 +615,33 @@
                   "fieldName": "measure(kpi_mom_revenue_growth_latest_selected_month)",
                   "rowNumber": 0,
                   "formatTemplate": "{{ @formatted }}%",
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "exact",
-                      "places": 2
-                    }
-                  },
                   "style": {
                     "rules": [
                       {
                         "condition": {
-                          "operator": ">=",
-                          "value": 0
+                          "operator": ">="
                         },
-                        "fontColor": "#087E79"
+                        "foreground": "#087E79"
                       }
                     ]
                   }
                 }
               },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Revenue growth % · latest month</span>",
-                  "fields": []
-                },
-                "showTitle": true
-              },
               "data": {
                 "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
               }
             }
           },
           "position": {
-            "x": 3,
+            "x": 6,
             "y": 2,
-            "width": 3,
+            "width": 6,
             "height": 2
           }
         },
@@ -439,61 +655,64 @@
                   "datasetName": "d1_series_4",
                   "fields": [
                     {
+                      "name": "series",
+                      "expression": "`series`"
+                    },
+                    {
                       "name": "year_month",
                       "expression": "`year_month`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(amount)"
-                    },
-                    {
-                      "name": "series",
-                      "expression": "`series`"
+                      "name": "sum(amount)",
+                      "expression": "SUM(`amount`)"
                     }
                   ],
-                  "disaggregated": false,
-                  "orders": [
-                    {
-                      "direction": "ASC",
-                      "expression": "`year_month`"
-                    }
-                  ]
+                  "disaggregated": false
                 }
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly revenue and gross profit",
+                  "fields": []
+                }
+              },
               "version": 3,
+              "mark": {
+                "colors": [
+                  "#4F46E5",
+                  "#14B8A6"
+                ]
+              },
               "widgetType": "line",
               "encodings": {
                 "x": {
                   "fieldName": "year_month",
-                  "scale": {
-                    "type": "categorical"
-                  },
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
                   }
                 },
                 "y": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
+                  "fieldName": "sum(amount)",
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
                   }
                 },
                 "color": {
                   "fieldName": "series",
+                  "displayName": "Series",
                   "scale": {
                     "type": "categorical"
-                  },
-                  "displayName": "Series"
+                  }
                 }
-              },
-              "frame": {
-                "title": "Monthly revenue and gross profit",
-                "showTitle": true
               },
               "data": {
                 "queryName": "main_query"
@@ -503,7 +722,7 @@
           "position": {
             "x": 0,
             "y": 4,
-            "width": 6,
+            "width": 12,
             "height": 6
           }
         },
@@ -521,61 +740,80 @@
                       "expression": "`sales_region`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(net_sales)"
+                      "name": "$sales_metric",
+                      "variable": "sales_metric"
                     }
                   ],
-                  "disaggregated": false
+                  "disaggregated": true
                 }
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Selected metric by region",
+                  "fields": []
+                }
+              },
               "version": 3,
+              "mark": {
+                "colors": [
+                  "#4F46E5",
+                  "#14B8A6",
+                  "#F59E0B",
+                  "#EC4899",
+                  "#0EA5E9",
+                  "#22C55E",
+                  "#F97316",
+                  "#8B5CF6"
+                ]
+              },
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
+                  "fieldName": "$sales_metric",
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
                   }
                 },
                 "y": {
                   "fieldName": "sales_region",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
                     }
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "legend": {
+                    "hide": true
                   },
-                  "axis": {
-                    "hideTitle": true
+                  "scale": {
+                    "type": "categorical"
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "frame": {
-                "title": "Revenue by region",
-                "showTitle": true
-              },
               "data": {
                 "queryName": "main_query"
-              },
-              "mark": {
-                "colors": [
-                  "#24558C"
-                ]
               }
             }
           },
           "position": {
             "x": 0,
             "y": 10,
-            "width": 3,
+            "width": 6,
             "height": 6
           }
         },
@@ -651,9 +889,9 @@
             }
           },
           "position": {
-            "x": 3,
+            "x": 6,
             "y": 10,
-            "width": 3,
+            "width": 6,
             "height": 6
           }
         },
@@ -676,7 +914,7 @@
           "position": {
             "x": 0,
             "y": 16,
-            "width": 6,
+            "width": 12,
             "height": 1
           }
         },
@@ -808,7 +1046,7 @@
           "position": {
             "x": 0,
             "y": 17,
-            "width": 6,
+            "width": 12,
             "height": 6
           }
         },
@@ -940,7 +1178,7 @@
           "position": {
             "x": 0,
             "y": 23,
-            "width": 6,
+            "width": 12,
             "height": 6
           }
         },
@@ -963,7 +1201,7 @@
           "position": {
             "x": 0,
             "y": 29,
-            "width": 6,
+            "width": 12,
             "height": 1
           }
         },
@@ -1013,7 +1251,7 @@
           "position": {
             "x": 0,
             "y": 30,
-            "width": 3,
+            "width": 6,
             "height": 2
           }
         },
@@ -1061,9 +1299,9 @@
             }
           },
           "position": {
-            "x": 3,
+            "x": 6,
             "y": 30,
-            "width": 3,
+            "width": 6,
             "height": 2
           }
         },
@@ -1081,84 +1319,103 @@
                       "expression": "`department`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(units_sold)"
+                      "name": "$sales_metric",
+                      "variable": "sales_metric"
                     }
                   ],
-                  "disaggregated": false
+                  "disaggregated": true
                 }
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Units sold by department",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Selected metric by department",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#4F46E5",
+                  "#14B8A6",
+                  "#F59E0B",
+                  "#EC4899",
+                  "#0EA5E9",
+                  "#22C55E",
+                  "#F97316",
+                  "#8B5CF6"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "$sales_metric",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "department",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
+                "color": {
+                  "fieldName": "department",
+                  "legend": {
+                    "hide": true
                   },
-                  "axis": {
-                    "hideTitle": true
+                  "scale": {
+                    "type": "categorical"
                   }
+                },
+                "label": {
+                  "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#255984"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 32,
-            "width": 6,
+            "width": 12,
             "height": 5
           }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "name": "maven_4",
-      "displayName": "Returns Analysis",
-      "layout": [
+        },
         {
           "widget": {
-            "name": "d4_w_3",
+            "name": "gp_region",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "d4_agg_returns_rate_month",
+                  "datasetName": "d1_monthly_sales",
                   "fields": [
                     {
-                      "name": "measure(kpi_unit_return_rate)",
-                      "expression": "MEASURE(`kpi_unit_return_rate`)"
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sum(gross_profit)",
+                      "expression": "SUM(`gross_profit`)"
                     }
                   ],
                   "disaggregated": false
@@ -1166,31 +1423,212 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross profit by region",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#14B8A6",
+                  "#4F46E5",
+                  "#F59E0B",
+                  "#EC4899",
+                  "#0EA5E9",
+                  "#22C55E",
+                  "#F97316",
+                  "#8B5CF6"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sales_region",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(gross_profit)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 37,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "units_cat",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "product_category",
+                      "expression": "`product_category`"
+                    },
+                    {
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Units sold by product category",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#F59E0B",
+                  "#EC4899",
+                  "#4F46E5",
+                  "#14B8A6",
+                  "#0EA5E9",
+                  "#22C55E",
+                  "#F97316",
+                  "#8B5CF6"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "product_category",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(units_sold)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product_category",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 37,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "customer_analytics",
+      "displayName": "Customer Analytics",
+      "layout": [
+        {
+          "widget": {
+            "name": "ca_count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_loyalty",
+                  "fields": [
+                    {
+                      "name": "measure(customer_count)",
+                      "expression": "MEASURE(`customer_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customers",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "measure(kpi_unit_return_rate)",
-                  "rowNumber": 0,
-                  "formatTemplate": "{{ @formatted }}%",
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "exact",
-                      "places": 2
-                    }
-                  }
+                  "fieldName": "measure(customer_count)",
+                  "rowNumber": 0
                 }
-              },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Unit return rate %</span>",
-                  "fields": []
-                },
-                "showTitle": true
               },
               "data": {
                 "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
               }
             }
           },
@@ -1203,16 +1641,16 @@
         },
         {
           "widget": {
-            "name": "d4_w_4",
+            "name": "ca_repeat",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "d4_agg_returns_rate_month",
+                  "datasetName": "d2_customer_loyalty",
                   "fields": [
                     {
-                      "name": "measure(kpi_value_return_rate)",
-                      "expression": "MEASURE(`kpi_value_return_rate`)"
+                      "name": "measure(repeat_rate_pct)",
+                      "expression": "MEASURE(`repeat_rate_pct`)"
                     }
                   ],
                   "disaggregated": false
@@ -1220,31 +1658,38 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Repeat customer rate %",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "measure(kpi_value_return_rate)",
+                  "fieldName": "measure(repeat_rate_pct)",
                   "rowNumber": 0,
-                  "formatTemplate": "{{ @formatted }}%",
                   "format": {
                     "type": "number-plain",
+                    "abbreviation": "none",
                     "decimalPlaces": {
-                      "type": "exact",
-                      "places": 2
+                      "type": "max",
+                      "places": 1
                     }
-                  }
+                  },
+                  "formatTemplate": "{{ @formatted }}%"
                 }
-              },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Value return rate %</span>",
-                  "fields": []
-                },
-                "showTitle": true
               },
               "data": {
                 "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
               }
             }
           },
@@ -1257,16 +1702,16 @@
         },
         {
           "widget": {
-            "name": "d4_w_5",
+            "name": "ca_basket",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "d4_agg_returns_rate_month",
+                  "datasetName": "d2_customer_loyalty",
                   "fields": [
                     {
-                      "name": "value",
-                      "expression": "SUM(returned_value)"
+                      "name": "measure(avg_basket_value)",
+                      "expression": "MEASURE(`avg_basket_value`)"
                     }
                   ],
                   "disaggregated": false
@@ -1274,14 +1719,23 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average basket value",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "value",
+                  "fieldName": "measure(avg_basket_value)",
                   "rowNumber": 0,
                   "format": {
-                    "type": "number-plain",
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
                     "decimalPlaces": {
                       "type": "max",
                       "places": 2
@@ -1289,12 +1743,129 @@
                   }
                 }
               },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ca_ltv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_loyalty",
+                  "fields": [
+                    {
+                      "name": "measure(avg_ltv)",
+                      "expression": "MEASURE(`avg_ltv`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
               "frame": {
+                "showTitle": true,
                 "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Total return value</span>",
+                  "value": "Average customer LTV",
                   "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(avg_ltv)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ca_tier_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_loyalty",
+                  "fields": [
+                    {
+                      "name": "measure(customer_count)",
+                      "expression": "MEASURE(`customer_count`)"
+                    },
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Loyalty mix · customers by tier"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(customer_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "customer_count"
                 },
-                "showTitle": true
+                "color": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "loyalty_tier",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
               },
               "data": {
                 "queryName": "main_query"
@@ -1304,22 +1875,26 @@
           "position": {
             "x": 0,
             "y": 2,
-            "width": 3,
-            "height": 2
+            "width": 6,
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "d4_w_6",
+            "name": "ca_tier_ltv",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "d4_agg_returns_rate_month",
+                  "datasetName": "d2_customer_loyalty",
                   "fields": [
                     {
-                      "name": "value",
-                      "expression": "SUM(returned_qty)"
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "measure(total_ltv)",
+                      "expression": "MEASURE(`total_ltv`)"
                     }
                   ],
                   "disaggregated": false
@@ -1327,20 +1902,59 @@
               }
             ],
             "spec": {
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "value",
-                  "rowNumber": 0
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Total LTV by loyalty tier",
+                  "fields": []
                 }
               },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Units returned</span>",
-                  "fields": []
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#F59E0B",
+                  "#94A3B8",
+                  "#EAB308",
+                  "#4F46E5",
+                  "#14B8A6",
+                  "#EC4899"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "loyalty_tier",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
                 },
-                "showTitle": true
+                "y": {
+                  "fieldName": "measure(total_ltv)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "loyalty_tier",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
               },
               "data": {
                 "queryName": "main_query"
@@ -1348,575 +1962,217 @@
             }
           },
           "position": {
-            "x": 3,
+            "x": 6,
             "y": 2,
-            "width": 3,
-            "height": 2
+            "width": 6,
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "d4_w_7",
+            "name": "ca_freq",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "d4_agg_returns_rate_month",
+                  "datasetName": "d2_customer_loyalty",
                   "fields": [
                     {
-                      "name": "year_month",
-                      "expression": "`year_month`"
+                      "name": "basket_band",
+                      "expression": "`basket_band`"
                     },
                     {
-                      "name": "measure(kpi_monthly_unit_return_rate)",
-                      "expression": "MEASURE(`kpi_monthly_unit_return_rate`)"
+                      "name": "measure(customer_count)",
+                      "expression": "MEASURE(`customer_count`)"
                     }
                   ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Repeat behavior · customers by basket frequency",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#EF4444",
+                  "#F59E0B",
+                  "#14B8A6",
+                  "#4F46E5"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "basket_band",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "1 basket (one-time)",
+                        "2-3 baskets",
+                        "4-10 baskets",
+                        "11+ baskets"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(customer_count)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "basket_band",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "1 basket (one-time)",
+                        "2-3 baskets",
+                        "4-10 baskets",
+                        "11+ baskets"
+                      ]
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ca_country",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2_customer_loyalty",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "measure(customer_count)",
+                      "expression": "MEASURE(`customer_count`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "country"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "loyalty_tier"
+                        ]
+                      }
+                    ]
+                  },
                   "disaggregated": false,
                   "orders": [
                     {
                       "direction": "ASC",
-                      "expression": "`year_month`"
+                      "expression": "`country`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`loyalty_tier`"
                     }
                   ]
                 }
               }
             ],
             "spec": {
-              "version": 3,
-              "widgetType": "line",
-              "encodings": {
-                "x": {
-                  "fieldName": "year_month",
-                  "scale": {
-                    "type": "categorical"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "y": {
-                  "fieldName": "measure(kpi_monthly_unit_return_rate)",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                }
-              },
               "frame": {
-                "title": "Monthly unit return rate %",
-                "showTitle": true
+                "showTitle": true,
+                "title": "Customers and LTV by country"
               },
-              "data": {
-                "queryName": "main_query"
-              },
-              "mark": {
-                "colors": [
-                  "#24558C"
-                ]
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 4,
-            "width": 6,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "d4_w_8",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d4_agg_returns_rate_month",
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
                   "fields": [
                     {
-                      "name": "department",
-                      "expression": "`department`"
-                    },
-                    {
-                      "name": "amount",
-                      "expression": "SUM(returned_value)"
+                      "fieldName": "country",
+                      "scale": {
+                        "type": "categorical"
+                      }
                     }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
+                  ]
                 },
-                "y": {
-                  "fieldName": "department",
-                  "scale": {
-                    "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "label": {
-                  "show": true
-                }
-              },
-              "frame": {
-                "title": "Return value by department",
-                "showTitle": true
-              },
-              "data": {
-                "queryName": "main_query"
-              },
-              "mark": {
-                "colors": [
-                  "#24558C"
-                ]
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 9,
-            "width": 3,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "d4_w_9",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d4_return_reasons",
+                "columns": {
                   "fields": [
                     {
-                      "name": "return_reason",
-                      "expression": "`return_reason`"
-                    },
-                    {
-                      "name": "amount",
-                      "expression": "SUM(returned_qty)"
+                      "fieldName": "loyalty_tier",
+                      "scale": {
+                        "type": "categorical"
+                      }
                     }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
+                  ]
                 },
-                "y": {
-                  "fieldName": "return_reason",
-                  "scale": {
-                    "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "label": {
-                  "show": true
-                }
-              },
-              "frame": {
-                "title": "Returned units by reason",
-                "showTitle": true
-              },
-              "data": {
-                "queryName": "main_query"
-              },
-              "mark": {
-                "colors": [
-                  "#24558C"
-                ]
-              }
-            }
-          },
-          "position": {
-            "x": 3,
-            "y": 9,
-            "width": 3,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "d4_w_10",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d4_product_pareto",
+                "cells": {
+                  "displayAs": "rows",
                   "fields": [
                     {
-                      "name": "product_id",
-                      "expression": "`product_id`"
-                    },
-                    {
-                      "name": "name",
-                      "expression": "`name`"
-                    },
-                    {
-                      "name": "department",
-                      "expression": "`department`"
-                    },
-                    {
-                      "name": "return_units",
-                      "expression": "`return_units`"
-                    },
-                    {
-                      "name": "return_value",
-                      "expression": "`return_value`"
-                    },
-                    {
-                      "name": "cumulative_pct",
-                      "expression": "`cumulative_pct`"
-                    }
-                  ],
-                  "disaggregated": true,
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "`return_value`"
+                      "fieldName": "measure(customer_count)",
+                      "cellType": "text"
                     }
                   ]
                 }
-              }
-            ],
-            "spec": {
-              "version": 1,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "product_id",
-                    "title": "Product ID",
-                    "displayName": "Product ID",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 0,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  },
-                  {
-                    "fieldName": "name",
-                    "title": "Name",
-                    "displayName": "Name",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 1,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  },
-                  {
-                    "fieldName": "department",
-                    "title": "Department",
-                    "displayName": "Department",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 2,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  },
-                  {
-                    "fieldName": "return_units",
-                    "title": "Return units",
-                    "displayName": "Return units",
-                    "type": "decimal",
-                    "displayAs": "number",
-                    "order": 3,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  },
-                  {
-                    "fieldName": "return_value",
-                    "title": "Return value",
-                    "displayName": "Return value",
-                    "type": "decimal",
-                    "displayAs": "number",
-                    "order": 4,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  },
-                  {
-                    "fieldName": "cumulative_pct",
-                    "title": "Cumulative %",
-                    "displayName": "Cumulative %",
-                    "type": "decimal",
-                    "displayAs": "number",
-                    "order": 5,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  }
-                ]
               },
-              "frame": {
-                "title": "Top 15 products · cumulative share of all return value, overall",
-                "showTitle": true
-              },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "itemsPerPage": 15,
               "data": {
                 "queryName": "main_query"
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 15,
+            "x": 6,
+            "y": 8,
             "width": 6,
-            "height": 8
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_5",
-            "spec": {
-              "widgetType": "text",
-              "version": 1,
-              "encodings": {
-                "text": {
-                  "lines": [
-                    "### Operating detail"
-                  ],
-                  "fields": []
-                }
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 23,
-            "width": 6,
-            "height": 1
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_6",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d4_return_reasons",
-                  "fields": [
-                    {
-                      "name": "v",
-                      "expression": "COUNT(DISTINCT return_reason)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
-              "frame": {
-                "title": "Return reasons",
-                "showTitle": true
-              },
-              "encodings": {
-                "value": {
-                  "fieldName": "v",
-                  "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 24,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_7",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d4_return_reasons",
-                  "fields": [
-                    {
-                      "name": "v",
-                      "expression": "COUNT(DISTINCT sales_region)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
-              "frame": {
-                "title": "Regions with returns",
-                "showTitle": true
-              },
-              "encodings": {
-                "value": {
-                  "fieldName": "v",
-                  "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "position": {
-            "x": 3,
-            "y": 24,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_8",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d4_return_reasons",
-                  "fields": [
-                    {
-                      "name": "department",
-                      "expression": "`department`"
-                    },
-                    {
-                      "name": "amount",
-                      "expression": "SUM(returned_qty)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
-              "frame": {
-                "title": "Units returned by department",
-                "showTitle": true
-              },
-              "encodings": {
-                "y": {
-                  "fieldName": "department",
-                  "scale": {
-                    "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
-                    "categorySize": {
-                      "type": "number-of-categories",
-                      "number": 10
-                    }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                }
-              },
-              "mark": {
-                "colors": [
-                  "#08796F"
-                ]
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 26,
-            "width": 6,
-            "height": 5
+            "height": 6
           }
         }
       ],
-      "pageType": "PAGE_TYPE_CANVAS"
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     },
     {
       "name": "global_filters",
@@ -1927,65 +2183,136 @@
             "name": "mv_15",
             "queries": [
               {
-                "name": "mv_10",
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc30319f99c8c54919480464e_sales_region",
                 "query": {
                   "datasetName": "d1_monthly_sales",
                   "fields": [
                     {
                       "name": "sales_region",
                       "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "mv_11",
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a0196d4b66e687949f4_sales_region",
                 "query": {
                   "datasetName": "d1_monthly_growth",
                   "fields": [
                     {
                       "name": "sales_region",
                       "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "mv_12",
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a03a2e5013bdf2961d3_sales_region",
                 "query": {
                   "datasetName": "d1_series_4",
                   "fields": [
                     {
                       "name": "sales_region",
                       "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "mv_13",
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a039e4940ff781ed70d_sales_region",
                 "query": {
                   "datasetName": "d4_agg_returns_rate_month",
                   "fields": [
                     {
                       "name": "sales_region",
                       "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "mv_14",
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a04927bab7d2c92a19d_sales_region",
                 "query": {
                   "datasetName": "d4_return_reasons",
                   "fields": [
                     {
                       "name": "sales_region",
                       "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1dd419b1b1fddf9157978d66_sales_region",
+                "query": {
+                  "datasetName": "d5_store_performance",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d9616afb22368b0df1fb95a_sales_region",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d4e1af0b5d3358d2200b49c_sales_region",
+                "query": {
+                  "datasetName": "d3_orders_minute",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -1994,32 +2321,47 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Sales Region",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Sales Region",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
-                    "queryName": "mv_10",
-                    "fieldName": "sales_region"
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc30319f99c8c54919480464e_sales_region"
                   },
                   {
-                    "queryName": "mv_11",
-                    "fieldName": "sales_region"
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a0196d4b66e687949f4_sales_region"
                   },
                   {
-                    "queryName": "mv_12",
-                    "fieldName": "sales_region"
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a03a2e5013bdf2961d3_sales_region"
                   },
                   {
-                    "queryName": "mv_13",
-                    "fieldName": "sales_region"
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a039e4940ff781ed70d_sales_region"
                   },
                   {
-                    "queryName": "mv_14",
-                    "fieldName": "sales_region"
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a04927bab7d2c92a19d_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1dd419b1b1fddf9157978d66_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d9616afb22368b0df1fb95a_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d4e1af0b5d3358d2200b49c_sales_region"
                   }
                 ]
               }
@@ -2251,104 +2593,2645 @@
             "width": 2,
             "height": 2
           }
+        },
+        {
+          "widget": {
+            "name": "metric_switch",
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Sales metric"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "variableName": "sales_metric"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "g_tier",
+            "queries": [
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d04199094659ad95ec5ad1b_loyalty_tier",
+                "query": {
+                  "datasetName": "d2_customer_loyalty",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "loyalty_tier_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Loyalty tier"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "loyalty_tier",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d04199094659ad95ec5ad1b_loyalty_tier"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "g_country",
+            "queries": [
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d04199094659ad95ec5ad1b_country",
+                "query": {
+                  "datasetName": "d2_customer_loyalty",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "country_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Country"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "country",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d04199094659ad95ec5ad1b_country"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "g_payment",
+            "queries": [
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d9616afb22368b0df1fb95a_payment_method",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    },
+                    {
+                      "name": "payment_method_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d4e1af0b5d3358d2200b49c_payment_method",
+                "query": {
+                  "datasetName": "d3_orders_minute",
+                  "fields": [
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    },
+                    {
+                      "name": "payment_method_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Payment method"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "payment_method",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d9616afb22368b0df1fb95a_payment_method"
+                  },
+                  {
+                    "fieldName": "payment_method",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d4e1af0b5d3358d2200b49c_payment_method"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "g_status",
+            "queries": [
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d9616afb22368b0df1fb95a_order_status",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    },
+                    {
+                      "name": "order_status_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Order status"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "order_status",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1d9616afb22368b0df1fb95a_order_status"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "g_reason",
+            "queries": [
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a04927bab7d2c92a19d_return_reason",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "return_reason",
+                      "expression": "`return_reason`"
+                    },
+                    {
+                      "name": "return_reason_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Return reason"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "return_reason",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f47fc3031a04927bab7d2c92a19d_return_reason"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "g_storetype",
+            "queries": [
+              {
+                "name": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1dd419b1b1fddf9157978d66_store_type",
+                "query": {
+                  "datasetName": "d5_store_performance",
+                  "fields": [
+                    {
+                      "name": "store_type",
+                      "expression": "`store_type`"
+                    },
+                    {
+                      "name": "store_type_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Store type"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_type",
+                    "queryName": "dashboards/01f1f47fc303166e8ad6ef91fc23794a/datasets/01f1f52c1dd419b1b1fddf9157978d66_store_type"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
         }
       ],
       "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "realtime_orders",
+      "displayName": "Real-Time Orders",
+      "layout": [
+        {
+          "widget": {
+            "name": "rt_opm",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_orders_minute",
+                  "fields": [
+                    {
+                      "name": "measure(avg_orders_per_minute)",
+                      "expression": "MEASURE(`avg_orders_per_minute`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Avg orders / minute",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(avg_orders_per_minute)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_rpm",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_orders_minute",
+                  "fields": [
+                    {
+                      "name": "measure(avg_revenue_per_minute)",
+                      "expression": "MEASURE(`avg_revenue_per_minute`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Avg revenue / minute",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(avg_revenue_per_minute)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_active",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "measure(active_customers)",
+                      "expression": "MEASURE(`active_customers`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Active customers",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(active_customers)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_latest",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "measure(latest_event_time)",
+                      "expression": "MEASURE(`latest_event_time`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Latest event time",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(latest_event_time)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_orders_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_orders_minute",
+                  "fields": [
+                    {
+                      "name": "minutely(minute_start)",
+                      "expression": "DATE_TRUNC(\"MINUTE\", `minute_start`)"
+                    },
+                    {
+                      "name": "measure(orders)",
+                      "expression": "MEASURE(`orders`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Orders per minute",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#4F46E5"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "minutely(minute_start)",
+                  "displayName": "Minute",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(orders)",
+                  "displayName": "orders",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_rev_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_orders_minute",
+                  "fields": [
+                    {
+                      "name": "minutely(minute_start)",
+                      "expression": "DATE_TRUNC(\"MINUTE\", `minute_start`)"
+                    },
+                    {
+                      "name": "measure(revenue)",
+                      "expression": "MEASURE(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Revenue per minute",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#14B8A6"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "minutely(minute_start)",
+                  "displayName": "Minute",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(revenue)",
+                  "displayName": "revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_payment",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "measure(order_count)",
+                      "expression": "MEASURE(`order_count`)"
+                    },
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Payment mix · orders"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(order_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "order_count"
+                },
+                "color": {
+                  "fieldName": "payment_method",
+                  "displayName": "payment_method",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    },
+                    {
+                      "name": "measure(order_count)",
+                      "expression": "MEASURE(`order_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Orders by status",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#22C55E",
+                  "#0EA5E9",
+                  "#F59E0B",
+                  "#EF4444",
+                  "#8B5CF6"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "order_status",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(order_count)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "order_status",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 8,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rt_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_online_orders",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "measure(net_order_value)",
+                      "expression": "MEASURE(`net_order_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Net order value by region",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#4F46E5",
+                  "#14B8A6",
+                  "#F59E0B",
+                  "#EC4899",
+                  "#0EA5E9",
+                  "#22C55E",
+                  "#F97316",
+                  "#8B5CF6"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sales_region",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(net_order_value)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 8,
+            "width": 4,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "maven_4",
+      "displayName": "Returns Analysis",
+      "layout": [
+        {
+          "widget": {
+            "name": "d4_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_unit_return_rate)",
+                      "expression": "MEASURE(`kpi_unit_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Unit return rate %</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_unit_return_rate)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_value_return_rate)",
+                      "expression": "MEASURE(`kpi_value_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Value return rate %</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_value_return_rate)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sum(returned_value)",
+                      "expression": "SUM(`returned_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Total return value</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(returned_value)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sum(returned_qty)",
+                      "expression": "SUM(`returned_qty`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Units returned</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(returned_qty)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "measure(kpi_monthly_unit_return_rate)",
+                      "expression": "MEASURE(`kpi_monthly_unit_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly unit return rate %",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#EF4444"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(kpi_monthly_unit_return_rate)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "sum(returned_value)",
+                      "expression": "SUM(`returned_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Return value by department",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#EC4899",
+                  "#8B5CF6",
+                  "#4F46E5",
+                  "#0EA5E9",
+                  "#14B8A6",
+                  "#22C55E",
+                  "#F59E0B",
+                  "#F97316"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(returned_value)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "department",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "return_reason",
+                      "expression": "`return_reason`"
+                    },
+                    {
+                      "name": "sum(returned_qty)",
+                      "expression": "SUM(`returned_qty`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Returned units by reason",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#F97316",
+                  "#EF4444",
+                  "#EC4899",
+                  "#8B5CF6",
+                  "#4F46E5",
+                  "#0EA5E9",
+                  "#14B8A6"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(returned_qty)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "return_reason",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "return_reason",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d4_w_10",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_product_pareto",
+                  "fields": [
+                    {
+                      "name": "product_id",
+                      "expression": "`product_id`"
+                    },
+                    {
+                      "name": "name",
+                      "expression": "`name`"
+                    },
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "return_units",
+                      "expression": "`return_units`"
+                    },
+                    {
+                      "name": "return_value",
+                      "expression": "`return_value`"
+                    },
+                    {
+                      "name": "cumulative_pct",
+                      "expression": "`cumulative_pct`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`return_value`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "product_id",
+                    "title": "Product ID",
+                    "displayName": "Product ID",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 0,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "name",
+                    "title": "Name",
+                    "displayName": "Name",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 1,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "department",
+                    "title": "Department",
+                    "displayName": "Department",
+                    "type": "string",
+                    "displayAs": "string",
+                    "order": 2,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "return_units",
+                    "title": "Return units",
+                    "displayName": "Return units",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 3,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "return_value",
+                    "title": "Return value",
+                    "displayName": "Return value",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 4,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "cumulative_pct",
+                    "title": "Cumulative %",
+                    "displayName": "Cumulative %",
+                    "type": "decimal",
+                    "displayAs": "number",
+                    "order": 5,
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Top 15 products · cumulative share of all return value, overall",
+                "showTitle": true
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 15,
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_5",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Operating detail"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT return_reason)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Return reasons",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "COUNT(DISTINCT sales_region)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "widgetType": "counter",
+              "version": 2,
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Regions with returns",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 24,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "sum(returned_qty)",
+                      "expression": "SUM(`returned_qty`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Units returned by department",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#14B8A6",
+                  "#0EA5E9",
+                  "#4F46E5",
+                  "#8B5CF6",
+                  "#EC4899",
+                  "#F59E0B",
+                  "#22C55E",
+                  "#F97316"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(returned_qty)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "department",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "reason_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "return_reason",
+                      "expression": "`return_reason`"
+                    },
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "sum(returned_qty)",
+                      "expression": "SUM(`returned_qty`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Monthly returned units by reason"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "displayName": "year_month",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(returned_qty)",
+                  "displayName": "returned_qty",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "return_reason",
+                  "displayName": "return_reason",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "region_reason_pivot",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_return_reasons",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "return_reason",
+                      "expression": "`return_reason`"
+                    },
+                    {
+                      "name": "sum(returned_value)",
+                      "expression": "SUM(`returned_value`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "sales_region"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "return_reason"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`return_reason`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Return value by region and reason"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "sales_region",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "return_reason",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "sum(returned_value)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 37,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "rate_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "measure(kpi_value_return_rate)",
+                      "expression": "MEASURE(`kpi_value_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Return value rate % by region",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#EF4444",
+                  "#F97316",
+                  "#F59E0B",
+                  "#EC4899",
+                  "#8B5CF6",
+                  "#0EA5E9",
+                  "#14B8A6",
+                  "#4F46E5"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sales_region",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(kpi_value_return_rate)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 37,
+            "width": 6,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "regional_manager",
+      "displayName": "Regional Manager",
+      "layout": [
+        {
+          "widget": {
+            "name": "rm_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Regional Manager view\n",
+                    "Data is restricted by the Unity Catalog row filter on `sales_region`. Publish with viewer credentials so each manager sees only their region."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rm_rev",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_store_performance",
+                  "fields": [
+                    {
+                      "name": "measure(net_sales)",
+                      "expression": "MEASURE(`net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Revenue",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(net_sales)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rm_gp",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_store_performance",
+                  "fields": [
+                    {
+                      "name": "measure(gross_profit)",
+                      "expression": "MEASURE(`gross_profit`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross profit",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(gross_profit)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rm_ret",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sum(returned_value)",
+                      "expression": "SUM(`returned_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Return value",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(returned_value)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rm_rr",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_value_return_rate)",
+                      "expression": "MEASURE(`kpi_value_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Value return rate %",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_value_return_rate)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{ @formatted }}%"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#1E293B"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rm_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d1_monthly_sales",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "sum(net_sales)",
+                      "expression": "SUM(`net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Monthly revenue by region"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "displayName": "year_month",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(net_sales)",
+                  "displayName": "net_sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "sales_region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rm_ret_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d4_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "measure(kpi_unit_return_rate)",
+                      "expression": "MEASURE(`kpi_unit_return_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Monthly unit return rate % by region"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "displayName": "year_month",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(kpi_unit_return_rate)",
+                  "displayName": "kpi_unit_return_rate",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "sales_region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rm_stores",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_store_performance",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "store_city",
+                      "expression": "`store_city`"
+                    },
+                    {
+                      "name": "store_type",
+                      "expression": "`store_type`"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "measure(net_sales)",
+                      "expression": "MEASURE(`net_sales`)"
+                    },
+                    {
+                      "name": "measure(gross_profit)",
+                      "expression": "MEASURE(`gross_profit`)"
+                    },
+                    {
+                      "name": "measure(margin_pct)",
+                      "expression": "MEASURE(`margin_pct`)"
+                    },
+                    {
+                      "name": "measure(units_sold)",
+                      "expression": "MEASURE(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Store performance"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_name"
+                  },
+                  {
+                    "fieldName": "store_city"
+                  },
+                  {
+                    "fieldName": "store_type"
+                  },
+                  {
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "fieldName": "measure(net_sales)"
+                  },
+                  {
+                    "fieldName": "measure(gross_profit)"
+                  },
+                  {
+                    "fieldName": "measure(margin_pct)"
+                  },
+                  {
+                    "fieldName": "measure(units_sold)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#E9EFF4",
-        "dark": "#101C29"
+        "light": "#F5F7FB",
+        "dark": "#0F172A"
       },
       "widgetBackgroundColor": {
         "light": "#FFFFFF",
-        "dark": "#162635"
+        "dark": "#1E293B"
       },
       "widgetBorderColor": {
-        "light": "#91A6B9",
-        "dark": "#536D83"
+        "light": "#E2E8F0",
+        "dark": "#334155"
       },
       "selectionColor": {
-        "light": "#2272B4",
-        "dark": "#2272B4"
+        "light": "#4F46E5",
+        "dark": "#818CF8"
       },
       "visualizationColors": [
-        "#24558C",
-        "#087E79",
-        "#BE771E",
-        "#BC4057",
-        "#5678C4",
-        "#8768AC",
-        "#539BB9"
+        "#4F46E5",
+        "#14B8A6",
+        "#F59E0B",
+        "#EC4899",
+        "#0EA5E9",
+        "#22C55E",
+        "#F97316",
+        "#8B5CF6",
+        "#EF4444",
+        "#84CC16"
       ],
       "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
-      "widgetCornerRadius": 10,
+      "widgetPadding": 16,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 12,
+      "widgetShadow": 20,
       "fontSettings": {
         "base": {
-          "fontFamily": "Inter"
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#08141A",
+            "dark": "#EBEBEB"
+          }
         },
         "widgetTitle": {
+          "fontColor": {
+            "light": "#1E293B",
+            "dark": "#E2E8F0"
+          },
+          "fontSize": 15,
           "fontWeight": 600
         }
       },
       "visualizationColorMappings": [
         {
-          "value": "SUCCEEDED",
-          "color": "#087E79"
-        },
-        {
-          "value": "COMPLETED",
-          "color": "#087E79"
-        },
-        {
-          "value": "FAILED",
-          "color": "#BC4057"
-        },
-        {
-          "value": "CANCELED",
-          "color": "#BE771E"
-        },
-        {
-          "value": "IN PROGRESS",
-          "color": "#5678C4"
-        },
-        {
           "value": "Revenue",
-          "color": "#24558C"
+          "color": "#4F46E5"
         },
         {
           "value": "Gross profit",
-          "color": "#087E79"
-        },
-        {
-          "value": "Passed",
-          "color": "#087E79"
-        },
-        {
-          "value": "Failed",
-          "color": "#BC4057"
+          "color": "#14B8A6"
         },
         {
           "value": "Bronze",
-          "color": "#B57543"
+          "color": "#B45309"
         },
         {
           "value": "Silver",
-          "color": "#8195A6"
+          "color": "#94A3B8"
         },
         {
           "value": "Golden",
-          "color": "#CAA231"
+          "color": "#EAB308"
+        },
+        {
+          "value": "Passed",
+          "color": "#22C55E"
+        },
+        {
+          "value": "Failed",
+          "color": "#EF4444"
         },
         {
           "value": "Normal",
-          "color": "#24558C"
+          "color": "#4F46E5"
         }
       ]
     },
     "applyModeEnabled": false
-  }
+  },
+  "variables": [
+    {
+      "name": "sales_metric",
+      "displayName": "sales_metric",
+      "field": {
+        "options": [
+          {
+            "expression": "SUM(`d1_monthly_sales`.`net_sales`)"
+          },
+          {
+            "expression": "SUM(`d1_monthly_sales`.`gross_profit`)"
+          },
+          {
+            "expression": "SUM(`d1_monthly_sales`.`units_sold`)"
+          }
+        ]
+      }
+    }
+  ]
 }

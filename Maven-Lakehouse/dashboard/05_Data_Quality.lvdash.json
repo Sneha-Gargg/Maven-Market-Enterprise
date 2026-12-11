@@ -20,18 +20,28 @@
       "name": "d6_reconciliation_results",
       "displayName": "Reconciliation Results",
       "queryLines": [
-        "SELECT data.*,CAST(run_ts AS DATE) AS event_day FROM (SELECT run_ts, metric, source_value, gold_value, variance, explained, unexplained, status\n",
+        "SELECT data.*,CAST(run_ts AS DATE) AS event_day, CASE WHEN run_ts = MAX(run_ts) OVER (PARTITION BY metric) THEN 1 ELSE 0 END AS is_latest_run, ABS(unexplained) AS abs_unexplained FROM (SELECT run_ts, metric, source_value, gold_value, variance, explained, unexplained, status\n",
         "FROM maven_dev.ops.reconciliation_results ORDER BY run_ts DESC\n",
         ") data\n"
       ],
       "columns": [
         {
           "displayName": "kpi_reconciliation_checks_passed",
+          "description": "",
           "expression": "100.0 * COUNT_IF(UPPER(status)='PASS') / NULLIF(COUNT(*), 0)"
         },
         {
           "displayName": "kpi_latest_reconciliation_variance",
+          "description": "",
           "expression": "MAX_BY(variance, named_struct('ts',run_ts,'metric',metric))"
+        },
+        {
+          "displayName": "failed_checks",
+          "expression": "SUM(CASE WHEN UPPER(status) <> 'PASS' THEN 1 ELSE 0 END)"
+        },
+        {
+          "displayName": "total_abs_unexplained",
+          "expression": "SUM(abs_unexplained)"
         }
       ]
     },
@@ -39,16 +49,104 @@
       "name": "d6_rules",
       "displayName": "Lakeflow · rule evaluations",
       "queryLines": [
-        "SELECT event_day, pipeline_id, update_id, dataset_name, rule_name, passed, failed, evaluated,\n",
-        " ROUND(100.0 * passed / NULLIF(evaluated,0),2) AS pass_pct, last_event_at\n",
-        "FROM maven_dev.ops.v_maven_rules\n",
-        "WHERE event_day >= date_sub(current_date(),29)\n",
-        "ORDER BY last_event_at DESC, failed DESC\n"
+        "WITH totals AS (\n",
+        "  SELECT\n",
+        "    'bronze.csv_transactions' AS src,\n",
+        "    'silver.sales_transactions' AS dataset_name,\n",
+        "    COUNT(*) AS good_rows\n",
+        "  FROM\n",
+        "    maven_dev.silver.sales_transactions\n",
+        "  UNION ALL\n",
+        "  SELECT\n",
+        "    'bronze.mongo_products',\n",
+        "    'silver.products',\n",
+        "    COUNT(*)\n",
+        "  FROM\n",
+        "    maven_dev.silver.products\n",
+        "  UNION ALL\n",
+        "  SELECT\n",
+        "    'bronze.unified_order_events',\n",
+        "    'silver.order_events',\n",
+        "    COUNT(*)\n",
+        "  FROM\n",
+        "    maven_dev.silver.order_events\n",
+        "),\n",
+        "qt AS (\n",
+        "  SELECT\n",
+        "    source_table,\n",
+        "    COUNT(*) AS q_rows\n",
+        "  FROM\n",
+        "    maven_dev.silver.quarantine_bad_records\n",
+        "  GROUP BY\n",
+        "    source_table\n",
+        "),\n",
+        "rules AS (\n",
+        "  SELECT\n",
+        "    source_table,\n",
+        "    trim(r) AS rule_name,\n",
+        "    COUNT(*) AS failed,\n",
+        "    MAX(quarantined_at) AS last_event_at,\n",
+        "    MAX(_batch_id) AS update_id\n",
+        "  FROM\n",
+        "    maven_dev.silver.quarantine_bad_records\n",
+        "    LATERAL VIEW explode(array_distinct(split(error_reason, ';'))) x AS r\n",
+        "  WHERE\n",
+        "    trim(r) <> ''\n",
+        "  GROUP BY\n",
+        "    source_table,\n",
+        "    trim(r)\n",
+        ")\n",
+        "SELECT\n",
+        "  CAST(r.last_event_at AS DATE) AS event_day,\n",
+        "  '94941b4c-8797-479c-a497-1af527b55543' AS pipeline_id,\n",
+        "  r.update_id,\n",
+        "  t.dataset_name,\n",
+        "  r.source_table,\n",
+        "  r.rule_name,\n",
+        "  (t.good_rows + qt.q_rows - r.failed) AS passed,\n",
+        "  r.failed,\n",
+        "  (t.good_rows + qt.q_rows) AS evaluated,\n",
+        "  ROUND(\n",
+        "    100.0 * (t.good_rows + qt.q_rows - r.failed) / NULLIF(t.good_rows + qt.q_rows, 0),\n",
+        "    2\n",
+        "  ) AS pass_pct,\n",
+        "  r.last_event_at,\n",
+        "  CASE\n",
+        "    WHEN r.rule_name RLIKE 'MISSING_|MALFORMED|NULL_CUSTOMER' THEN 'Critical'\n",
+        "    WHEN r.rule_name RLIKE 'QUANTITY|QTY|PRICE' THEN 'High'\n",
+        "    ELSE 'Medium'\n",
+        "  END AS severity,\n",
+        "  CASE\n",
+        "    WHEN r.rule_name RLIKE 'MALFORMED|MISSING_EVENT|MISSING_ORDER' THEN 'Fail / quarantine'\n",
+        "    ELSE 'Drop / quarantine'\n",
+        "  END AS rule_action,\n",
+        "  'DEV' AS environment\n",
+        "FROM\n",
+        "  rules r\n",
+        "    JOIN totals t\n",
+        "      ON t.src = r.source_table\n",
+        "    JOIN qt\n",
+        "      ON qt.source_table = r.source_table\n",
+        "ORDER BY\n",
+        "  r.failed DESC"
       ],
       "columns": [
         {
           "displayName": "RulePassPct",
+          "description": "",
           "expression": "ROUND(100.0 * SUM(passed) / NULLIF(SUM(evaluated),0),2)"
+        },
+        {
+          "displayName": "critical_failures",
+          "expression": "SUM(CASE WHEN severity = 'Critical' THEN failed ELSE 0 END)"
+        },
+        {
+          "displayName": "rules_tracked",
+          "expression": "COUNT(DISTINCT rule_name)"
+        },
+        {
+          "displayName": "failure_rate_pct",
+          "expression": "ROUND(100.0 * SUM(failed) / NULLIF(SUM(evaluated), 0), 2)"
         }
       ]
     },
@@ -1150,8 +1248,8 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "expression": "`run_ts`",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "`run_ts`"
                     }
                   ]
                 }
@@ -1371,8 +1469,8 @@
                   "datasetName": "d6_reconciliation_results",
                   "fields": [
                     {
-                      "name": "v",
-                      "expression": "COUNT_IF(status='FAIL')"
+                      "name": "measure(failed_checks)",
+                      "expression": "MEASURE(`failed_checks`)"
                     }
                   ],
                   "disaggregated": false
@@ -1380,27 +1478,22 @@
               }
             ],
             "spec": {
-              "widgetType": "counter",
-              "version": 2,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Failed checks",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Failed checks",
+                  "fields": []
+                }
               },
+              "version": 2,
+              "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "v",
-                  "rowNumber": 0,
-                  "format": {
-                    "type": "number-plain",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  }
+                  "fieldName": "measure(failed_checks)"
                 }
+              },
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1425,8 +1518,8 @@
                       "expression": "`metric`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(ABS(unexplained))"
+                      "name": "measure(total_abs_unexplained)",
+                      "expression": "MEASURE(`total_abs_unexplained`)"
                     }
                   ],
                   "disaggregated": false
@@ -1434,46 +1527,52 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Absolute unexplained variance by metric",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Absolute unexplained variance by metric",
+                  "fields": []
+                }
               },
+              "version": 3,
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "measure(total_abs_unexplained)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "metric",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
-                    },
-                    "categorySize": {
-                      "type": "number-of-categories",
-                      "number": 10
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
+                "color": {
+                  "fieldName": "metric",
+                  "legend": {
+                    "hide": true
                   },
-                  "axis": {
-                    "hideTitle": true
+                  "scale": {
+                    "type": "categorical"
                   }
+                },
+                "label": {
+                  "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#255984"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
@@ -1563,8 +1662,6 @@
     {
       "name": "global_filters",
       "displayName": "Global Filters",
-      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
-      "layoutVersion": "GRID_V1",
       "layout": [
         {
           "widget": {
@@ -1962,7 +2059,1582 @@
             "height": 2
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "rule_health",
+      "displayName": "Rule Severity & Health",
+      "layout": [
+        {
+          "widget": {
+            "name": "rh_head",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Rule severity & health · which expectations matter most"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_k1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "measure(rules_tracked)",
+                      "expression": "MEASURE(`rules_tracked`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Rules tracked"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(rules_tracked)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_k2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "measure(critical_failures)",
+                      "expression": "MEASURE(`critical_failures`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Critical-rule failures"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(critical_failures)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_k3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "measure(failure_rate_pct)",
+                      "expression": "MEASURE(`failure_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Failure rate %"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(failure_rate_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_k4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "max(evaluated)",
+                      "expression": "MAX(`evaluated`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Rows evaluated"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(evaluated)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_sev",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Failed evaluations by severity"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(failed)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "failed"
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_action",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "rule_action",
+                      "expression": "`rule_action`"
+                    },
+                    {
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Failed evaluations by rule action"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rule_action",
+                  "displayName": "rule_action",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(failed)",
+                  "displayName": "failed",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "rule_action",
+                  "displayName": "rule_action",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_ds",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "measure(RulePassPct)",
+                      "expression": "MEASURE(`RulePassPct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Pass rate % by dataset"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "dataset_name",
+                  "displayName": "dataset_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(RulePassPct)",
+                  "displayName": "RulePassPct",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "dataset_name",
+                  "displayName": "dataset_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_pivot",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "rule_name",
+                      "expression": "`rule_name`"
+                    },
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "rule_name"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "dataset_name"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`rule_name`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`dataset_name`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Failures heatmap · rule by dataset"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "rule_name",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "dataset_name",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "sum(failed)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "rh_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_rules",
+                  "fields": [
+                    {
+                      "name": "rule_name",
+                      "expression": "`rule_name`"
+                    },
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "rule_action",
+                      "expression": "`rule_action`"
+                    },
+                    {
+                      "name": "evaluated",
+                      "expression": "`evaluated`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    },
+                    {
+                      "name": "pass_pct",
+                      "expression": "`pass_pct`"
+                    },
+                    {
+                      "name": "last_event_at",
+                      "expression": "`last_event_at`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Rule register · severity and action"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "rule_name"
+                  },
+                  {
+                    "fieldName": "dataset_name"
+                  },
+                  {
+                    "fieldName": "severity"
+                  },
+                  {
+                    "fieldName": "rule_action"
+                  },
+                  {
+                    "fieldName": "evaluated"
+                  },
+                  {
+                    "fieldName": "failed"
+                  },
+                  {
+                    "fieldName": "pass_pct"
+                  },
+                  {
+                    "fieldName": "last_event_at"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "quarantine_investigation",
+      "displayName": "Quarantine Investigation",
+      "layout": [
+        {
+          "widget": {
+            "name": "qi_head",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Quarantine investigation · what was rejected, where and why"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_k1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_quarantine_daily",
+                  "fields": [
+                    {
+                      "name": "sum(records)",
+                      "expression": "SUM(`records`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Quarantined rows"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(records)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_k2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "m_qrules",
+                  "fields": [
+                    {
+                      "name": "count(reason)",
+                      "expression": "COUNT(`reason`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Rule violations"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(reason)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_k3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "m_qrules",
+                  "fields": [
+                    {
+                      "name": "countdistinct(reason)",
+                      "expression": "COUNT(DISTINCT `reason`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Distinct rejection reasons"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(reason)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_k4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_quarantine_daily",
+                  "fields": [
+                    {
+                      "name": "countdistinct(source_table)",
+                      "expression": "COUNT(DISTINCT `source_table`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Affected source tables"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(source_table)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_quarantine_daily",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "daily(quarantine_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `quarantine_date`)"
+                    },
+                    {
+                      "name": "sum(records)",
+                      "expression": "SUM(`records`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily quarantined rows by source"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(quarantine_date)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(records)",
+                  "displayName": "records",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "source_table",
+                  "displayName": "source_table",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_reason_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "m_qrules",
+                  "fields": [
+                    {
+                      "name": "reason",
+                      "expression": "`reason`"
+                    },
+                    {
+                      "name": "daily(event_day)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_day`)"
+                    },
+                    {
+                      "name": "count(reason)",
+                      "expression": "COUNT(`reason`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily violations by reason"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_day)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(reason)",
+                  "displayName": "reason",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "reason",
+                  "displayName": "reason",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_src_reason",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "m_qrules",
+                  "fields": [
+                    {
+                      "name": "reason",
+                      "expression": "`reason`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "count(reason)",
+                      "expression": "COUNT(`reason`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "reason"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "source_table"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`reason`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`source_table`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Violations · reason by source"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "reason",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "source_table",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "count(reason)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "qi_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_quarantine_bad_records",
+                  "fields": [
+                    {
+                      "name": "quarantined_at",
+                      "expression": "`quarantined_at`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "error_reason",
+                      "expression": "`error_reason`"
+                    },
+                    {
+                      "name": "record_ref",
+                      "expression": "`record_ref`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Quarantine incident detail · masked record reference"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "quarantined_at"
+                  },
+                  {
+                    "fieldName": "source_table"
+                  },
+                  {
+                    "fieldName": "error_reason"
+                  },
+                  {
+                    "fieldName": "record_ref"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "reconciliation_tracking",
+      "displayName": "Reconciliation Tracking",
+      "layout": [
+        {
+          "widget": {
+            "name": "rc_head",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Reconciliation tracking · source vs Gold financial metrics"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_k1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_reconciliation_checks_passed)",
+                      "expression": "MEASURE(`kpi_reconciliation_checks_passed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Checks passed %"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_reconciliation_checks_passed)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_k2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "measure(failed_checks)",
+                      "expression": "MEASURE(`failed_checks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Failed checks"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(failed_checks)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_k3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "measure(total_abs_unexplained)",
+                      "expression": "MEASURE(`total_abs_unexplained`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Total unexplained variance (abs)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_abs_unexplained)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_k4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "countdistinct(metric)",
+                      "expression": "COUNT(DISTINCT `metric`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Metrics reconciled"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(metric)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "metric",
+                      "expression": "`metric`"
+                    },
+                    {
+                      "name": "daily(event_day)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_day`)"
+                    },
+                    {
+                      "name": "sum(variance)",
+                      "expression": "SUM(`variance`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Variance trend by metric"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_day)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(variance)",
+                  "displayName": "variance",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "metric",
+                  "displayName": "metric",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_sv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "metric",
+                      "expression": "`metric`"
+                    },
+                    {
+                      "name": "sum(source_value)",
+                      "expression": "SUM(`source_value`)"
+                    },
+                    {
+                      "name": "sum(gold_value)",
+                      "expression": "SUM(`gold_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Source vs Gold value by metric",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "metric",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(source_value)",
+                      "displayName": "Source"
+                    },
+                    {
+                      "fieldName": "sum(gold_value)",
+                      "displayName": "Gold"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "count(metric)",
+                      "expression": "COUNT(`metric`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Checks by status"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "count(metric)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "metric"
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rc_explain",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_reconciliation_results",
+                  "fields": [
+                    {
+                      "name": "metric",
+                      "expression": "`metric`"
+                    },
+                    {
+                      "name": "sum(explained)",
+                      "expression": "SUM(`explained`)"
+                    },
+                    {
+                      "name": "sum(unexplained)",
+                      "expression": "SUM(`unexplained`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Explained vs unexplained variance by metric",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "metric",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(explained)",
+                      "displayName": "Explained"
+                    },
+                    {
+                      "fieldName": "sum(unexplained)",
+                      "displayName": "Unexplained"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {

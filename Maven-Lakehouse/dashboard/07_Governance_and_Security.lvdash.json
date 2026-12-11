@@ -35,6 +35,121 @@
           "expression": "COUNT(DISTINCT source_table_full_name,target_table_full_name)"
         }
       ]
+    },
+    {
+      "name": "g_coverage",
+      "displayName": "Governance · policy coverage",
+      "config": {
+        "version": "1.1",
+        "source": "WITH m AS (SELECT table_schema, table_name, COUNT(*) AS masked_columns FROM maven_dev.information_schema.column_masks GROUP BY ALL),\nr AS (SELECT table_schema, table_name, COUNT(*) AS row_filters FROM maven_dev.information_schema.row_filters GROUP BY ALL),\ntg AS (SELECT schema_name AS table_schema, table_name, COUNT(*) AS column_tags FROM maven_dev.information_schema.column_tags GROUP BY ALL)\nSELECT t.table_schema AS layer, t.table_name, t.table_type, t.table_owner,\n  CASE WHEN t.comment IS NOT NULL AND t.comment <> '' THEN 1 ELSE 0 END AS has_comment,\n  COALESCE(m.masked_columns, 0) AS masked_columns,\n  COALESCE(r.row_filters, 0) AS row_filters,\n  COALESCE(tg.column_tags, 0) AS column_tags,\n  CASE WHEN COALESCE(r.row_filters,0) > 0 AND COALESCE(m.masked_columns,0) > 0 THEN 'Row filter + mask'\n       WHEN COALESCE(r.row_filters,0) > 0 THEN 'Row filter'\n       WHEN COALESCE(m.masked_columns,0) > 0 THEN 'Column mask'\n       ELSE 'No policy' END AS policy_status\nFROM maven_dev.information_schema.tables t\nLEFT JOIN m ON m.table_schema = t.table_schema AND m.table_name = t.table_name\nLEFT JOIN r ON r.table_schema = t.table_schema AND r.table_name = t.table_name\nLEFT JOIN tg ON tg.table_schema = t.table_schema AND tg.table_name = t.table_name\nWHERE t.table_schema NOT IN ('information_schema')",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "policy_coverage_pct",
+            "expr": "ROUND(100.0 * COUNT_IF(policy_status <> 'No policy') / NULLIF(COUNT(*), 0), 1)"
+          },
+          {
+            "name": "documented_pct",
+            "expr": "ROUND(100.0 * SUM(has_comment) / NULLIF(COUNT(*), 0), 1)"
+          },
+          {
+            "name": "tagged_tables",
+            "expr": "COUNT_IF(column_tags > 0)"
+          },
+          {
+            "name": "owners",
+            "expr": "COUNT(DISTINCT table_owner)"
+          },
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "g_audit_status",
+      "displayName": "Governance · audit outcomes",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT event_date, service_name, action_name,\n  CAST(response.status_code AS STRING) AS status_code,\n  CASE WHEN response.status_code BETWEEN 200 AND 299 THEN 'Success'\n       WHEN response.status_code IN (401, 403) THEN 'Denied'\n       WHEN response.status_code IS NULL THEN 'Unknown' ELSE 'Error' END AS outcome,\n  CASE WHEN action_name RLIKE '(?i)permission|grant|revoke|privilege' THEN 'Access change'\n       WHEN action_name RLIKE '(?i)login|token|auth' THEN 'Authentication'\n       WHEN action_name RLIKE '(?i)create|delete|update|alter|drop' THEN 'Object change'\n       ELSE 'Read / other' END AS action_category,\n  COUNT(*) AS events\nFROM system.access.audit\nWHERE event_date BETWEEN date_sub(current_date(), 29) AND current_date()\nGROUP BY ALL",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "total_requests",
+            "expr": "SUM(events)"
+          },
+          {
+            "name": "denied_requests",
+            "expr": "SUM(events) FILTER (WHERE outcome = 'Denied')"
+          },
+          {
+            "name": "error_requests",
+            "expr": "SUM(events) FILTER (WHERE outcome = 'Error')"
+          },
+          {
+            "name": "access_changes",
+            "expr": "SUM(events) FILTER (WHERE action_category = 'Access change')"
+          },
+          {
+            "name": "success_rate_pct",
+            "expr": "ROUND(100.0 * SUM(events) FILTER (WHERE outcome = 'Success') / NULLIF(SUM(events), 0), 2)"
+          },
+          {
+            "name": "denial_rate_pct",
+            "expr": "ROUND(100.0 * SUM(events) FILTER (WHERE outcome = 'Denied') / NULLIF(SUM(events), 0), 3)"
+          },
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "g_grants",
+      "displayName": "Governance · Maven grants",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT 'TABLE' AS grant_level, grantee, table_schema AS layer, table_name AS object_name, privilege_type, is_grantable\nFROM maven_dev.information_schema.table_privileges WHERE table_schema NOT IN ('information_schema')\nUNION ALL\nSELECT 'SCHEMA', grantee, schema_name, schema_name, privilege_type, is_grantable\nFROM maven_dev.information_schema.schema_privileges WHERE schema_name NOT IN ('information_schema')",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "grantable_grants",
+            "expr": "COUNT_IF(upper(is_grantable) = 'YES')"
+          },
+          {
+            "name": "broad_grants",
+            "expr": "COUNT_IF(privilege_type IN ('ALL PRIVILEGES', 'ALL_PRIVILEGES', 'MANAGE', 'MODIFY'))"
+          },
+          {
+            "name": "write_grant_pct",
+            "expr": "ROUND(100.0 * COUNT_IF(privilege_type IN ('ALL PRIVILEGES','ALL_PRIVILEGES','MANAGE','MODIFY')) / NULLIF(COUNT(*), 0), 1)"
+          },
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
     }
   ],
   "pages": [
@@ -51,7 +166,8 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Audit activity · last 30 days in accessible logs"
+                    "## Governance & Security Overview",
+                    "Audit activity and Maven lineage across the last 30 days of accessible system logs"
                   ],
                   "fields": []
                 }
@@ -61,8 +177,8 @@
           "position": {
             "x": 0,
             "y": 0,
-            "width": 6,
-            "height": 1
+            "width": 12,
+            "height": 2
           }
         },
         {
@@ -75,8 +191,8 @@
                   "datasetName": "d10_audit_activity",
                   "fields": [
                     {
-                      "name": "value",
-                      "expression": "SUM(events)"
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
                     }
                   ],
                   "disaggregated": false
@@ -84,31 +200,41 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Audit events (30d)",
+                  "fields": []
+                }
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "value",
+                  "fieldName": "sum(events)",
                   "rowNumber": 0
                 }
               },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Audit events · 30 days</span>",
-                  "fields": []
-                },
-                "showTitle": true
-              },
               "data": {
                 "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E3EEF7",
+                "dark": "#1C3247"
+              },
+              "widgetBorderColor": {
+                "light": "#2375A8",
+                "dark": "#4BA3E3"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 1,
+            "y": 2,
             "width": 2,
-            "height": 2
+            "height": 3
           }
         },
         {
@@ -132,10 +258,7 @@
             "spec": {
               "frame": {
                 "showTitle": true,
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Grant and permission changes</span>",
-                  "fields": []
-                }
+                "title": "Permission changes"
               },
               "version": 2,
               "widgetType": "counter",
@@ -151,10 +274,10 @@
             }
           },
           "position": {
-            "x": 2,
-            "y": 1,
+            "x": 4,
+            "y": 2,
             "width": 2,
-            "height": 2
+            "height": 3
           }
         },
         {
@@ -167,8 +290,8 @@
                   "datasetName": "d10_audit_activity",
                   "fields": [
                     {
-                      "name": "value",
-                      "expression": "COUNT(DISTINCT actor_number)"
+                      "name": "countdistinct(actor_number)",
+                      "expression": "COUNT(DISTINCT `actor_number`)"
                     }
                   ],
                   "disaggregated": false
@@ -176,20 +299,17 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Active identities"
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "value",
+                  "fieldName": "countdistinct(actor_number)",
                   "rowNumber": 0
                 }
-              },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Distinct active identities</span>",
-                  "fields": []
-                },
-                "showTitle": true
               },
               "data": {
                 "queryName": "main_query"
@@ -197,10 +317,10 @@
             }
           },
           "position": {
-            "x": 4,
-            "y": 1,
+            "x": 2,
+            "y": 2,
             "width": 2,
-            "height": 2
+            "height": 3
           }
         },
         {
@@ -217,8 +337,8 @@
                       "expression": "`event_date`"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(events)"
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
                     }
                   ],
                   "disaggregated": false
@@ -226,46 +346,46 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily audit events"
+              },
               "version": 3,
+              "mark": {
+                "colors": [
+                  "#2375A8"
+                ]
+              },
               "widgetType": "line",
               "encodings": {
                 "x": {
                   "fieldName": "event_date",
-                  "scale": {
-                    "type": "temporal"
-                  },
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
                   }
                 },
                 "y": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
+                  "fieldName": "sum(events)",
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
                   }
                 }
               },
-              "frame": {
-                "title": "Access and governance events over time",
-                "showTitle": true
-              },
               "data": {
                 "queryName": "main_query"
-              },
-              "mark": {
-                "colors": [
-                  "#24558C"
-                ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 3,
-            "width": 3,
+            "y": 5,
+            "width": 8,
             "height": 6
           }
         },
@@ -345,10 +465,10 @@
             }
           },
           "position": {
-            "x": 3,
-            "y": 3,
-            "width": 3,
-            "height": 6
+            "x": 0,
+            "y": 11,
+            "width": 7,
+            "height": 7
           }
         },
         {
@@ -370,6 +490,10 @@
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Maven lineage edges"
+              },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
@@ -378,23 +502,16 @@
                   "rowNumber": 0
                 }
               },
-              "frame": {
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Distinct Maven lineage edges</span>",
-                  "fields": []
-                },
-                "showTitle": true
-              },
               "data": {
                 "queryName": "main_query"
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 9,
+            "x": 10,
+            "y": 2,
             "width": 2,
-            "height": 4
+            "height": 3
           }
         },
         {
@@ -407,12 +524,12 @@
                   "datasetName": "d10_maven_lineage",
                   "fields": [
                     {
-                      "name": "entity_type",
-                      "expression": "`entity_type`"
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "COUNT(*)"
+                      "name": "entity_type",
+                      "expression": "`entity_type`"
                     }
                   ],
                   "disaggregated": false
@@ -420,53 +537,53 @@
               }
             ],
             "spec": {
-              "version": 3,
-              "widgetType": "bar",
               "frame": {
-                "title": "Daily edges by entity · observed rows",
-                "showTitle": true
+                "showTitle": true,
+                "title": "Lineage rows by entity type"
               },
-              "data": {
-                "queryName": "main_query"
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#52A870"
+                ]
               },
+              "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
+                  "fieldName": "count(*)",
                   "axis": {
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
                   }
                 },
                 "y": {
                   "fieldName": "entity_type",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "label": {
                   "show": true
                 }
               },
-              "mark": {
-                "colors": [
-                  "#24558C"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
           "position": {
-            "x": 2,
-            "y": 9,
-            "width": 4,
-            "height": 4
+            "x": 7,
+            "y": 11,
+            "width": 5,
+            "height": 7
           }
         },
         {
@@ -495,83 +612,38 @@
                       "expression": "`entity_type`"
                     }
                   ],
-                  "disaggregated": true,
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "`last_seen`"
-                    }
-                  ]
+                  "disaggregated": true
                 }
               }
             ],
             "spec": {
-              "version": 1,
+              "frame": {
+                "showTitle": true,
+                "title": "Maven lineage edges (detail)"
+              },
+              "version": 2,
+              "rowsPerPage": 15,
               "widgetType": "table",
               "encodings": {
                 "columns": [
                   {
                     "fieldName": "last_seen",
-                    "title": "Last seen",
-                    "displayName": "Last seen",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 0,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Last seen"
                   },
                   {
                     "fieldName": "source_table_full_name",
-                    "title": "Source table full name",
-                    "displayName": "Source table full name",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 1,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Source table full name"
                   },
                   {
                     "fieldName": "target_table_full_name",
-                    "title": "Target table full name",
-                    "displayName": "Target table full name",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 2,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Target table full name"
                   },
                   {
                     "fieldName": "entity_type",
-                    "title": "Entity type",
-                    "displayName": "Entity type",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 3,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Entity type"
                   }
                 ]
               },
-              "frame": {
-                "title": "Maven lineage summary",
-                "showTitle": true
-              },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "itemsPerPage": 15,
               "data": {
                 "queryName": "main_query"
               }
@@ -579,9 +651,9 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
-            "width": 6,
-            "height": 7
+            "y": 19,
+            "width": 12,
+            "height": 8
           }
         },
         {
@@ -593,7 +665,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Operating detail"
+                    "### Maven lineage detail"
                   ],
                   "fields": []
                 }
@@ -602,8 +674,8 @@
           },
           "position": {
             "x": 0,
-            "y": 20,
-            "width": 6,
+            "y": 18,
+            "width": 12,
             "height": 1
           }
         },
@@ -651,10 +723,10 @@
             }
           },
           "position": {
-            "x": 0,
-            "y": 21,
-            "width": 3,
-            "height": 2
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 3
           }
         },
         {
@@ -701,10 +773,10 @@
             }
           },
           "position": {
-            "x": 3,
-            "y": 21,
-            "width": 3,
-            "height": 2
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 3
           }
         },
         {
@@ -717,12 +789,12 @@
                   "datasetName": "d10_audit_activity",
                   "fields": [
                     {
-                      "name": "service_name",
-                      "expression": "`service_name`"
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
                     },
                     {
-                      "name": "amount",
-                      "expression": "SUM(events)"
+                      "name": "service_name",
+                      "expression": "`service_name`"
                     }
                   ],
                   "disaggregated": false
@@ -730,58 +802,59 @@
               }
             ],
             "spec": {
-              "widgetType": "bar",
-              "version": 3,
-              "data": {
-                "queryName": "main_query"
-              },
               "frame": {
-                "title": "Audit event volume by service",
-                "showTitle": true
+                "showTitle": true,
+                "title": "Events by service (top 10)"
               },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#15AFDD"
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
+                "x": {
+                  "fieldName": "sum(events)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
                 "y": {
                   "fieldName": "service_name",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
                     "type": "categorical",
-                    "sort": {
-                      "by": "x-reversed"
-                    },
                     "categorySize": {
                       "type": "number-of-categories",
                       "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
-                  }
-                },
-                "x": {
-                  "fieldName": "amount",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 }
               },
-              "mark": {
-                "colors": [
-                  "#08796F"
-                ]
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 23,
-            "width": 6,
-            "height": 5
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 6
           }
         }
       ],
-      "pageType": "PAGE_TYPE_CANVAS"
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     },
     {
       "name": "global_filters",
@@ -792,26 +865,51 @@
             "name": "mv_150",
             "queries": [
               {
-                "name": "mv_148",
+                "name": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091eee93f36592bdc3bd25_event_date",
                 "query": {
                   "datasetName": "d10_audit_activity",
                   "fields": [
                     {
                       "name": "event_date",
                       "expression": "`event_date`"
+                    },
+                    {
+                      "name": "event_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "mv_149",
+                "name": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091ef89d04fad1ec53ca01_event_date",
                 "query": {
                   "datasetName": "d10_maven_lineage",
                   "fields": [
                     {
                       "name": "event_date",
                       "expression": "`event_date`"
+                    },
+                    {
+                      "name": "event_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f536ca1c17c18afcd7f4ba4b1daf_event_date",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "event_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -820,20 +918,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-date-range-picker",
               "frame": {
-                "title": "Activity date",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Activity date",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-date-range-picker",
               "encodings": {
                 "fields": [
                   {
-                    "queryName": "mv_148",
-                    "fieldName": "event_date"
+                    "fieldName": "event_date",
+                    "queryName": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091eee93f36592bdc3bd25_event_date"
                   },
                   {
-                    "queryName": "mv_149",
-                    "fieldName": "event_date"
+                    "fieldName": "event_date",
+                    "queryName": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091ef89d04fad1ec53ca01_event_date"
+                  },
+                  {
+                    "fieldName": "event_date",
+                    "queryName": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f536ca1c17c18afcd7f4ba4b1daf_event_date"
                   }
                 ]
               }
@@ -851,13 +956,34 @@
             "name": "mv_152",
             "queries": [
               {
-                "name": "mv_151",
+                "name": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091eee93f36592bdc3bd25_service_name",
                 "query": {
                   "datasetName": "d10_audit_activity",
                   "fields": [
                     {
                       "name": "service_name",
                       "expression": "`service_name`"
+                    },
+                    {
+                      "name": "service_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f536ca1c17c18afcd7f4ba4b1daf_service_name",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "service_name",
+                      "expression": "`service_name`"
+                    },
+                    {
+                      "name": "service_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -866,16 +992,23 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Service Name",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Service Name",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
-                    "queryName": "mv_151",
-                    "fieldName": "service_name"
+                    "fieldName": "service_name",
+                    "queryName": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091eee93f36592bdc3bd25_service_name"
+                  },
+                  {
+                    "fieldName": "service_name",
+                    "queryName": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f536ca1c17c18afcd7f4ba4b1daf_service_name"
                   }
                 ]
               }
@@ -893,13 +1026,34 @@
             "name": "mv_154",
             "queries": [
               {
-                "name": "mv_153",
+                "name": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091eee93f36592bdc3bd25_action_name",
                 "query": {
                   "datasetName": "d10_audit_activity",
                   "fields": [
                     {
                       "name": "action_name",
                       "expression": "`action_name`"
+                    },
+                    {
+                      "name": "action_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f536ca1c17c18afcd7f4ba4b1daf_action_name",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "action_name",
+                      "expression": "`action_name`"
+                    },
+                    {
+                      "name": "action_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -908,16 +1062,23 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Action Name",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Action Name",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
-                    "queryName": "mv_153",
-                    "fieldName": "action_name"
+                    "fieldName": "action_name",
+                    "queryName": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f52782091eee93f36592bdc3bd25_action_name"
+                  },
+                  {
+                    "fieldName": "action_name",
+                    "queryName": "dashboards/01f1f52782091be688cc32c0ae2b69d2/datasets/01f1f536ca1c17c18afcd7f4ba4b1daf_action_name"
                   }
                 ]
               }
@@ -975,44 +1136,2973 @@
       ],
       "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
       "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "gov_access",
+      "displayName": "Access & Permissions",
+      "layout": [
+        {
+          "widget": {
+            "name": "h",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Access & permissions · Unity Catalog grants on maven_dev (metadata only, least-privilege review)"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Total grants"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(count)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_grantees",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "countdistinct(grantee)",
+                      "expression": "COUNT(DISTINCT `grantee`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Distinct grantees"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(grantee)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_objects",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "countdistinct(object_name)",
+                      "expression": "COUNT(DISTINCT `object_name`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Objects with grants"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(object_name)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_priv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "countdistinct(privilege_type)",
+                      "expression": "COUNT(DISTINCT `privilege_type`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Privilege types"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(privilege_type)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "b_layer",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "privilege_type",
+                      "expression": "`privilege_type`"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Grants by layer and privilege"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "layer",
+                  "displayName": "layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(count)",
+                  "displayName": "count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "privilege_type",
+                  "displayName": "privilege_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_grantee",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "grant_level",
+                      "expression": "`grant_level`"
+                    },
+                    {
+                      "name": "grantee",
+                      "expression": "`grantee`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Grants by grantee"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "grantee",
+                  "displayName": "grantee",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(count)",
+                  "displayName": "count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "grant_level",
+                  "displayName": "grant_level",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_matrix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "grantee",
+                      "expression": "`grantee`"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "grantee"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "layer"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`grantee`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`layer`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Grantee × layer access matrix"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "grantee",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "layer",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "measure(count)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "t_reg",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "grant_level",
+                      "expression": "`grant_level`"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "object_name",
+                      "expression": "`object_name`"
+                    },
+                    {
+                      "name": "grantee",
+                      "expression": "`grantee`"
+                    },
+                    {
+                      "name": "privilege_type",
+                      "expression": "`privilege_type`"
+                    },
+                    {
+                      "name": "is_grantable",
+                      "expression": "`is_grantable`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Grant register"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "grant_level"
+                  },
+                  {
+                    "fieldName": "layer"
+                  },
+                  {
+                    "fieldName": "object_name"
+                  },
+                  {
+                    "fieldName": "grantee"
+                  },
+                  {
+                    "fieldName": "privilege_type"
+                  },
+                  {
+                    "fieldName": "is_grantable"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "h2",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Privilege risk · broad (ALL PRIVILEGES / MANAGE / MODIFY) and re-grantable access"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_broad",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "measure(broad_grants)",
+                      "expression": "MEASURE(`broad_grants`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Broad / write grants"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(broad_grants)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_wpct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "measure(write_grant_pct)",
+                      "expression": "MEASURE(`write_grant_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Write-level grant share %"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(write_grant_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 23,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_grantable",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "measure(grantable_grants)",
+                      "expression": "MEASURE(`grantable_grants`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Re-grantable grants (WITH GRANT OPTION)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(grantable_grants)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 23,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pie_priv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    },
+                    {
+                      "name": "privilege_type",
+                      "expression": "`privilege_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Privilege mix"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(count)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "count"
+                },
+                "color": {
+                  "fieldName": "privilege_type",
+                  "displayName": "privilege_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pie_level",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    },
+                    {
+                      "name": "grant_level",
+                      "expression": "`grant_level`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Grant level mix (schema vs table)"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(count)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "count"
+                },
+                "color": {
+                  "fieldName": "grant_level",
+                  "displayName": "grant_level",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 25,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_broad",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "grantee",
+                      "expression": "`grantee`"
+                    },
+                    {
+                      "name": "measure(broad_grants)",
+                      "expression": "MEASURE(`broad_grants`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Broad grants by grantee"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "grantee",
+                  "displayName": "grantee",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(broad_grants)",
+                  "displayName": "broad_grants",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "grantee",
+                  "displayName": "grantee",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 25,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_priv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_grants",
+                  "fields": [
+                    {
+                      "name": "grantee",
+                      "expression": "`grantee`"
+                    },
+                    {
+                      "name": "privilege_type",
+                      "expression": "`privilege_type`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "grantee"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "privilege_type"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`grantee`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`privilege_type`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Grantee × privilege matrix"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "grantee",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "privilege_type",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "measure(count)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "gov_policy",
+      "displayName": "Policy Coverage",
+      "layout": [
+        {
+          "widget": {
+            "name": "h",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Policy coverage · row filters, column masks, tags and documentation across maven_dev tables"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_tables",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Tables in scope"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(count)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_rf",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "sum(row_filters)",
+                      "expression": "SUM(`row_filters`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Row filters applied"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(row_filters)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_mask",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "sum(masked_columns)",
+                      "expression": "SUM(`masked_columns`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Masked columns"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(masked_columns)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_doc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "sum(has_comment)",
+                      "expression": "SUM(`has_comment`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Documented tables"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(has_comment)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "b_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Tables by policy status and layer"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "layer",
+                  "displayName": "layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(count)",
+                  "displayName": "count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "policy_status",
+                  "displayName": "policy_status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_tags",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "sum(column_tags)",
+                      "expression": "SUM(`column_tags`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Column tags by layer"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "layer",
+                  "displayName": "layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(column_tags)",
+                  "displayName": "column_tags",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "layer",
+                  "displayName": "layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "t_cov",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "table_type",
+                      "expression": "`table_type`"
+                    },
+                    {
+                      "name": "table_owner",
+                      "expression": "`table_owner`"
+                    },
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    },
+                    {
+                      "name": "row_filters",
+                      "expression": "`row_filters`"
+                    },
+                    {
+                      "name": "masked_columns",
+                      "expression": "`masked_columns`"
+                    },
+                    {
+                      "name": "column_tags",
+                      "expression": "`column_tags`"
+                    },
+                    {
+                      "name": "has_comment",
+                      "expression": "`has_comment`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Table policy register"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "layer"
+                  },
+                  {
+                    "fieldName": "table_name"
+                  },
+                  {
+                    "fieldName": "table_type"
+                  },
+                  {
+                    "fieldName": "table_owner"
+                  },
+                  {
+                    "fieldName": "policy_status"
+                  },
+                  {
+                    "fieldName": "row_filters"
+                  },
+                  {
+                    "fieldName": "masked_columns"
+                  },
+                  {
+                    "fieldName": "column_tags"
+                  },
+                  {
+                    "fieldName": "has_comment"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "h2",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Coverage scorecard · target: 100% of Gold tables with RLS/masks where PII or region data exists, and documented"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_pcov",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "measure(policy_coverage_pct)",
+                      "expression": "MEASURE(`policy_coverage_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Policy coverage %"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(policy_coverage_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_dpct",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "measure(documented_pct)",
+                      "expression": "MEASURE(`documented_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Documented %"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(documented_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 18,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_tag",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "measure(tagged_tables)",
+                      "expression": "MEASURE(`tagged_tables`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Tagged tables"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(tagged_tables)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_own",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "measure(owners)",
+                      "expression": "MEASURE(`owners`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Table owners"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(owners)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 18,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "b_doc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "measure(documented_pct)",
+                      "expression": "MEASURE(`documented_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Documented % by layer"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "layer",
+                  "displayName": "layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(documented_pct)",
+                  "displayName": "documented_pct",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "layer",
+                  "displayName": "layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pie_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    },
+                    {
+                      "name": "table_type",
+                      "expression": "`table_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Table type mix"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(count)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "count"
+                },
+                "color": {
+                  "fieldName": "table_type",
+                  "displayName": "table_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 20,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_owner",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "table_owner",
+                      "expression": "`table_owner`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Tables by owner"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "table_owner",
+                  "displayName": "table_owner",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(count)",
+                  "displayName": "count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "layer",
+                  "displayName": "layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 20,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_coverage",
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "layer"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "policy_status"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`policy_status`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Layer × policy status matrix"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "layer",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "policy_status",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "measure(count)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "gov_audit",
+      "displayName": "Audit Outcomes",
+      "layout": [
+        {
+          "widget": {
+            "name": "h",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Audit outcomes · success, denied and error requests over the last 30 days (no identities shown)"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_events",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Audited requests"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(events)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_actions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "countdistinct(action_name)",
+                      "expression": "COUNT(DISTINCT `action_name`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Distinct actions"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(action_name)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_codes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "countdistinct(status_code)",
+                      "expression": "COUNT(DISTINCT `status_code`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Distinct status codes"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(status_code)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "l_outcome",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "daily(event_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_date`)"
+                    },
+                    {
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily requests by outcome"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_date)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(events)",
+                  "displayName": "events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "outcome",
+                  "displayName": "outcome",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_cat",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "action_category",
+                      "expression": "`action_category`"
+                    },
+                    {
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Requests by action category and outcome"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "action_category",
+                  "displayName": "action_category",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(events)",
+                  "displayName": "events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "outcome",
+                  "displayName": "outcome",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_svc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "service_name",
+                      "expression": "`service_name`"
+                    },
+                    {
+                      "name": "sum(events)",
+                      "expression": "SUM(`events`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Requests by service and outcome"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "service_name",
+                  "displayName": "service_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(events)",
+                  "displayName": "events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "outcome",
+                  "displayName": "outcome",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "t_den",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "service_name",
+                      "expression": "`service_name`"
+                    },
+                    {
+                      "name": "action_name",
+                      "expression": "`action_name`"
+                    },
+                    {
+                      "name": "status_code",
+                      "expression": "`status_code`"
+                    },
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "events",
+                      "expression": "`events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Audit request detail"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "event_date"
+                  },
+                  {
+                    "fieldName": "service_name"
+                  },
+                  {
+                    "fieldName": "action_name"
+                  },
+                  {
+                    "fieldName": "status_code"
+                  },
+                  {
+                    "fieldName": "outcome"
+                  },
+                  {
+                    "fieldName": "events"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "h2",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Security posture · success, denial and error rates"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_sr",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "measure(success_rate_pct)",
+                      "expression": "MEASURE(`success_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Success rate %"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(success_rate_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_dr",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "measure(denial_rate_pct)",
+                      "expression": "MEASURE(`denial_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Denial rate %"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(denial_rate_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 23,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_den",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "measure(denied_requests)",
+                      "expression": "MEASURE(`denied_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Denied requests"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(denied_requests)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 23,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_ac",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "measure(access_changes)",
+                      "expression": "MEASURE(`access_changes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Access-change requests"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(access_changes)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 23,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "l_den",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "daily(event_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_date`)"
+                    },
+                    {
+                      "name": "measure(denied_requests)",
+                      "expression": "MEASURE(`denied_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily denied requests"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_date)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(denied_requests)",
+                  "displayName": "denied_requests",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "l_ac",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "daily(event_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_date`)"
+                    },
+                    {
+                      "name": "measure(access_changes)",
+                      "expression": "MEASURE(`access_changes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily access changes"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_date)",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(access_changes)",
+                  "displayName": "access_changes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 25,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pie_out",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "measure(total_requests)",
+                      "expression": "MEASURE(`total_requests`)"
+                    },
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Outcome mix"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(total_requests)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "total_requests"
+                },
+                "color": {
+                  "fieldName": "outcome",
+                  "displayName": "outcome",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_dact",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "action_name",
+                      "expression": "`action_name`"
+                    },
+                    {
+                      "name": "measure(denied_requests)",
+                      "expression": "MEASURE(`denied_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top actions with denials"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "action_name",
+                  "displayName": "action_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(denied_requests)",
+                  "displayName": "denied_requests",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "action_name",
+                  "displayName": "action_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 31,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_esvc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "service_name",
+                      "expression": "`service_name`"
+                    },
+                    {
+                      "name": "measure(error_requests)",
+                      "expression": "MEASURE(`error_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top services with errors"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "service_name",
+                  "displayName": "service_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(error_requests)",
+                  "displayName": "error_requests",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "service_name",
+                  "displayName": "service_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 31,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_code",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "g_audit_status",
+                  "fields": [
+                    {
+                      "name": "service_name",
+                      "expression": "`service_name`"
+                    },
+                    {
+                      "name": "status_code",
+                      "expression": "`status_code`"
+                    },
+                    {
+                      "name": "measure(total_requests)",
+                      "expression": "MEASURE(`total_requests`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "service_name"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "status_code"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`service_name`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`status_code`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Service × status code matrix"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "service_name",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "status_code",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "measure(total_requests)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 37,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#E9EFF4",
-        "dark": "#101C29"
+        "light": "#EEF1F4",
+        "dark": "#0B1419"
       },
       "widgetBackgroundColor": {
-        "light": "#FFFFFF",
-        "dark": "#162635"
+        "light": "#FCFCFD",
+        "dark": "#16212A"
       },
       "widgetBorderColor": {
-        "light": "#91A6B9",
-        "dark": "#536D83"
+        "light": "#FCFCFD",
+        "dark": "#16212A"
       },
       "selectionColor": {
         "light": "#2272B4",
-        "dark": "#2272B4"
+        "dark": "#4BA3E3"
       },
       "visualizationColors": [
-        "#24558C",
-        "#087E79",
-        "#BE771E",
-        "#BC4057",
-        "#5678C4",
-        "#8768AC",
-        "#539BB9"
+        "#2375A8",
+        "#15AFDD",
+        "#52A870",
+        "#C89930",
+        "#C85070",
+        "#7A5CC4",
+        "#3FB5A5",
+        "#8C96A3"
       ],
-      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
-      "widgetCornerRadius": 10,
+      "widgetHeaderAlignment": "LEFT",
+      "widgetPadding": 16,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 8,
+      "widgetShadow": 10,
       "fontSettings": {
         "base": {
-          "fontFamily": "Inter"
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#1B2A36",
+            "dark": "#E6EAEE"
+          }
         },
         "widgetTitle": {
+          "fontSize": 15,
           "fontWeight": 600
+        },
+        "fieldTitle": {
+          "fontColor": {
+            "light": "#5B6B78",
+            "dark": "#A3B0BB"
+          }
+        },
+        "fieldValue": {
+          "fontColor": {
+            "light": "#3A4955",
+            "dark": "#C9D2DA"
+          }
         }
+      },
+      "gridLineColor": {
+        "light": "#E3E7EB",
+        "dark": "#24313B"
       },
       "visualizationColorMappings": [
         {
