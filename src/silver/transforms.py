@@ -458,7 +458,7 @@ def repair_inventory_audit(df: DataFrame) -> DataFrame:
             F.col("p.product_id").alias("product_id"),
             F.col("p.store_id").alias("store_id"),
             F.col("p.qty_delta").alias("qty_delta"),
-            F.to_timestamp("p.event_time").alias("event_ts"),
+            F.expr("try_cast(p.event_time AS TIMESTAMP)").alias("event_ts"),
             F.col("p._corrupt").alias("_corrupt"),
             "raw_payload", "_batch_id"
         )
