@@ -25,7 +25,9 @@ PRODUCT_JSON_SCHEMA = """
 KAFKA_ORDER_DDL = """
     event_id STRING, event_type STRING, order_id STRING,
     customer_id STRING, store_id INT, channel STRING,
-    payment STRUCT<method: STRING>, promo_code STRING,
+    payment STRUCT<method: STRING>,
+    shipping STRUCT<method: STRING, city: STRING, state: STRING, postal_code: STRING, country: STRING>,
+    promo_code STRING,
     items ARRAY<STRUCT<product_id: STRING, qty: INT, unit_price: DECIMAL(12,2)>>,
     event_time STRING, _corrupt STRING
 """
@@ -33,7 +35,9 @@ KAFKA_ORDER_DDL = """
 AMENDMENT_ORDER_DDL = """
     event_id STRING, event_type STRING, order_id STRING,
     customer STRUCT<id: STRING, region: STRING>, channel STRING,
-    payment STRUCT<method: STRING>, promotion_groups ARRAY<ARRAY<STRING>>,
+    payment STRUCT<method: STRING>,
+    shipping STRUCT<method: STRING, city: STRING, state: STRING, postal_code: STRING, country: STRING>,
+    promotion_groups ARRAY<ARRAY<STRING>>,
     items ARRAY<STRUCT<product_id: STRING, qty: INT, unit_price: DECIMAL(12,2)>>,
     event_time STRING, _corrupt STRING
 """
@@ -48,10 +52,15 @@ INV_JSON_SCHEMA = """
 # 01. Dimensions Repairs
 # ==============================================================================
 def repair_calendar(df: DataFrame) -> DataFrame:
+    rescued_err = (
+        F.when(F.col("_rescued_data").isNotNull(), F.lit("RESCUED_DATA_PRESENT"))
+        if "_rescued_data" in df.columns
+        else F.lit(None).cast("string")
+    )
     return (
         df
         .withColumn("calendar_date", F.coalesce(
-            F.expr("try_to_date(trim(date), 'MM/dd/yyyy')"),
+            F.expr("try_to_date(trim(date), 'M/d/yyyy')"),
             F.expr("try_to_date(trim(date), 'yyyy-MM-dd')")
         ))
         .withColumn("date_key", F.date_format("calendar_date", "yyyyMMdd").cast("int"))
@@ -66,42 +75,60 @@ def repair_calendar(df: DataFrame) -> DataFrame:
              .otherwise(F.dayofweek("calendar_date").isin([1, 7])))
         .withColumn("is_repaired", F.col("year").isNull() | F.col("is_weekend").isNull())
         .withColumn("_error_reasons", F.array_compact(F.array(
-            F.when(F.col("calendar_date").isNull(), F.lit("INVALID_CALENDAR_DATE"))
+            F.when(F.col("calendar_date").isNull(), F.lit("INVALID_CALENDAR_DATE")),
+            rescued_err
         )))
         .withColumn("_silver_processed_ts", F.current_timestamp())
     )
 
 
 def repair_product_family_map(df: DataFrame) -> DataFrame:
+    rescued_err = (
+        F.when(F.col("_rescued_data").isNotNull(), F.lit("RESCUED_DATA_PRESENT"))
+        if "_rescued_data" in df.columns
+        else F.lit(None).cast("string")
+    )
     return (
         df
         .withColumn("pf_clean", F.trim("product_family"))
         .withColumn("dept_clean", F.trim("department"))
-        .withColumn("is_repaired", (F.col("pf_clean") != F.col("product_family")) | (F.col("dept_clean") != F.col("department")))
+        .withColumn("is_repaired", F.coalesce((F.col("pf_clean") != F.col("product_family")) | (F.col("dept_clean") != F.col("department")), F.lit(False)))
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("pf_clean").isNull() | (F.col("pf_clean") == ""), F.lit("NULL_PRODUCT_FAMILY")),
-            F.when(F.col("dept_clean").isNull() | (F.col("dept_clean") == ""), F.lit("NULL_DEPARTMENT"))
+            F.when(F.col("dept_clean").isNull() | (F.col("dept_clean") == ""), F.lit("NULL_DEPARTMENT")),
+            rescued_err
         )))
         .withColumn("_silver_processed_ts", F.current_timestamp())
     )
 
 
 def repair_regions(df: DataFrame) -> DataFrame:
+    rescued_err = (
+        F.when(F.col("_rescued_data").isNotNull(), F.lit("RESCUED_DATA_PRESENT"))
+        if "_rescued_data" in df.columns
+        else F.lit(None).cast("string")
+    )
     return (
         df
         .withColumn("region_id_int", F.expr("try_cast(trim(region_id) as int)"))
         .withColumn("district_clean", F.trim("sales_district"))
         .withColumn("region_clean", F.trim("sales_region"))
-        .withColumn("is_repaired", (F.col("district_clean") != F.col("sales_district")) | (F.col("region_clean") != F.col("sales_region")))
+        .withColumn("is_repaired", F.coalesce((F.col("district_clean") != F.col("sales_district")) | (F.col("region_clean") != F.col("sales_region")), F.lit(False)))
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("region_id_int").isNull(), F.lit("INVALID_REGION_ID")),
-            F.when(F.col("region_clean").isNull() | (F.col("region_clean") == ""), F.lit("NULL_SALES_REGION"))
+            F.when(F.col("region_clean").isNull() | (F.col("region_clean") == ""), F.lit("NULL_SALES_REGION")),
+            rescued_err
         )))
         .withColumn("_silver_processed_ts", F.current_timestamp())
     )
 
 
 def repair_stores(df: DataFrame) -> DataFrame:
+    rescued_err = (
+        F.when(F.col("_rescued_data").isNotNull(), F.lit("RESCUED_DATA_PRESENT"))
+        if "_rescued_data" in df.columns
+        else F.lit(None).cast("string")
+    )
     return (
         df
         .withColumn("store_id_int", F.expr("try_cast(trim(store_id) as int)"))
@@ -124,13 +151,19 @@ def repair_stores(df: DataFrame) -> DataFrame:
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("store_id_int").isNull(), F.lit("INVALID_STORE_ID")),
             F.when(F.col("region_id_int").isNull(), F.lit("INVALID_REGION_ID")),
-            F.when(F.col("grocery_sqft_int") > F.col("total_sqft_int"), F.lit("GROCERY_EXCEEDS_TOTAL_SQFT"))
+            F.when(F.col("grocery_sqft_int") > F.col("total_sqft_int"), F.lit("GROCERY_EXCEEDS_TOTAL_SQFT")),
+            rescued_err
         )))
         .withColumn("_silver_processed_ts", F.current_timestamp())
     )
 
 
 def repair_promotions(df: DataFrame) -> DataFrame:
+    rescued_err = (
+        F.when(F.col("_rescued_data").isNotNull(), F.lit("RESCUED_DATA_PRESENT"))
+        if "_rescued_data" in df.columns
+        else F.lit(None).cast("string")
+    )
     return (
         df
         .withColumn("promo_code_clean", F.upper(F.trim("promo_code")))
@@ -138,11 +171,12 @@ def repair_promotions(df: DataFrame) -> DataFrame:
         .withColumn("discount_val_dec", F.expr("try_cast(trim(discount_value) as decimal(10,2))"))
         .withColumn("start_dt", F.expr("try_to_date(trim(start_date), 'yyyy-MM-dd')"))
         .withColumn("end_dt", F.expr("try_to_date(trim(end_date), 'yyyy-MM-dd')"))
-        .withColumn("is_repaired", (F.col("promo_code_clean") != F.col("promo_code")) | (F.col("discount_type_clean") != F.col("discount_type")))
+        .withColumn("is_repaired", F.coalesce((F.col("promo_code_clean") != F.col("promo_code")) | (F.col("discount_type_clean") != F.col("discount_type")), F.lit(False)))
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("promo_code_clean").isNull(), F.lit("NULL_PROMO_CODE")),
             F.when(F.col("discount_val_dec").isNull() | (F.col("discount_val_dec") < 0), F.lit("INVALID_DISCOUNT_VALUE")),
-            F.when(F.col("start_dt").isNull() | F.col("end_dt").isNull() | (F.col("end_dt") < F.col("start_dt")), F.lit("INVALID_PROMO_DATE_RANGE"))
+            F.when(F.col("start_dt").isNull() | F.col("end_dt").isNull() | (F.col("end_dt") < F.col("start_dt")), F.lit("INVALID_PROMO_DATE_RANGE")),
+            rescued_err
         )))
         .withColumn("_silver_processed_ts", F.current_timestamp())
     )
@@ -186,9 +220,9 @@ def parse_customers_stream(df: DataFrame) -> DataFrame:
             F.coalesce(F.trim("p.demographics.occupation"), F.lit("Unknown")).alias("occupation"),
             F.coalesce(F.col("p.demographics.homeowner"), F.lit(False)).alias("is_homeowner"),
             F.coalesce(F.col("p.demographics.total_children"), F.lit(0)).alias("total_children"),
-            F.to_timestamp("p.updated_at").alias("source_updated_at"),
+            F.expr("try_cast(p.updated_at AS TIMESTAMP)").alias("source_updated_at"),
             F.col("p._corrupt").alias("_corrupt"),
-            (F.col("p.loyalty.tier").isNull() | F.col("p.loyalty.points").isNull() | (F.trim("p.email") == "")).alias("is_repaired"),
+            F.coalesce(F.col("p.loyalty.tier").isNull() | F.col("p.loyalty.points").isNull() | (F.trim("p.email") == ""), F.lit(False)).alias("is_repaired"),
             "_ingest_ts", "_batch_id",
             F.current_timestamp().alias("_silver_processed_ts")
         )
@@ -196,14 +230,24 @@ def parse_customers_stream(df: DataFrame) -> DataFrame:
 
 
 def repair_customers_audit(df: DataFrame) -> DataFrame:
+    redacted_payload = F.regexp_replace(
+        F.regexp_replace(
+            F.col("raw_payload"),
+            r'"(first_name|last_name|email|phone|street|birthdate)"\s*:\s*"[^"]*"',
+            r'"$1":"[REDACTED]"'
+        ),
+        r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
+        '[REDACTED_EMAIL]'
+    )
     return (
         df
         .withColumn("p", F.from_json("raw_payload", CUSTOMER_JSON_SCHEMA, {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": "_corrupt"}))
         .select(
             F.col("p.customer_id").alias("customer_id"),
-            F.to_timestamp("p.updated_at").alias("source_updated_at"),
+            F.expr("try_cast(p.updated_at AS TIMESTAMP)").alias("source_updated_at"),
             F.col("p._corrupt").alias("_corrupt"),
-            "raw_payload", "_batch_id"
+            redacted_payload.alias("raw_payload"),
+            "_batch_id"
         )
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("_corrupt").isNotNull(), F.lit("MALFORMED_JSON")),
@@ -232,7 +276,7 @@ def repair_products(df: DataFrame) -> DataFrame:
             F.coalesce(F.col("p.attributes.low_fat"), F.lit(False)).alias("is_low_fat"),
             F.col("p.attributes.product_weight").alias("product_weight"),
             F.col("p.attributes.units_per_case").alias("units_per_case"),
-            F.to_timestamp("p.updated_at").alias("source_updated_at"),
+            F.expr("try_cast(p.updated_at AS TIMESTAMP)").alias("source_updated_at"),
             F.col("p._corrupt").alias("_corrupt"),
             (F.col("p.pricing.currency").isNull() | F.col("p.attributes.recyclable").isNull() | F.col("p.attributes.low_fat").isNull()).alias("is_repaired"),
             "raw_payload", "_ingest_ts", "_batch_id",
@@ -253,6 +297,7 @@ def build_clean_products(repaired_products_df: DataFrame, pfm_df: DataFrame) -> 
     w_prod = Window.partitionBy("product_id").orderBy(F.col("source_updated_at").desc(), F.col("_ingest_ts").desc())
     p = (
         repaired_products_df
+        .filter(F.size("_error_reasons") == 0)
         .withColumn("_rn", F.row_number().over(w_prod))
         .filter("_rn = 1")
         .drop("_rn")
@@ -279,15 +324,20 @@ def build_clean_products(repaired_products_df: DataFrame, pfm_df: DataFrame) -> 
 # 03. Batch Facts Repairs
 # ==============================================================================
 def repair_transactions(df: DataFrame) -> DataFrame:
+    rescued_err = (
+        F.when(F.col("_rescued_data").isNotNull(), F.lit("RESCUED_DATA_PRESENT"))
+        if "_rescued_data" in df.columns
+        else F.lit(None).cast("string")
+    )
     return (
         df
         .withColumn("txn_id_clean", F.trim("transaction_id"))
         .withColumn("txn_dt", F.coalesce(
-            F.expr("try_to_date(trim(transaction_date), 'MM/dd/yyyy')"),
+            F.expr("try_to_date(trim(transaction_date), 'M/d/yyyy')"),
             F.expr("try_to_date(trim(transaction_date), 'yyyy-MM-dd')")
         ))
         .withColumn("stock_dt", F.coalesce(
-            F.expr("try_to_date(trim(stock_date), 'MM/dd/yyyy')"),
+            F.expr("try_to_date(trim(stock_date), 'M/d/yyyy')"),
             F.expr("try_to_date(trim(stock_date), 'yyyy-MM-dd')")
         ))
         .withColumn("product_id_int", F.expr("try_cast(trim(product_id) as int)"))
@@ -301,38 +351,45 @@ def repair_transactions(df: DataFrame) -> DataFrame:
         .withColumn("promo_code_clean",
             F.when(F.lower(F.trim("promo_code")).isin("null", "none", ""), F.lit(None))
              .otherwise(F.upper(F.trim("promo_code"))))
-        .withColumn("is_repaired", F.lower(F.trim("promo_code")).isin("null", "none", ""))
+        .withColumn("is_repaired", F.coalesce(F.lower(F.trim("promo_code")).isin("null", "none", ""), F.lit(False)))
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("txn_id_clean").isNull(), F.lit("NULL_TRANSACTION_ID")),
             F.when(F.col("txn_dt").isNull(), F.lit("INVALID_TRANSACTION_DATE")),
             F.when(F.col("customer_id_int").isNull(), F.lit("NULL_CUSTOMER_ID")),
             F.when(F.col("product_id_int").isNull(), F.lit("NULL_PRODUCT_ID")),
             F.when(F.col("store_id_int").isNull(), F.lit("NULL_STORE_ID")),
-            F.when(F.col("quantity_int").isNull() | (F.col("quantity_int") <= 0), F.lit("INVALID_QUANTITY_LE_ZERO"))
+            F.when(F.col("quantity_int").isNull() | (F.col("quantity_int") <= 0), F.lit("INVALID_QUANTITY_LE_ZERO")),
+            rescued_err
         )))
         .withColumn("_silver_processed_ts", F.current_timestamp())
     )
 
 
 def repair_returns(df: DataFrame) -> DataFrame:
+    rescued_err = (
+        F.when(F.col("_rescued_data").isNotNull(), F.lit("RESCUED_DATA_PRESENT"))
+        if "_rescued_data" in df.columns
+        else F.lit(None).cast("string")
+    )
     return (
         df
         .withColumn("txn_id_clean", F.trim("transaction_id"))
         .withColumn("return_dt", F.coalesce(
-            F.expr("try_to_date(trim(return_date), 'MM/dd/yyyy')"),
+            F.expr("try_to_date(trim(return_date), 'M/d/yyyy')"),
             F.expr("try_to_date(trim(return_date), 'yyyy-MM-dd')")
         ))
         .withColumn("product_id_int", F.expr("try_cast(trim(product_id) as int)"))
         .withColumn("store_id_int", F.expr("try_cast(trim(store_id) as int)"))
         .withColumn("quantity_int", F.expr("try_cast(trim(quantity) as int)"))
         .withColumn("reason_clean", F.upper(F.trim("return_reason")))
-        .withColumn("is_repaired", F.col("reason_clean") != F.col("return_reason"))
+        .withColumn("is_repaired", F.coalesce(F.col("reason_clean") != F.col("return_reason"), F.lit(False)))
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("txn_id_clean").isNull(), F.lit("NULL_TRANSACTION_ID")),
             F.when(F.col("return_dt").isNull(), F.lit("INVALID_RETURN_DATE")),
             F.when(F.col("product_id_int").isNull(), F.lit("NULL_PRODUCT_ID")),
             F.when(F.col("store_id_int").isNull(), F.lit("NULL_STORE_ID")),
-            F.when(F.col("quantity_int").isNull() | (F.col("quantity_int") <= 0), F.lit("INVALID_RETURN_QTY"))
+            F.when(F.col("quantity_int").isNull() | (F.col("quantity_int") <= 0), F.lit("INVALID_RETURN_QTY")),
+            rescued_err
         )))
         .withColumn("_silver_processed_ts", F.current_timestamp())
     )
@@ -356,11 +413,15 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             F.col("p.store_id").alias("store_id"),
             F.upper(F.coalesce(F.trim("p.channel"), F.lit("UNKNOWN"))).alias("channel"),
             F.upper(F.trim("p.payment.method")).alias("payment_method"),
+            F.upper(F.trim("p.shipping.method")).alias("shipping_method"),
+            F.trim("p.shipping.city").alias("shipping_city"),
+            F.trim("p.shipping.state").alias("shipping_state"),
+            F.trim("p.shipping.country").alias("shipping_country"),
             F.when(F.col("p.promo_code").isNotNull(), F.array(F.array(F.upper(F.trim("p.promo_code"))))).otherwise(F.array()).alias("promotion_groups"),
             F.col("p.items").alias("items"),
-            F.to_timestamp("p.event_time").alias("event_ts"),
+            F.expr("try_cast(p.event_time AS TIMESTAMP)").alias("event_ts"),
             F.col("p._corrupt").alias("_corrupt"),
-            (F.lower("p.event_type") == "order_placed").alias("is_repaired"),
+            F.coalesce(F.lower("p.event_type") == "order_placed", F.lit(False)).alias("is_repaired"),
             F.lit("kafka_online_orders").alias("_source_feed"),
             "raw_payload", "_ingest_ts", "_batch_id"
         )
@@ -380,11 +441,15 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             F.lit(None).cast("int").alias("store_id"),
             F.upper(F.coalesce(F.trim("p.channel"), F.lit("UNKNOWN"))).alias("channel"),
             F.upper(F.trim("p.payment.method")).alias("payment_method"),
+            F.upper(F.trim("p.shipping.method")).alias("shipping_method"),
+            F.trim("p.shipping.city").alias("shipping_city"),
+            F.trim("p.shipping.state").alias("shipping_state"),
+            F.trim("p.shipping.country").alias("shipping_country"),
             F.transform(F.coalesce("p.promotion_groups", F.array()), lambda g: F.coalesce(g, F.array())).alias("promotion_groups"),
             F.col("p.items").alias("items"),
-            F.to_timestamp("p.event_time").alias("event_ts"),
+            F.expr("try_cast(p.event_time AS TIMESTAMP)").alias("event_ts"),
             F.col("p._corrupt").alias("_corrupt"),
-            ((F.col("raw_clean") != F.col("raw_payload")) | F.col("p.channel").isNull()).alias("is_repaired"),
+            F.coalesce((F.col("raw_clean") != F.col("raw_payload")) | F.col("p.channel").isNull(), F.lit(False)).alias("is_repaired"),
             F.lit("json_order_amendments").alias("_source_feed"),
             "raw_payload", "_ingest_ts", "_batch_id"
         )
@@ -392,14 +457,26 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
 
     return (
         df_kafka.unionByName(df_amend)
-        .withColumn("has_invalid_item", F.exists("items", lambda i: i.qty.isNull() | (i.qty <= 0) | i.unit_price.isNull() | (i.unit_price <= 0)))
+        .withColumn(
+            "has_invalid_item",
+            F.coalesce(
+                F.exists("items", lambda i: i.qty.isNull() | (i.qty <= 0) | i.unit_price.isNull() | (i.unit_price <= 0)),
+                F.lit(False)
+            )
+        )
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("_corrupt").isNotNull(), F.lit("MALFORMED_JSON")),
             F.when(F.col("event_id").isNull(), F.lit("MISSING_EVENT_ID")),
             F.when(F.col("order_id").isNull(), F.lit("MISSING_ORDER_ID")),
             F.when(F.col("event_ts").isNull(), F.lit("INVALID_EVENT_TIME")),
-            F.when(F.col("items").isNull() | (F.size("items") == 0), F.lit("EMPTY_OR_NULL_ITEMS")),
-            F.when(F.col("has_invalid_item"), F.lit("INVALID_ITEM_QTY_OR_PRICE"))
+            F.when(
+                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & (F.col("items").isNull() | (F.size("items") == 0)),
+                F.lit("EMPTY_OR_NULL_ITEMS")
+            ),
+            F.when(
+                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & F.col("has_invalid_item"),
+                F.lit("INVALID_ITEM_QTY_OR_PRICE")
+            )
         )))
     )
 
@@ -409,12 +486,18 @@ def build_order_headers(latest_orders_df: DataFrame) -> DataFrame:
         latest_orders_df
         .withColumn(
             "gross_order_value",
-            F.aggregate("items", F.lit(0.0).cast("decimal(18,2)"), lambda acc, x: (acc + (x.qty * x.unit_price)).cast("decimal(18,2)"))
+            F.when(F.col("items").isNull(), F.lit(0.0).cast("decimal(18,2)"))
+             .otherwise(F.aggregate("items", F.lit(0.0).cast("decimal(18,2)"), lambda acc, x: (acc + (x.qty * x.unit_price)).cast("decimal(18,2)")))
         )
-        .withColumn("total_qty", F.aggregate("items", F.lit(0), lambda acc, x: acc + x.qty))
+        .withColumn(
+            "total_qty",
+            F.when(F.col("items").isNull(), F.lit(0))
+             .otherwise(F.aggregate("items", F.lit(0), lambda acc, x: acc + x.qty))
+        )
         .select(
             "order_id", "event_id", "event_type", "customer_id", "customer_region", "store_id",
-            "channel", "payment_method", "total_qty", "gross_order_value",
+            "channel", "payment_method", "shipping_method", "shipping_city", "shipping_state", "shipping_country",
+            "total_qty", "gross_order_value",
             "event_ts", "is_late", "is_repaired", "_source_feed", "_silver_processed_ts"
         )
     )
@@ -423,6 +506,7 @@ def build_order_headers(latest_orders_df: DataFrame) -> DataFrame:
 def build_order_lines(latest_orders_df: DataFrame) -> DataFrame:
     return (
         latest_orders_df
+        .filter(F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled")
         .select("order_id", "event_ts", F.posexplode_outer("items").alias("line_no", "item"))
         .select(
             "order_id",
@@ -440,6 +524,7 @@ def build_order_lines(latest_orders_df: DataFrame) -> DataFrame:
 def build_order_promos(latest_orders_df: DataFrame) -> DataFrame:
     return (
         latest_orders_df
+        .filter(F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled")
         .select("order_id", F.explode_outer(F.flatten("promotion_groups")).alias("promo_code"))
         .filter(F.col("promo_code").isNotNull() & (F.trim("promo_code") != ""))
         .withColumn("promo_code", F.upper(F.trim("promo_code")))
