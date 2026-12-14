@@ -24,6 +24,7 @@ def get_dim_customer_schema() -> StructType:
         StructField("first_name", StringType(), True),
         StructField("last_name", StringType(), True),
         StructField("email", StringType(), True),
+        StructField("phone", StringType(), True),
         StructField("loyalty_tier", StringType(), True),
         StructField("loyalty_points", IntegerType(), True),
         StructField("city", StringType(), True),
@@ -79,6 +80,7 @@ def anchor_initial_scd2_version(df: DataFrame) -> DataFrame:
             F.col("first_name"),
             F.col("last_name"),
             F.col("email"),
+            F.col("phone"),
             F.col("loyalty_tier"),
             F.col("loyalty_points"),
             F.col("city"),
@@ -95,7 +97,7 @@ def anchor_initial_scd2_version(df: DataFrame) -> DataFrame:
 
 def calculate_capped_order_discount(df: DataFrame) -> DataFrame:
     """Computes flat + percentage promo discount capped at gross_order_value so net_order_value >= 0."""
-    gross_col = F.col("h.gross_order_value").cast("decimal(18,2)")
+    gross_col = F.coalesce(F.col("h.gross_order_value"), F.lit(0)).cast("decimal(18,2)")
     calc_disc = F.least(
         gross_col,
         (

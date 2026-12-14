@@ -17,16 +17,13 @@ from pyspark.testing.utils import assertDataFrameEqual, assertSchemaEqual
 import gold_transforms
 
 
-# ==============================================================================
-# 1. Schema Validation Tests (assertSchemaEqual)
-# ==============================================================================
 def test_get_dim_customer_schema_match(spark):
-    # Arrange
     input_schema = StructType([
         StructField("customer_id", IntegerType(), True),
         StructField("first_name", StringType(), True),
         StructField("last_name", StringType(), True),
         StructField("email", StringType(), True),
+        StructField("phone", StringType(), True),
         StructField("loyalty_tier", StringType(), True),
         StructField("loyalty_points", IntegerType(), True),
         StructField("city", StringType(), True),
@@ -37,16 +34,13 @@ def test_get_dim_customer_schema_match(spark):
     ])
     sample_df = spark.createDataFrame([], schema=input_schema)
 
-    # Act
     actual_schema = gold_transforms.anchor_initial_scd2_version(sample_df).schema
     expected_schema = gold_transforms.get_dim_customer_schema()
 
-    # Assert
     assertSchemaEqual(actual_schema, expected_schema)
 
 
 def test_get_product_affinity_schema_match(spark):
-    # Arrange
     sales_df = spark.createDataFrame(
         [(10, 100), (10, 200), (20, 100), (20, 200)],
         schema=StructType([
@@ -71,21 +65,15 @@ def test_get_product_affinity_schema_match(spark):
         ]),
     )
 
-    # Act
     actual_schema = gold_transforms.compute_customer_product_affinity(
         sales_df, customers_df, products_df, min_pair_baskets=2
     ).schema
     expected_schema = gold_transforms.get_product_affinity_schema()
 
-    # Assert
     assertSchemaEqual(actual_schema, expected_schema)
 
 
-# ==============================================================================
-# 2. DataFrame Transformation Tests (assertDataFrameEqual)
-# ==============================================================================
 def test_safe_pct_valid_and_zero_denominator(spark):
-    # Arrange
     sample_df = spark.createDataFrame([(25.0, 100.0), (10.0, 0.0)], ["num", "den"])
     expected_df = spark.createDataFrame(
         [(25.0, 100.0, Decimal("25.00")), (10.0, 0.0, None)],
@@ -96,15 +84,11 @@ def test_safe_pct_valid_and_zero_denominator(spark):
         ]),
     )
 
-    # Act
     actual_df = sample_df.withColumn("margin_pct", gold_transforms.safe_pct("num", "den", "margin_pct"))
-
-    # Assert
     assertDataFrameEqual(actual_df, expected_df)
 
 
 def test_anchor_initial_scd2_version_valid(spark):
-    # Arrange
     t1 = datetime.datetime(2026, 12, 4, 10, 0, 0)
     t2 = datetime.datetime(2027, 1, 15, 9, 0, 0)
     input_schema = StructType([
@@ -112,6 +96,7 @@ def test_anchor_initial_scd2_version_valid(spark):
         StructField("first_name", StringType(), True),
         StructField("last_name", StringType(), True),
         StructField("email", StringType(), True),
+        StructField("phone", StringType(), True),
         StructField("loyalty_tier", StringType(), True),
         StructField("loyalty_points", IntegerType(), True),
         StructField("city", StringType(), True),
@@ -122,13 +107,12 @@ def test_anchor_initial_scd2_version_valid(spark):
     ])
     sample_df = spark.createDataFrame(
         [
-            (101, "Ada", "Lovelace", "ada@test.com", "Silver", 100, "LA", "CA", "USA", t1, t2),
-            (101, "Ada", "Lovelace", "ada@test.com", "Gold", 500, "LA", "CA", "USA", t2, None),
+            (101, "Ada", "Lovelace", "ada@test.com", "555-0100", "Silver", 100, "LA", "CA", "USA", t1, t2),
+            (101, "Ada", "Lovelace", "ada@test.com", "555-0100", "Gold", 500, "LA", "CA", "USA", t2, None),
         ],
         schema=input_schema,
     )
 
-    # Act
     actual_df = (
         gold_transforms.anchor_initial_scd2_version(sample_df)
         .select("customer_id", "loyalty_tier", "effective_from", "effective_to", "is_current")
@@ -149,14 +133,12 @@ def test_anchor_initial_scd2_version_valid(spark):
         ]),
     )
 
-    # Assert
     assertDataFrameEqual(actual_df, expected_df)
 
 
-def test_calculate_capped_order_discount_caps_at_gross(spark):
-    # Arrange
+def test_calculate_capped_order_discount_caps_at_gross_and_handles_cancelled(spark):
     headers = spark.createDataFrame(
-        [("O1", Decimal("100.00")), ("O2", Decimal("20.00"))],
+        [("O1", Decimal("100.00")), ("O2", Decimal("20.00")), ("O3", Decimal("0.00"))],
         ["order_id", "gross_order_value"],
     ).alias("h")
     discounts = spark.createDataFrame(
@@ -165,26 +147,23 @@ def test_calculate_capped_order_discount_caps_at_gross(spark):
     ).alias("od")
     joined = headers.join(discounts, F.col("h.order_id") == F.col("od.order_id"), "left")
 
-    # Act
     actual_df = gold_transforms.calculate_capped_order_discount(joined).select(
         F.col("h.order_id").alias("order_id"),
         F.col("_discount_amount").alias("discount_amount"),
     )
 
     expected_df = spark.createDataFrame(
-        [("O1", Decimal("25.00")), ("O2", Decimal("20.00"))],
+        [("O1", Decimal("25.00")), ("O2", Decimal("20.00")), ("O3", Decimal("0.00"))],
         schema=StructType([
             StructField("order_id", StringType(), True),
             StructField("discount_amount", DecimalType(18, 2), True),
         ]),
     )
 
-    # Assert
     assertDataFrameEqual(actual_df, expected_df)
 
 
 def test_compute_customer_product_affinity_merges_scd2_versions(spark):
-    # Arrange: Customer 1 bought Product 100 under SK=10 and Product 200 under SK=11 (two SCD2 versions)
     sales_df = spark.createDataFrame(
         [(10, 100), (11, 200), (20, 100), (20, 200)],
         schema=StructType([
@@ -209,7 +188,6 @@ def test_compute_customer_product_affinity_merges_scd2_versions(spark):
         ]),
     )
 
-    # Act
     actual_df = gold_transforms.compute_customer_product_affinity(
         sales_df, customers_df, products_df, min_pair_baskets=2
     ).select("product_a_id", "product_b_id", "pair_baskets", "total_baskets", "lift")
@@ -225,12 +203,10 @@ def test_compute_customer_product_affinity_merges_scd2_versions(spark):
         ]),
     )
 
-    # Assert
     assertDataFrameEqual(actual_df, expected_df)
 
 
 def test_assign_rfm_segments_valid(spark):
-    # Arrange: 5 distinct customers produce deterministic 1..5 quintile scores
     rfm_base_df = spark.createDataFrame(
         [
             (1, 1, 10, Decimal("1000.00")),
@@ -247,7 +223,6 @@ def test_assign_rfm_segments_valid(spark):
         ]),
     )
 
-    # Act
     actual_df = (
         gold_transforms.assign_rfm_segments(rfm_base_df)
         .select("customer_id", "rfm_score", "rfm_segment")
@@ -269,5 +244,4 @@ def test_assign_rfm_segments_valid(spark):
         ]),
     )
 
-    # Assert
     assertDataFrameEqual(actual_df, expected_df)
