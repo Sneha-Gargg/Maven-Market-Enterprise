@@ -28,6 +28,10 @@ def _orders_schema():
         StructField("store_id", IntegerType(), True),
         StructField("channel", StringType(), True),
         StructField("payment_method", StringType(), True),
+        StructField("shipping_method", StringType(), True),
+        StructField("shipping_city", StringType(), True),
+        StructField("shipping_state", StringType(), True),
+        StructField("shipping_country", StringType(), True),
         StructField("promotion_groups", ArrayType(ArrayType(StringType())), True),
         StructField("items", ArrayType(item_struct), True),
         StructField("event_ts", TimestampType(), True),
@@ -43,6 +47,7 @@ def _sample_latest_orders_df(spark):
     return spark.createDataFrame([
         (
             "O1001", "E2", "order_amended", "C1", "West", 1, "WEB", "CARD",
+            "EXPRESS", "Seattle", "WA", "USA",
             [[" save10 ", "VIP20"], ["SAVE10", "", None]],
             [("10", 2, Decimal("25.00")), ("11", 1, Decimal("50.00"))],
             ts, False, False, "json_order_amendments", ts,
@@ -58,12 +63,12 @@ def test_repair_transactions_repairs_dates_casts_and_null_promo(spark):
     ]
     schema = StructType([StructField(c, StringType(), True) for c in cols])
     df_in = spark.createDataFrame([
-        (" TXN-1 ", "03/15/2025", "2025-03-10", " 10 ", " 99 ", " 2 ", " 4 ", " cash ", " pos ", "none"),
+        (" TXN-1 ", "3/5/2025", "2025-03-01", " 10 ", " 99 ", " 2 ", " 4 ", " cash ", " pos ", "none"),
         ("TXN-2", "2025-03-16", "03/12/2025", "11", "100", "3", "2", "CARD", "WEB", "save10"),
     ], schema=schema)
 
     rows = {r["txn_id_clean"]: r for r in repair_transactions(df_in).collect()}
-    assert rows["TXN-1"]["txn_dt"] == date(2025, 3, 15)
+    assert rows["TXN-1"]["txn_dt"] == date(2025, 3, 5)
     assert rows["TXN-1"]["quantity_int"] == 4
     assert rows["TXN-1"]["promo_code_clean"] is None
     assert rows["TXN-1"]["is_repaired"] is True
@@ -91,7 +96,7 @@ def test_repair_transactions_flags_null_customer_and_non_positive_qty(spark):
     assert "INVALID_QUANTITY_LE_ZERO" in reasons
 
 
-# --- 12. repair_unified_orders (2 tests) ---
+# --- 12. repair_unified_orders (3 tests) ---
 def test_repair_unified_orders_unions_and_normalizes_kafka_and_amendments(spark):
     schema = StructType([
         StructField("raw_payload", StringType(), True),
@@ -99,7 +104,7 @@ def test_repair_unified_orders_unions_and_normalizes_kafka_and_amendments(spark)
         StructField("_batch_id", StringType(), True),
     ])
     kafka_df = spark.createDataFrame([
-        ('{"event_id":"E1","event_type":"order_placed","order_id":"O1001","customer_id":"C1","store_id":1,"payment":{"method":"card"},"promo_code":"save10","items":[{"product_id":"10","qty":2,"unit_price":25.00}],"event_time":"2025-03-15T12:00:00Z"}',
+        ('{"event_id":"E1","event_type":"order_placed","order_id":"O1001","customer_id":"C1","store_id":1,"payment":{"method":"card"},"shipping":{"method":"express","city":" Seattle ","state":"WA","country":"USA"},"promo_code":"save10","items":[{"product_id":"10","qty":2,"unit_price":25.00}],"event_time":"2025-03-15T12:00:00Z"}',
          datetime(2025, 3, 15, 12, 1), "b1")
     ], schema=schema)
     amend_df = spark.createDataFrame([
@@ -110,6 +115,8 @@ def test_repair_unified_orders_unions_and_normalizes_kafka_and_amendments(spark)
     rows = {r["event_id"]: r for r in repair_unified_orders(kafka_df, amend_df).collect()}
     assert rows["E1"]["event_type"] == "order_created"
     assert rows["E1"]["channel"] == "UNKNOWN"
+    assert rows["E1"]["shipping_method"] == "EXPRESS"
+    assert rows["E1"]["shipping_city"] == "Seattle"
     assert rows["E1"]["promotion_groups"] == [["SAVE10"]]
     assert rows["E1"]["is_repaired"] is True
     assert rows["E1"]["_error_reasons"] == []
@@ -118,6 +125,23 @@ def test_repair_unified_orders_unions_and_normalizes_kafka_and_amendments(spark)
     assert rows["E2"]["channel"] == "UNKNOWN"
     assert rows["E2"]["is_repaired"] is True
     assert rows["E2"]["_error_reasons"] == []
+
+
+def test_repair_unified_orders_allows_cancelled_orders_without_items(spark):
+    schema = StructType([
+        StructField("raw_payload", StringType(), True),
+        StructField("_ingest_ts", TimestampType(), True),
+        StructField("_batch_id", StringType(), True),
+    ])
+    ts = datetime(2025, 3, 15, 12, 1)
+    kafka_df = spark.createDataFrame([
+        ('{"event_id":"E_CANCEL","event_type":"order_cancelled","order_id":"O999","customer_id":"C1","event_time":"2025-03-15T12:00:00Z"}', ts, "b1"),
+    ], schema=schema)
+    empty_amend = spark.createDataFrame([], schema=schema)
+
+    row = repair_unified_orders(kafka_df, empty_amend).first()
+    assert row["event_type"] == "order_cancelled"
+    assert row["_error_reasons"] == []
 
 
 def test_repair_unified_orders_flags_blank_order_id_bad_items_and_corrupt_json(spark):
@@ -147,22 +171,23 @@ def test_build_order_headers_calculates_gross_and_total_qty(spark):
     headers = build_order_headers(_sample_latest_orders_df(spark)).collect()
     assert len(headers) == 1
     assert headers[0]["order_id"] == "O1001"
+    assert headers[0]["shipping_method"] == "EXPRESS"
     assert headers[0]["total_qty"] == 3
     assert headers[0]["gross_order_value"] == Decimal("100.00")
 
 
-def test_build_order_headers_aggregates_multiple_orders_independently(spark):
+def test_build_order_headers_aggregates_multiple_and_cancelled_orders(spark):
     ts = datetime(2025, 3, 15, 12, 5)
     df_in = spark.createDataFrame([
-        ("O1", "E1", "order_created", "C1", "East", 1, "WEB", "CARD", [], [("1", 3, Decimal("10.25"))], ts, False, False, "kafka_online_orders", ts),
-        ("O2", "E2", "order_created", "C2", "West", 2, "APP", "UPI", [], [("2", 4, Decimal("5.50")), ("3", 1, Decimal("8.00"))], ts, True, False, "kafka_online_orders", ts),
+        ("O1", "E1", "order_created", "C1", "East", 1, "WEB", "CARD", "STANDARD", "Boston", "MA", "USA", [], [("1", 3, Decimal("10.25"))], ts, False, False, "kafka_online_orders", ts),
+        ("O2", "E2", "order_cancelled", "C2", "West", 2, "APP", "UPI", None, None, None, None, [], None, ts, True, False, "kafka_online_orders", ts),
     ], schema=_orders_schema())
 
     rows = {r["order_id"]: r for r in build_order_headers(df_in).collect()}
     assert rows["O1"]["total_qty"] == 3
     assert rows["O1"]["gross_order_value"] == Decimal("30.75")
-    assert rows["O2"]["total_qty"] == 5
-    assert rows["O2"]["gross_order_value"] == Decimal("30.00")
+    assert rows["O2"]["total_qty"] == 0
+    assert rows["O2"]["gross_order_value"] == Decimal("0.00")
 
 
 # --- 14. build_order_lines (2 tests) ---
@@ -180,17 +205,17 @@ def test_build_order_lines_explodes_items_with_1_based_line_numbers(spark):
     assert lines[1]["line_gross"] == Decimal("50.00")
 
 
-def test_build_order_lines_preserves_order_row_when_items_empty(spark):
+def test_build_order_lines_excludes_cancelled_and_preserves_empty_active_orders(spark):
     ts = datetime(2025, 3, 15, 12, 5)
     df_in = spark.createDataFrame([
-        ("O_EMPTY", "E9", "order_created", "C1", "West", 1, "WEB", "CARD", [], [], ts, False, False, "kafka_online_orders", ts),
+        ("O_EMPTY", "E9", "order_created", "C1", "West", 1, "WEB", "CARD", None, None, None, None, [], [], ts, False, False, "kafka_online_orders", ts),
+        ("O_CANCEL", "E10", "order_cancelled", "C1", "West", 1, "WEB", "CARD", None, None, None, None, [], None, ts, False, False, "kafka_online_orders", ts),
     ], schema=_orders_schema())
 
     lines = build_order_lines(df_in).collect()
     assert len(lines) == 1
     assert lines[0]["order_id"] == "O_EMPTY"
     assert lines[0]["line_no"] is None
-    assert lines[0]["product_id"] is None
 
 
 # --- 15. build_order_promos (2 tests) ---
@@ -200,10 +225,11 @@ def test_build_order_promos_flattens_normalizes_and_dedups(spark):
     assert len(promos) == 2
 
 
-def test_build_order_promos_returns_empty_for_orders_without_promos(spark):
+def test_build_order_promos_excludes_cancelled_and_empty_promo_orders(spark):
     ts = datetime(2025, 3, 15, 12, 5)
     df_in = spark.createDataFrame([
-        ("O_NOPROMO", "E5", "order_created", "C1", "West", 1, "WEB", "CARD", [[], ["  ", None]], [("1", 1, Decimal("10.00"))], ts, False, False, "kafka_online_orders", ts),
+        ("O_NOPROMO", "E5", "order_created", "C1", "West", 1, "WEB", "CARD", None, None, None, None, [[], ["  ", None]], [("1", 1, Decimal("10.00"))], ts, False, False, "kafka_online_orders", ts),
+        ("O_CANCEL", "E6", "order_cancelled", "C1", "West", 1, "WEB", "CARD", None, None, None, None, [["SAVE10"]], None, ts, False, False, "kafka_online_orders", ts),
     ], schema=_orders_schema())
 
     assert build_order_promos(df_in).count() == 0

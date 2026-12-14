@@ -208,23 +208,24 @@ def test_repair_customers_audit_passes_valid_payload(spark):
     assert row["customer_id"] == 303
     assert row["_error_reasons"] == []
 
-
 def test_repair_customers_audit_flags_malformed_json_and_missing_keys(spark):
     audit_schema = StructType([
         StructField("raw_payload", StringType(), True),
         StructField("_batch_id", StringType(), True),
     ])
     df_audit = spark.createDataFrame([
-        ('{"customer_id": 1, BROKEN', "b1"),
-        ('{"customer_id": 202}', "b1"),
+        ('{"customer_id": 1, "email": "jane@example.com", BROKEN', "b1"),
+        ('{"customer_id": 202, "first_name": "Jane", "phone": "555-1234"}', "b1"),
         ('{"updated_at": "2025-03-15T10:00:00Z"}', "b1"),
     ], schema=audit_schema)
 
     rows = repair_customers_audit(df_audit).collect()
     assert "MALFORMED_JSON" in rows[0]["_error_reasons"]
+    assert "jane@example.com" not in rows[0]["raw_payload"]
     assert rows[1]["_error_reasons"] == ["NULL_UPDATED_AT"]
+    assert "Jane" not in rows[1]["raw_payload"]
+    assert "555-1234" not in rows[1]["raw_payload"]
     assert rows[2]["_error_reasons"] == ["NULL_CUSTOMER_ID"]
-
 
 # --- 10. repair_returns (2 tests) ---
 def test_repair_returns_parses_dates_and_normalizes_reason(spark):
