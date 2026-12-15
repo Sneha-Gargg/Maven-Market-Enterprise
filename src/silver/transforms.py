@@ -24,13 +24,41 @@ PRODUCT_JSON_SCHEMA = """
 
 KAFKA_ORDER_DDL = """
     event_id STRING, event_type STRING, order_id STRING,
-    customer_id STRING, store_id INT, channel STRING,
+    customer_id STRING,
+    customer STRUCT<id: STRING, region: STRING>,
+    store_id INT, channel STRING,
     payment STRUCT<method: STRING>,
     shipping STRUCT<method: STRING, city: STRING, state: STRING, postal_code: STRING, country: STRING>,
     promo_code STRING,
+    promotion_groups ARRAY<ARRAY<STRING>>,
     items ARRAY<STRUCT<product_id: STRING, qty: INT, unit_price: DECIMAL(12,2)>>,
     event_time STRING, _corrupt STRING
 """
+
+def _opt_col(df: DataFrame, name: str, dtype: str = "string"):
+    """Preserves Kafka/file lineage in production while defaulting to NULL in minimal pytest fixtures."""
+    return (
+        F.col(name).cast(dtype).alias(name)
+        if name in df.columns
+        else F.lit(None).cast(dtype).alias(name)
+    )
+
+
+def redact_pii_expr(col_expr):
+    """Redacts names, emails, phones, streets, and birthdates from any quarantined payload (Reqs 149 & 155)."""
+    return F.regexp_replace(
+        F.regexp_replace(
+            F.regexp_replace(
+                col_expr,
+                r'"(first_name|last_name|email|phone|street|birthdate)"\s*:\s*"[^"]*"',
+                r'"$1":"[REDACTED]"',
+            ),
+            r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+            "[REDACTED_EMAIL]",
+        ),
+        r"(?<!\d)(?!\d{4}-\d{2}-\d{2})\+?\d[\d\-\s()]{8,}\d(?!\d)",
+        "[REDACTED_PHONE]",
+    )
 
 AMENDMENT_ORDER_DDL = """
     event_id STRING, event_type STRING, order_id STRING,
@@ -230,15 +258,6 @@ def parse_customers_stream(df: DataFrame) -> DataFrame:
 
 
 def repair_customers_audit(df: DataFrame) -> DataFrame:
-    redacted_payload = F.regexp_replace(
-        F.regexp_replace(
-            F.col("raw_payload"),
-            r'"(first_name|last_name|email|phone|street|birthdate)"\s*:\s*"[^"]*"',
-            r'"$1":"[REDACTED]"'
-        ),
-        r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
-        '[REDACTED_EMAIL]'
-    )
     return (
         df
         .withColumn("p", F.from_json("raw_payload", CUSTOMER_JSON_SCHEMA, {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": "_corrupt"}))
@@ -246,7 +265,8 @@ def repair_customers_audit(df: DataFrame) -> DataFrame:
             F.col("p.customer_id").alias("customer_id"),
             F.expr("try_cast(p.updated_at AS TIMESTAMP)").alias("source_updated_at"),
             F.col("p._corrupt").alias("_corrupt"),
-            redacted_payload.alias("raw_payload"),
+            redact_pii_expr(F.col("raw_payload")).alias("raw_payload"),
+            _opt_col(df, "_source_file", "string"),
             "_batch_id"
         )
         .withColumn("_error_reasons", F.array_compact(F.array(
@@ -279,6 +299,7 @@ def repair_products(df: DataFrame) -> DataFrame:
             F.expr("try_cast(p.updated_at AS TIMESTAMP)").alias("source_updated_at"),
             F.col("p._corrupt").alias("_corrupt"),
             (F.col("p.pricing.currency").isNull() | F.col("p.attributes.recyclable").isNull() | F.col("p.attributes.low_fat").isNull()).alias("is_repaired"),
+            _opt_col(df, "_source_file", "string"), 
             "raw_payload", "_ingest_ts", "_batch_id",
             F.current_timestamp().alias("_silver_processed_ts")
         )
@@ -412,8 +433,8 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
                 F.lit("order_created")
             ).otherwise(F.lower(F.trim(F.coalesce("p.event_type", "extracted_event_type")))).alias("event_type"),
             F.when(F.trim("p.order_id") == "", F.lit(None)).otherwise(F.trim("p.order_id")).alias("order_id"),
-            F.col("p.customer_id").alias("customer_id"),
-            F.lit(None).cast("string").alias("customer_region"),
+            F.coalesce(F.trim("p.customer_id"), F.trim("p.customer.id")).alias("customer_id"),
+            F.trim("p.customer.region").alias("customer_region"),
             F.col("p.store_id").alias("store_id"),
             F.upper(F.coalesce(F.trim("p.channel"), F.lit("UNKNOWN"))).alias("channel"),
             F.upper(F.trim("p.payment.method")).alias("payment_method"),
@@ -421,12 +442,24 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             F.trim("p.shipping.city").alias("shipping_city"),
             F.trim("p.shipping.state").alias("shipping_state"),
             F.trim("p.shipping.country").alias("shipping_country"),
-            F.when(F.col("p.promo_code").isNotNull(), F.array(F.array(F.upper(F.trim("p.promo_code"))))).otherwise(F.array()).alias("promotion_groups"),
+            F.when(
+                F.col("p.promotion_groups").isNotNull() & (F.size("p.promotion_groups") > 0),
+                F.transform(F.col("p.promotion_groups"), lambda g: F.coalesce(g, F.array()))
+            ).when(
+                F.col("p.promo_code").isNotNull(),
+                F.array(F.array(F.upper(F.trim("p.promo_code"))))
+            ).otherwise(F.array()).alias("promotion_groups"),
             F.col("p.items").alias("items"),
             F.expr("try_cast(p.event_time AS TIMESTAMP)").alias("event_ts"),
             F.col("p._corrupt").alias("_corrupt"),
             F.coalesce(F.lower(F.trim(F.coalesce("p.event_type", "extracted_event_type"))) == "order_placed", F.lit(False)).alias("is_repaired"),
             F.lit("kafka_online_orders").alias("_source_feed"),
+            _opt_col(df_kafka_raw, "event_key", "string"),
+            _opt_col(df_kafka_raw, "kafka_topic", "string"),
+            _opt_col(df_kafka_raw, "kafka_partition", "int"),
+            _opt_col(df_kafka_raw, "kafka_offset", "bigint"),
+            _opt_col(df_kafka_raw, "kafka_timestamp", "timestamp"),
+            _opt_col(df_kafka_raw, "_source_file", "string"),
             "extracted_event_id", "extracted_event_type",
             "raw_payload", "_ingest_ts", "_batch_id"
         )
@@ -457,6 +490,12 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             F.col("p._corrupt").alias("_corrupt"),
             F.coalesce((F.col("raw_clean") != F.col("raw_payload")) | F.col("p.channel").isNull(), F.lit(False)).alias("is_repaired"),
             F.lit("json_order_amendments").alias("_source_feed"),
+            F.lit(None).cast("string").alias("event_key"),
+            F.lit(None).cast("string").alias("kafka_topic"),
+            F.lit(None).cast("int").alias("kafka_partition"),
+            F.lit(None).cast("bigint").alias("kafka_offset"),
+            F.lit(None).cast("timestamp").alias("kafka_timestamp"),
+            _opt_col(df_amend_raw, "_source_file", "string"),
             "extracted_event_id", "extracted_event_type",
             "raw_payload", "_ingest_ts", "_batch_id"
         )
@@ -577,6 +616,12 @@ def repair_inventory_audit(df: DataFrame) -> DataFrame:
             F.col("p.qty_delta").alias("qty_delta"),
             F.expr("try_cast(p.event_time AS TIMESTAMP)").alias("event_ts"),
             F.col("p._corrupt").alias("_corrupt"),
+            _opt_col(df, "event_key", "string"),
+            _opt_col(df, "kafka_topic", "string"),
+            _opt_col(df, "kafka_partition", "int"),
+            _opt_col(df, "kafka_offset", "bigint"),
+            _opt_col(df, "kafka_timestamp", "timestamp"),
+            _opt_col(df, "_source_file", "string"),
             "extracted_event_id", "extracted_event_type",
             "raw_payload", "_batch_id"
         )
@@ -604,7 +649,13 @@ def to_quarantine(df: DataFrame, source_table: str, key_col: str, raw_col: str =
             F.coalesce(F.col(key_col).cast("string"), F.lit("NULL_KEY")).alias("record_key"),
             F.concat_ws("; ", F.col("_error_reasons")).alias("error_reason"),
             F.current_timestamp().alias("quarantined_at"),
-            payload_expr.alias("raw_payload"),
+            redact_pii_expr(payload_expr).alias("raw_payload"),
+            _opt_col(df, "event_key", "string"),
+            _opt_col(df, "kafka_topic", "string"),
+            _opt_col(df, "kafka_partition", "int"),
+            _opt_col(df, "kafka_offset", "bigint"),
+            _opt_col(df, "kafka_timestamp", "timestamp"),
+            _opt_col(df, "_source_file", "string"),
             F.col("_batch_id").cast("string").alias("_batch_id")
         )
     )
