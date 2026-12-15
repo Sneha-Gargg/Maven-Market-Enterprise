@@ -6,9 +6,11 @@ from pyspark.sql import functions as F
 # =========================================================
 dbutils.widgets.dropdown("catalog",                "maven_dev", ["maven_dev", "maven_test", "maven_prod"])
 dbutils.widgets.dropdown("check_schema_evolution", "NO",        ["NO", "YES"])
+dbutils.widgets.dropdown("check_rescued_data",     "NO",        ["NO", "YES"])
 
-CATALOG                = dbutils.widgets.get("catalog")
+CATALOG                = dbutils.widgets.get("catalog").strip()
 CHECK_SCHEMA_EVOLUTION = dbutils.widgets.get("check_schema_evolution") == "YES"
+CHECK_RESCUED_DATA     = dbutils.widgets.get("check_rescued_data") == "YES"
 BRONZE_SCHEMA          = f"{CATALOG}.bronze"
 
 CSV_TABLES = [
@@ -21,21 +23,26 @@ CSV_TABLES = [
     "csv_product_family_map",
 ]
 
-TEXT_TABLES = [
-    "json_order_amendments",
-    "mongo_customers",
-    "mongo_products",
+KAFKA_TABLES = [
     "kafka_online_orders",
     "kafka_inventory_events",
 ]
 
-ALL_TABLES = CSV_TABLES + TEXT_TABLES
-AUDIT_COLS = ["_ingest_ts", "_source_file", "_batch_id"]
+TEXT_TABLES = [
+    "json_order_amendments",
+    "mongo_customers",
+    "mongo_products",
+] + KAFKA_TABLES
+
+ALL_TABLES         = CSV_TABLES + TEXT_TABLES
+AUDIT_COLS         = ["_ingest_ts", "_source_file", "_source_system", "_batch_id"]
+KAFKA_SCHEMA_COLS  = ["event_key", "kafka_topic", "kafka_partition", "kafka_offset", "kafka_timestamp"]
+KAFKA_NONNULL_COLS = ["kafka_topic", "kafka_partition", "kafka_offset", "kafka_timestamp"]
 
 # COMMAND ----------
 
 # =========================================================
-# 2. Validate Existence, Row Counts & Audit Metadata
+# 2. Validate Existence, Row Counts, Audit & Kafka Lineage
 # =========================================================
 existing = {r["tableName"] for r in spark.sql(f"SHOW TABLES IN {BRONZE_SCHEMA}").collect()}
 failures = []
@@ -51,10 +58,15 @@ for tname in ALL_TABLES:
     df = spark.table(full_name)
     issues = []
 
-    missing_cols = [c for c in AUDIT_COLS if c not in df.columns]
-    if tname in TEXT_TABLES and "raw_payload" not in df.columns:
-        missing_cols.append("raw_payload")
+    required_cols = list(AUDIT_COLS)
+    if tname in TEXT_TABLES:
+        required_cols.append("raw_payload")
+    if tname in CSV_TABLES or tname in KAFKA_TABLES:
+        required_cols.append("_rescued_data")
+    if tname in KAFKA_TABLES:
+        required_cols.extend(["event_id"] + KAFKA_SCHEMA_COLS)
 
+    missing_cols = [c for c in required_cols if c not in df.columns]
     if missing_cols:
         issues.append(f"Missing columns: {missing_cols}")
         row_count = df.count()
@@ -62,7 +74,16 @@ for tname in ALL_TABLES:
         checks = [F.count("*").alias("cnt")] + [
             F.sum(F.col(c).isNull().cast("int")).alias(f"null_{c}") for c in AUDIT_COLS
         ]
-        if tname in TEXT_TABLES:
+
+        if tname in KAFKA_TABLES:
+            checks.append(
+                F.sum((F.col("_rescued_data").isNull() & F.col("raw_payload").isNull()).cast("int")).alias("null_payload")
+            )
+            for kc in KAFKA_NONNULL_COLS:
+                checks.append(
+                    F.sum((F.col("_rescued_data").isNull() & F.col(kc).isNull()).cast("int")).alias(f"null_{kc}")
+                )
+        elif tname in TEXT_TABLES:
             checks.append(F.sum(F.col("raw_payload").isNull().cast("int")).alias("null_payload"))
 
         stats = df.agg(*checks).first().asDict()
@@ -76,24 +97,41 @@ for tname in ALL_TABLES:
         if tname in TEXT_TABLES and int(stats.get("null_payload") or 0) > 0:
             issues.append("Null raw_payload rows")
 
+        if tname in KAFKA_TABLES and row_count > 0:
+            for kc in KAFKA_NONNULL_COLS:
+                if int(stats.get(f"null_{kc}") or 0) > 0:
+                    issues.append(f"Nulls in {kc}")
+
+            clean_kafka = df.filter(F.col("_rescued_data").isNull())
+            total_k = clean_kafka.count()
+            dist_k  = clean_kafka.select("kafka_topic", "kafka_partition", "kafka_offset").distinct().count()
+            if total_k != dist_k:
+                issues.append(f"Duplicate Kafka offsets detected ({total_k} rows vs {dist_k} distinct offsets)")
+
     if issues:
         failures.append(f"{full_name}: {'; '.join(issues)}")
         report.append((tname, "FAIL", row_count, "; ".join(issues)))
     else:
         report.append((tname, "PASS", row_count, "OK"))
 
-# Deterministic baseline check (O1001 / E1001)
+# Deterministic baseline check (O1001 / E1001 — Section T Acceptance Test)
 if "json_order_amendments" in existing:
     if spark.table(f"{BRONZE_SCHEMA}.json_order_amendments").filter(F.col("event_id") == "E1001").count() == 0:
         failures.append(f"{BRONZE_SCHEMA}.json_order_amendments: baseline event E1001 not found")
 
-# Optional schema evolution check (after copying test_drops/transactions_schema_evo.csv)
+# Optional Req 16 Schema Evolution check (after copying test_drops/transactions_schema_evo.csv)
 if CHECK_SCHEMA_EVOLUTION and "csv_transactions" in existing:
     tx = spark.table(f"{BRONZE_SCHEMA}.csv_transactions")
     if "loyalty_tier" not in tx.columns:
         failures.append(f"{BRONZE_SCHEMA}.csv_transactions: missing evolved column 'loyalty_tier'")
     elif tx.filter(F.col("transaction_id").isin("TXN-2026-999001", "TXN-2026-999002")).count() < 2:
         failures.append(f"{BRONZE_SCHEMA}.csv_transactions: schema evolution test rows not loaded")
+
+# Optional Req 17 Rescued Data check (after copying test_drops/kafka_rescued_data_demo.json)
+if CHECK_RESCUED_DATA and "kafka_online_orders" in existing:
+    ko = spark.table(f"{BRONZE_SCHEMA}.kafka_online_orders")
+    if ko.filter(F.col("_rescued_data").isNotNull()).count() == 0:
+        failures.append(f"{BRONZE_SCHEMA}.kafka_online_orders: expected >= 1 row with non-null _rescued_data")
 
 # COMMAND ----------
 
