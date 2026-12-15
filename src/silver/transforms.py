@@ -403,10 +403,14 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
         df_kafka_raw
         .withColumn("raw_clean", F.trim("raw_payload"))
         .withColumn("extracted_event_id", F.get_json_object("raw_clean", "$.event_id"))
+        .withColumn("extracted_event_type", F.get_json_object("raw_clean", "$.event_type"))
         .withColumn("p", F.from_json("raw_clean", KAFKA_ORDER_DDL, {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": "_corrupt"}))
         .select(
             F.coalesce("p.event_id", "extracted_event_id").alias("event_id"),
-            F.when(F.lower("p.event_type") == "order_placed", F.lit("order_created")).otherwise(F.lower(F.trim("p.event_type"))).alias("event_type"),
+            F.when(
+                F.lower(F.trim(F.coalesce("p.event_type", "extracted_event_type"))) == "order_placed",
+                F.lit("order_created")
+            ).otherwise(F.lower(F.trim(F.coalesce("p.event_type", "extracted_event_type")))).alias("event_type"),
             F.when(F.trim("p.order_id") == "", F.lit(None)).otherwise(F.trim("p.order_id")).alias("order_id"),
             F.col("p.customer_id").alias("customer_id"),
             F.lit(None).cast("string").alias("customer_region"),
@@ -421,8 +425,9 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             F.col("p.items").alias("items"),
             F.expr("try_cast(p.event_time AS TIMESTAMP)").alias("event_ts"),
             F.col("p._corrupt").alias("_corrupt"),
-            F.coalesce(F.lower("p.event_type") == "order_placed", F.lit(False)).alias("is_repaired"),
+            F.coalesce(F.lower(F.trim(F.coalesce("p.event_type", "extracted_event_type"))) == "order_placed", F.lit(False)).alias("is_repaired"),
             F.lit("kafka_online_orders").alias("_source_feed"),
+            "extracted_event_id", "extracted_event_type",
             "raw_payload", "_ingest_ts", "_batch_id"
         )
     )
@@ -431,10 +436,11 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
         df_amend_raw
         .withColumn("raw_clean", F.trim("raw_payload"))
         .withColumn("extracted_event_id", F.get_json_object("raw_clean", "$.event_id"))
+        .withColumn("extracted_event_type", F.get_json_object("raw_clean", "$.event_type"))
         .withColumn("p", F.from_json("raw_clean", AMENDMENT_ORDER_DDL, {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": "_corrupt"}))
         .select(
             F.coalesce("p.event_id", "extracted_event_id").alias("event_id"),
-            F.lower(F.trim("p.event_type")).alias("event_type"),
+            F.lower(F.trim(F.coalesce("p.event_type", "extracted_event_type"))).alias("event_type"),
             F.when(F.trim("p.order_id") == "", F.lit(None)).otherwise(F.trim("p.order_id")).alias("order_id"),
             F.trim("p.customer.id").alias("customer_id"),
             F.trim("p.customer.region").alias("customer_region"),
@@ -451,6 +457,7 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             F.col("p._corrupt").alias("_corrupt"),
             F.coalesce((F.col("raw_clean") != F.col("raw_payload")) | F.col("p.channel").isNull(), F.lit(False)).alias("is_repaired"),
             F.lit("json_order_amendments").alias("_source_feed"),
+            "extracted_event_id", "extracted_event_type",
             "raw_payload", "_ingest_ts", "_batch_id"
         )
     )
@@ -458,20 +465,41 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
     return (
         df_kafka.unionByName(df_amend)
         .withColumn(
+            "has_missing_item_product",
+            F.coalesce(
+                F.exists("items", lambda i: i.isNull() | i.product_id.isNull() | (F.trim(i.product_id) == "")),
+                F.lit(False)
+            )
+        )
+        .withColumn(
             "has_invalid_item",
             F.coalesce(
-                F.exists("items", lambda i: i.qty.isNull() | (i.qty <= 0) | i.unit_price.isNull() | (i.unit_price <= 0)),
+                F.exists(
+                    "items",
+                    lambda i: i.isNull()
+                    | i.product_id.isNull()
+                    | (F.trim(i.product_id) == "")
+                    | i.qty.isNull()
+                    | (i.qty <= 0)
+                    | i.unit_price.isNull()
+                    | (i.unit_price <= 0)
+                ),
                 F.lit(False)
             )
         )
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("_corrupt").isNotNull(), F.lit("MALFORMED_JSON")),
-            F.when(F.col("event_id").isNull(), F.lit("MISSING_EVENT_ID")),
+            F.when(F.col("event_id").isNull() | (F.trim("event_id") == ""), F.lit("MISSING_EVENT_ID")),
+            F.when(F.col("event_type").isNull() | (F.trim("event_type") == ""), F.lit("MISSING_EVENT_TYPE")),
             F.when(F.col("order_id").isNull(), F.lit("MISSING_ORDER_ID")),
             F.when(F.col("event_ts").isNull(), F.lit("INVALID_EVENT_TIME")),
             F.when(
                 (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & (F.col("items").isNull() | (F.size("items") == 0)),
                 F.lit("EMPTY_OR_NULL_ITEMS")
+            ),
+            F.when(
+                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & F.col("has_missing_item_product"),
+                F.lit("MISSING_ITEM_PRODUCT_ID")
             ),
             F.when(
                 (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & F.col("has_invalid_item"),
@@ -482,16 +510,17 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
 
 
 def build_order_headers(latest_orders_df: DataFrame) -> DataFrame:
+    is_cancelled = F.coalesce(F.col("event_type"), F.lit("")) == "order_cancelled"
     return (
         latest_orders_df
         .withColumn(
             "gross_order_value",
-            F.when(F.col("items").isNull(), F.lit(0.0).cast("decimal(18,2)"))
+            F.when(is_cancelled | F.col("items").isNull(), F.lit(0.0).cast("decimal(18,2)"))
              .otherwise(F.aggregate("items", F.lit(0.0).cast("decimal(18,2)"), lambda acc, x: (acc + (x.qty * x.unit_price)).cast("decimal(18,2)")))
         )
         .withColumn(
             "total_qty",
-            F.when(F.col("items").isNull(), F.lit(0))
+            F.when(is_cancelled | F.col("items").isNull(), F.lit(0))
              .otherwise(F.aggregate("items", F.lit(0), lambda acc, x: acc + x.qty))
         )
         .select(
@@ -536,20 +565,25 @@ def build_order_promos(latest_orders_df: DataFrame) -> DataFrame:
 def repair_inventory_audit(df: DataFrame) -> DataFrame:
     return (
         df
-        .withColumn("extracted_event_id", F.get_json_object(F.trim("raw_payload"), "$.event_id"))
-        .withColumn("p", F.from_json("raw_payload", INV_JSON_SCHEMA, {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": "_corrupt"}))
+        .withColumn("raw_clean", F.trim("raw_payload"))
+        .withColumn("extracted_event_id", F.get_json_object("raw_clean", "$.event_id"))
+        .withColumn("extracted_event_type", F.get_json_object("raw_clean", "$.event_type"))
+        .withColumn("p", F.from_json("raw_clean", INV_JSON_SCHEMA, {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": "_corrupt"}))
         .select(
             F.coalesce("p.event_id", "extracted_event_id").alias("event_id"),
+            F.upper(F.trim(F.coalesce("p.event_type", "extracted_event_type"))).alias("event_type"),
             F.col("p.product_id").alias("product_id"),
             F.col("p.store_id").alias("store_id"),
             F.col("p.qty_delta").alias("qty_delta"),
             F.expr("try_cast(p.event_time AS TIMESTAMP)").alias("event_ts"),
             F.col("p._corrupt").alias("_corrupt"),
+            "extracted_event_id", "extracted_event_type",
             "raw_payload", "_batch_id"
         )
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("_corrupt").isNotNull(), F.lit("MALFORMED_JSON")),
-            F.when(F.col("event_id").isNull(), F.lit("MISSING_EVENT_ID")),
+            F.when(F.col("event_id").isNull() | (F.trim("event_id") == ""), F.lit("MISSING_EVENT_ID")),
+            F.when(F.col("event_type").isNull() | (F.trim("event_type") == ""), F.lit("MISSING_EVENT_TYPE")),
             F.when(F.col("product_id").isNull() | F.col("store_id").isNull(), F.lit("MISSING_PRODUCT_OR_STORE_ID")),
             F.when(F.col("qty_delta").isNull() | (F.col("qty_delta") == 0), F.lit("INVALID_QTY_DELTA")),
             F.when(F.col("event_ts").isNull(), F.lit("INVALID_EVENT_TIME"))
