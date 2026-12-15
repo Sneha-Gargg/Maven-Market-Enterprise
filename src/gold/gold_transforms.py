@@ -24,6 +24,7 @@ def get_dim_customer_schema() -> StructType:
         StructField("first_name", StringType(), True),
         StructField("last_name", StringType(), True),
         StructField("email", StringType(), True),
+        StructField("phone", StringType(), True),
         StructField("loyalty_tier", StringType(), True),
         StructField("loyalty_points", IntegerType(), True),
         StructField("city", StringType(), True),
@@ -56,10 +57,22 @@ def get_product_affinity_schema() -> StructType:
 # ==============================================================================
 # Pure PySpark Transformation Helpers
 # ==============================================================================
+def parse_prefixed_id(col_name: str):
+    """
+    Validates an optional alphabetic prefix followed by digits (e.g., 'C101', 'P10', '101'),
+    strips the alphabetic prefix, and safely casts to INT. Returns NULL for invalid values.
+    """
+    return F.expr(
+        f"CASE WHEN trim(cast({col_name} as string)) RLIKE '^[A-Za-z]*[0-9]+$' "
+        f"THEN try_cast(regexp_replace(trim(cast({col_name} as string)), '^[A-Za-z]+', '') as int) "
+        f"ELSE NULL END"
+    )
+
+
 def safe_pct(numerator_col: str, denominator_col: str, alias_name: str):
-    """Returns (numerator / denominator) * 100 as decimal(6,2), or NULL when denominator is 0."""
+    """Returns (numerator / denominator) * 100 as decimal(6,2), or NULL when denominator is 0/NULL."""
     return (
-        F.when(F.col(denominator_col) == 0, F.lit(None))
+        F.when((F.col(denominator_col).isNull()) | (F.col(denominator_col) == 0), F.lit(None))
         .otherwise((F.col(numerator_col) / F.col(denominator_col) * 100).cast("decimal(6,2)"))
         .alias(alias_name)
     )
@@ -70,7 +83,10 @@ def anchor_initial_scd2_version(df: DataFrame) -> DataFrame:
     Anchors each customer's earliest SCD2 version (__START_AT) to 1900-01-01
     so historical POS transactions join cleanly while later versions keep exact timestamps.
     """
-    w_cust = Window.partitionBy("customer_id").orderBy(F.col("__START_AT").asc())
+    w_cust = Window.partitionBy("customer_id").orderBy(
+        F.col("__START_AT").asc(),
+        F.col("__END_AT").asc_nulls_last(),
+    )
     return (
         df.withColumn("_ver_rn", F.row_number().over(w_cust))
         .select(
@@ -79,6 +95,7 @@ def anchor_initial_scd2_version(df: DataFrame) -> DataFrame:
             F.col("first_name"),
             F.col("last_name"),
             F.col("email"),
+            F.col("phone"),
             F.col("loyalty_tier"),
             F.col("loyalty_points"),
             F.col("city"),
@@ -93,9 +110,31 @@ def anchor_initial_scd2_version(df: DataFrame) -> DataFrame:
     )
 
 
+def calculate_pos_discount(
+    gross_sales_col,
+    discount_type_col,
+    discount_value_col,
+):
+    """
+    Computes eligible POS promotion discount (FLAT or PERCENT),
+    floored at 0.00 and capped at gross_sales so net_sales >= 0.
+    """
+    gross_dec = F.coalesce(gross_sales_col, F.lit(0)).cast("decimal(18,2)")
+    raw_disc = (
+        F.when(F.upper(F.trim(discount_type_col)) == "FLAT", F.coalesce(discount_value_col, F.lit(0)))
+        .when(
+            F.upper(F.trim(discount_type_col)) == "PERCENT",
+            gross_dec * F.coalesce(discount_value_col, F.lit(0)) / F.lit(100.0),
+        )
+        .otherwise(F.lit(0))
+        .cast("decimal(18,2)")
+    )
+    return F.least(gross_dec, F.greatest(F.lit(0).cast("decimal(18,2)"), raw_disc)).cast("decimal(18,2)")
+
+
 def calculate_capped_order_discount(df: DataFrame) -> DataFrame:
     """Computes flat + percentage promo discount capped at gross_order_value so net_order_value >= 0."""
-    gross_col = F.col("h.gross_order_value").cast("decimal(18,2)")
+    gross_col = F.coalesce(F.col("h.gross_order_value"), F.lit(0)).cast("decimal(18,2)")
     calc_disc = F.least(
         gross_col,
         (
@@ -113,18 +152,26 @@ def compute_customer_product_affinity(
     min_pair_baskets: int = 2,
 ) -> DataFrame:
     """
-    Computes customer-level product affinity (Support, Confidence, Lift) using
-    business key customer_id across all SCD2 versions.
+    Computes basket-level product affinity (Support, Confidence, Lift) using the
+    documented customer_id + store_sk + date_key basket identifier across SCD2 versions.
     """
     baskets = (
         sales_df.alias("s")
-        .filter((F.col("s.customer_sk") != -1) & (F.col("s.product_sk") != -1))
+        .filter(
+            (F.col("s.customer_sk") != -1)
+            & (F.col("s.product_sk") != -1)
+            & (F.col("s.store_sk") != -1)
+            & F.col("s.date_key").isNotNull()
+        )
         .join(
             customers_df.filter("customer_sk != -1").select("customer_sk", "customer_id").alias("c"),
             F.col("s.customer_sk") == F.col("c.customer_sk"),
             "inner",
         )
-        .select(F.col("c.customer_id").cast("string").alias("basket_id"), F.col("s.product_sk"))
+        .select(
+            F.concat_ws("_", F.col("c.customer_id"), F.col("s.store_sk"), F.col("s.date_key")).alias("basket_id"),
+            F.col("s.product_sk"),
+        )
         .distinct()
     )
 
@@ -143,7 +190,7 @@ def compute_customer_product_affinity(
         .filter(F.col("pair_baskets") >= min_pair_baskets)
     )
 
-    p = products_df.select("product_sk", "product_id", "name", "department")
+    p = products_df.filter("product_sk != -1").select("product_sk", "product_id", "name", "department")
 
     return (
         pairs.crossJoin(total_baskets_df)
