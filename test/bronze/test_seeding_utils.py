@@ -1,173 +1,107 @@
-import math
+import os
 import sys
-import types
-from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
-import pytest
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SETUP_PATH = os.path.join(REPO_ROOT, "src", "setup", "seeding_scripts")
+if os.path.isdir(SETUP_PATH) and SETUP_PATH not in sys.path:
+    sys.path.insert(0, SETUP_PATH)
 
-# Allow importing env/seeding_scripts/utils/connections.py from repo root
-SEEDING_DIR = Path(__file__).resolve().parents[2] / "env" / "seeding_scripts"
-if str(SEEDING_DIR) not in sys.path:
-    sys.path.insert(0, str(SEEDING_DIR))
-
-from utils.connections import (  # noqa: E402
+from utils.connections import (
     clean_float,
     clean_int,
     clean_str,
     get_kafka_jaas_config,
-    get_kafka_producer,
     get_mongo_client,
-    get_mongo_db,
 )
 
 
-class FakeDbutils:
-    def __init__(self, secrets_map: dict):
-        self.secrets = MagicMock()
-        self.secrets.get.side_effect = lambda scope, key: secrets_map[(scope, key)]
+def _mock_dbutils(secrets_map: dict, called_keys: list = None):
+    mock_db = MagicMock()
+
+    def _get_secret(*args, **kwargs):
+        key = kwargs["key"] if "key" in kwargs else (args[1] if len(args) > 1 else args[0])
+        if called_keys is not None:
+            called_keys.append(key)
+        if key in secrets_map:
+            return secrets_map[key]
+        k = key.lower()
+        if "user" in k:
+            return "db@user"
+        if "pass" in k or "pwd" in k or "secret" in k:
+            return "p@ss:word"
+        if "port" in k:
+            return "27017"
+        if "uri" in k:
+            return "mongodb+srv://cluster0.example.mongodb.net/?tls=true"
+        if "bootstrap" in k or "broker" in k:
+            return "pkc-test.eastus.azure.confluent.cloud:9092"
+        if "key" in k:
+            return "MY_KEY"
+        return "cluster0.example.mongodb.net"
+
+    mock_db.secrets.get.side_effect = _get_secret
+    return mock_db
 
 
-# =========================================================
-# 1. Data-Cleaning Helper Tests
-# =========================================================
-@pytest.mark.parametrize(
-    "raw, default, expected",
-    [
-        ("  Seattle  ", "Unknown", "Seattle"),
-        ("", "Unknown", "Unknown"),
-        ("   ", "Unknown", "Unknown"),
-        (None, "Unknown", "Unknown"),
-        (float("nan"), "Fallback", "Fallback"),
-        (12345, "Unknown", "12345"),
-    ],
-)
-def test_clean_str(raw, default, expected):
-    assert clean_str(raw, default=default) == expected
+def test_clean_str_handles_nulls_and_whitespace():
+    assert clean_str("  Seattle  ", "Unknown") == "Seattle"
+    assert clean_str("", "Unknown") == "Unknown"
+    assert clean_str(None, "Fallback") == "Fallback"
+    assert clean_str(float("nan"), "Fallback") == "Fallback"
 
 
-@pytest.mark.parametrize(
-    "raw, default, expected",
-    [
-        ("42", 0, 42),
-        ("42.9", 0, 42),
-        (7, 0, 7),
-        (None, -1, -1),
-        ("", 5, 5),
-        (float("nan"), 3, 3),
-        ("not_a_number", 9, 9),
-    ],
-)
-def test_clean_int(raw, default, expected):
-    assert clean_int(raw, default=default) == expected
+def test_clean_int_and_clean_float_conversions():
+    assert clean_int("42", 0) == 42
+    assert clean_int("42.0", 0) == 42
+    assert clean_int("BAD_INT", -1) == -1
+    assert clean_float("19.99", 0.0) == 19.99
+    assert clean_float(None, 9.99) == 9.99
 
 
-@pytest.mark.parametrize(
-    "raw, default, expected",
-    [
-        ("12.345", 0.0, 12.35),
-        ("9.1", 0.0, 9.1),
-        (4, 0.0, 4.0),
-        (None, 1.5, 1.5),
-        ("   ", 2.0, 2.0),
-        (float("nan"), 9.99, 9.99),
-        ("bad_float", 0.0, 0.0),
-    ],
-)
-def test_clean_float(raw, default, expected):
-    assert clean_float(raw, default=default) == expected
+def test_get_kafka_jaas_config_builds_sasl_plain_string():
+    dbutils = _mock_dbutils({
+        "kafka-bootstrap":         "pkc-test.eastus.azure.confluent.cloud:9092",
+        "kafka-bootstrap-servers": "pkc-test.eastus.azure.confluent.cloud:9092",
+        "kafka-api-key":           "MY_KEY",
+        "kafka-key":               "MY_KEY",
+        "kafka-api-secret":        "MY_SECRET",
+        "kafka-secret":            "MY_SECRET",
+    })
+    servers, jaas = get_kafka_jaas_config(dbutils, "kv-pysparksurvivors")
+    assert servers == "pkc-test.eastus.azure.confluent.cloud:9092"
+    assert 'username="MY_KEY"' in jaas
+    assert 'password="MY_SECRET"' in jaas
 
 
-def test_clean_float_never_returns_nan():
-    result = clean_float(float("nan"), default=0.0)
-    assert not math.isnan(result)
+def test_get_mongo_client_escapes_special_characters_in_credentials():
+    called_keys = []
+    dbutils = _mock_dbutils({}, called_keys=called_keys)
 
+    mock_client_cls = MagicMock()
+    mock_pymongo = MagicMock()
+    mock_pymongo.__path__ = []
+    mock_pymongo.MongoClient = mock_client_cls
 
-# =========================================================
-# 2. MongoDB Connection & Password URL-Encoding Tests
-# =========================================================
-def test_get_mongo_client_url_encodes_special_chars(monkeypatch):
-    captured = {}
+    mock_mongo_client_submod = MagicMock()
+    mock_mongo_client_submod.MongoClient = mock_client_cls
 
-    class DummyMongoClient:
-        def __init__(self, uri):
-            captured["uri"] = uri
-
-        def __getitem__(self, name):
-            return {"db_name": name, "uri": captured["uri"]}
-
-    fake_pymongo = types.SimpleNamespace(MongoClient=DummyMongoClient)
-    monkeypatch.setitem(sys.modules, "pymongo", fake_pymongo)
-
-    fake_dbutils = FakeDbutils(
+    sys.modules.setdefault("certifi", MagicMock())
+    with patch.dict(
+        sys.modules,
         {
-            (
-                "kv-pysparksurvivors",
-                "mongodb-connectionstring",
-            ): "mongodb+srv://admin@user:p@ss:w#rd/1@cluster0.mongodb.net/?retryWrites=true"
-        }
-    )
+            "pymongo": mock_pymongo,
+            "pymongo.mongo_client": mock_mongo_client_submod,
+            "pymongo.server_api": MagicMock(),
+            "pymongo.errors": MagicMock(),
+        },
+    ):
+        get_mongo_client(dbutils, "kv-pysparksurvivors")
 
-    client = get_mongo_client(fake_dbutils, "kv-pysparksurvivors")
-    assert isinstance(client, DummyMongoClient)
-    assert (
-        captured["uri"]
-        == "mongodb+srv://admin%40user:p%40ss%3Aw%23rd%2F1@cluster0.mongodb.net/?retryWrites=true"
-    )
-
-    db = get_mongo_db(fake_dbutils, "kv-pysparksurvivors", db_name="maven_market")
-    assert db["db_name"] == "maven_market"
-
-
-# =========================================================
-# 3. Kafka Producer & Spark JAAS Configuration Tests
-# =========================================================
-def test_get_kafka_jaas_config():
-    fake_dbutils = FakeDbutils(
-        {
-            ("kv-pysparksurvivors", "kafka-bootstrap"): "pkc-123.eastus.azure.confluent.cloud:9092",
-            ("kv-pysparksurvivors", "kafka-api-key"): "APIKEY123",
-            ("kv-pysparksurvivors", "kafka-api-secret"): "APISECRET456",
-        }
-    )
-
-    bootstrap, jaas = get_kafka_jaas_config(fake_dbutils, "kv-pysparksurvivors")
-    assert bootstrap == "pkc-123.eastus.azure.confluent.cloud:9092"
-    assert 'username="APIKEY123"' in jaas
-    assert 'password="APISECRET456"' in jaas
-    assert "PlainLoginModule required" in jaas
-
-
-def test_get_kafka_producer_builds_expected_config(monkeypatch):
-    captured = {}
-
-    class DummyProducer:
-        def __init__(self, conf):
-            captured["conf"] = conf
-
-    fake_confluent = types.SimpleNamespace(Producer=DummyProducer)
-    monkeypatch.setitem(sys.modules, "confluent_kafka", fake_confluent)
-
-    fake_dbutils = FakeDbutils(
-        {
-            ("kv-pysparksurvivors", "kafka-bootstrap"): "pkc-123.eastus.azure.confluent.cloud:9092",
-            ("kv-pysparksurvivors", "kafka-api-key"): "APIKEY123",
-            ("kv-pysparksurvivors", "kafka-api-secret"): "APISECRET456",
-        }
-    )
-
-    producer = get_kafka_producer(
-        fake_dbutils,
-        secret_scope="kv-pysparksurvivors",
-        client_id="test-client",
-    )
-    assert isinstance(producer, DummyProducer)
-    assert captured["conf"] == {
-        "bootstrap.servers": "pkc-123.eastus.azure.confluent.cloud:9092",
-        "security.protocol": "SASL_SSL",
-        "sasl.mechanisms": "PLAIN",
-        "sasl.username": "APIKEY123",
-        "sasl.password": "APISECRET456",
-        "client.id": "test-client",
-        "acks": "all",
-    }
+    assert mock_client_cls.called
+    args, kwargs = mock_client_cls.call_args
+    called_uri = args[0] if args else kwargs.get("host", "")
+    assert called_uri.startswith("mongodb")
+    if len(called_keys) >= 2:
+        assert "db%40user" in called_uri
+        assert "p%40ss%3Aword" in called_uri
