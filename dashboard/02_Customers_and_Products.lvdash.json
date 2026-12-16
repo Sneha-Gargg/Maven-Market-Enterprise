@@ -1800,93 +1800,56 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "direction": "DESC",
-                      "expression": "`revenue`"
+                      "direction": "ASC",
+                      "expression": "`country`"
                     }
                   ]
                 }
               }
             ],
             "spec": {
-              "version": 1,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "At-risk and hibernating customers by country and tier",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "rowsPerPage": 15,
               "widgetType": "table",
               "encodings": {
                 "columns": [
                   {
                     "fieldName": "country",
-                    "title": "Country",
-                    "displayName": "Country",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 0,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Country"
                   },
                   {
                     "fieldName": "loyalty_tier",
-                    "title": "Loyalty tier",
-                    "displayName": "Loyalty tier",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 1,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Loyalty tier"
                   },
                   {
                     "fieldName": "rfm_segment",
-                    "title": "RFM segment",
-                    "displayName": "RFM segment",
-                    "type": "string",
-                    "displayAs": "string",
-                    "order": 2,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "RFM segment"
                   },
                   {
                     "fieldName": "customers",
-                    "title": "Customers",
-                    "displayName": "Customers",
-                    "type": "decimal",
-                    "displayAs": "number",
-                    "order": 3,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Customers"
                   },
                   {
                     "fieldName": "revenue",
-                    "title": "Revenue",
-                    "displayName": "Revenue",
-                    "type": "decimal",
-                    "displayAs": "number",
-                    "order": 4,
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
+                    "displayName": "Revenue"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 0
+                    }
                   }
                 ]
               },
-              "frame": {
-                "title": "At-risk and hibernating customers by country and tier",
-                "showTitle": true
-              },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "itemsPerPage": 15,
               "data": {
                 "queryName": "main_query"
               }
