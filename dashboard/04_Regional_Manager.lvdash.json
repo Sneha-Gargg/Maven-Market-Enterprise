@@ -1,0 +1,3260 @@
+{
+  "datasets": [
+    {
+      "name": "d5_agg_revenue_region_month",
+      "displayName": "Agg Revenue Region Month",
+      "queryLines": [
+        "SELECT sales_region, year_month, net_sales, gross_profit\n",
+        "FROM maven_dev.gold.agg_revenue_region_month\n"
+      ],
+      "columns": [
+        {
+          "displayName": "kpi_regional_margin",
+          "expression": "100.0 * SUM(gross_profit) / NULLIF(SUM(net_sales), 0)"
+        }
+      ]
+    },
+    {
+      "name": "d5_agg_top_stores",
+      "displayName": "Agg Top Stores",
+      "queryLines": [
+        "SELECT store_id, store_name, store_type, sales_region, net_sales, gross_profit\n",
+        "FROM maven_dev.gold.agg_top_stores ORDER BY net_sales DESC, store_id\n"
+      ]
+    },
+    {
+      "name": "d5_agg_returns_rate_month",
+      "displayName": "Agg Returns Rate Month",
+      "queryLines": [
+        "SELECT sales_region, year_month, department, returned_value\n",
+        "FROM maven_dev.gold.agg_returns_rate_month\n"
+      ]
+    },
+    {
+      "name": "d5_series_3",
+      "displayName": "Monthly revenue and profit",
+      "queryLines": [
+        "WITH src AS (\n",
+        "SELECT sales_region, year_month, net_sales, gross_profit\n",
+        "FROM maven_dev.gold.agg_revenue_region_month\n",
+        ")\n",
+        "SELECT year_month, 'Revenue' AS series, net_sales AS amount FROM src\n",
+        "UNION ALL\n",
+        "SELECT year_month, 'Gross profit' AS series, gross_profit AS amount FROM src\n"
+      ]
+    },
+    {
+      "name": "d8_region_online",
+      "displayName": "Regional Online Orders (RLS)",
+      "config": {
+        "source": "maven_dev.gold.fact_online_orders",
+        "measures": [
+          {
+            "name": "online_orders",
+            "expr": "COUNT(DISTINCT order_id)"
+          },
+          {
+            "name": "online_net_value",
+            "expr": "SUM(net_order_value)"
+          },
+          {
+            "name": "online_discount",
+            "expr": "SUM(discount_amount)"
+          },
+          {
+            "name": "avg_online_order_value",
+            "expr": "SUM(net_order_value) / NULLIF(COUNT(DISTINCT order_id), 0)"
+          },
+          {
+            "name": "cancelled_orders",
+            "expr": "COUNT(DISTINCT order_id) FILTER (WHERE upper(order_status) LIKE 'CANCEL%')"
+          },
+          {
+            "name": "cancellation_rate_pct",
+            "expr": "100.0 * MEASURE(cancelled_orders) / NULLIF(MEASURE(online_orders), 0)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Online orders secured by sales_region row filter.",
+        "dimensions": [
+          {
+            "expr": "sales_region"
+          },
+          {
+            "expr": "event_ts"
+          },
+          {
+            "expr": "order_status"
+          },
+          {
+            "expr": "payment_method"
+          },
+          {
+            "expr": "channel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "d6_region_sales",
+      "displayName": "Regional Sales (RLS)",
+      "config": {
+        "source": "SELECT f.sales_region, TO_DATE(CAST(f.date_key AS STRING), 'yyyyMMdd') AS sale_date,\n  f.transaction_id, f.channel, f.payment_method, COALESCE(f.promo_code, 'No promo') AS promo_code,\n  f.quantity, f.gross_sales, f.discount_amount, f.net_sales, f.cost_amount, f.gross_profit,\n  COALESCE(p.department, 'Unknown') AS department, COALESCE(p.product_category, 'Unknown') AS product_category,\n  COALESCE(p.name, 'Unknown') AS product_name,\n  COALESCE(s.store_name, 'Unknown') AS store_name, COALESCE(s.store_type, 'Unknown') AS store_type, s.store_city\nFROM maven_dev.gold.fact_sales f\nLEFT JOIN maven_dev.gold.dim_product p ON f.product_sk = p.product_sk\nLEFT JOIN maven_dev.gold.dim_store s ON f.store_sk = s.store_sk",
+        "measures": [
+          {
+            "name": "revenue",
+            "expr": "SUM(net_sales)"
+          },
+          {
+            "name": "gross_sales",
+            "expr": "SUM(gross_sales)"
+          },
+          {
+            "name": "discount",
+            "expr": "SUM(discount_amount)"
+          },
+          {
+            "name": "gross_profit",
+            "expr": "SUM(gross_profit)"
+          },
+          {
+            "name": "margin_pct",
+            "expr": "100.0 * SUM(gross_profit) / NULLIF(SUM(net_sales), 0)"
+          },
+          {
+            "name": "units_sold",
+            "expr": "SUM(quantity)"
+          },
+          {
+            "name": "transactions",
+            "expr": "COUNT(DISTINCT transaction_id)"
+          },
+          {
+            "name": "avg_transaction_value",
+            "expr": "SUM(net_sales) / NULLIF(COUNT(DISTINCT transaction_id), 0)"
+          },
+          {
+            "name": "discount_rate_pct",
+            "expr": "100.0 * SUM(discount_amount) / NULLIF(SUM(gross_sales), 0)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "POS sales lines secured by the sales_region row filter on fact_sales.",
+        "dimensions": [
+          {
+            "expr": "sales_region"
+          },
+          {
+            "expr": "sale_date"
+          },
+          {
+            "name": "sale_month",
+            "expr": "DATE_TRUNC('MONTH', sale_date)"
+          },
+          {
+            "expr": "channel"
+          },
+          {
+            "expr": "payment_method"
+          },
+          {
+            "expr": "promo_code"
+          },
+          {
+            "expr": "department"
+          },
+          {
+            "expr": "product_category"
+          },
+          {
+            "expr": "product_name"
+          },
+          {
+            "expr": "store_name"
+          },
+          {
+            "expr": "store_type"
+          },
+          {
+            "expr": "store_city"
+          }
+        ]
+      }
+    },
+    {
+      "name": "d7_region_returns",
+      "displayName": "Regional Returns (RLS)",
+      "config": {
+        "source": "SELECT r.sales_region, TO_DATE(CAST(r.date_key AS STRING), 'yyyyMMdd') AS return_date,\n  r.return_line_id, COALESCE(r.return_reason, 'Unspecified') AS return_reason, r.returned_qty, r.returned_value,\n  COALESCE(p.department, 'Unknown') AS department, COALESCE(p.name, 'Unknown') AS product_name,\n  COALESCE(s.store_name, 'Unknown') AS store_name\nFROM maven_dev.gold.fact_returns r\nLEFT JOIN maven_dev.gold.dim_product p ON r.product_sk = p.product_sk\nLEFT JOIN maven_dev.gold.dim_store s ON r.store_sk = s.store_sk",
+        "measures": [
+          {
+            "name": "return_value",
+            "expr": "SUM(returned_value)"
+          },
+          {
+            "name": "returned_units",
+            "expr": "SUM(returned_qty)"
+          },
+          {
+            "name": "return_lines",
+            "expr": "COUNT(DISTINCT return_line_id)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "POS returns secured by the sales_region row filter on fact_returns.",
+        "dimensions": [
+          {
+            "expr": "sales_region"
+          },
+          {
+            "expr": "return_date"
+          },
+          {
+            "name": "return_month",
+            "expr": "DATE_TRUNC('MONTH', return_date)"
+          },
+          {
+            "expr": "return_reason"
+          },
+          {
+            "expr": "department"
+          },
+          {
+            "expr": "product_name"
+          },
+          {
+            "expr": "store_name"
+          }
+        ]
+      }
+    },
+    {
+      "name": "d7_return_rate",
+      "displayName": "Regional Return Rate",
+      "config": {
+        "source": "maven_dev.gold.agg_returns_rate_month",
+        "measures": [
+          {
+            "name": "net_sales",
+            "expr": "SUM(net_sales)"
+          },
+          {
+            "name": "return_value",
+            "expr": "SUM(returned_value)"
+          },
+          {
+            "name": "value_return_rate_pct",
+            "expr": "100.0 * SUM(returned_value) / NULLIF(SUM(net_sales), 0)"
+          },
+          {
+            "name": "unit_return_rate_pct",
+            "expr": "100.0 * SUM(returned_qty) / NULLIF(SUM(units_sold), 0)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Monthly return rate by region and department (sales and returns at the same grain).",
+        "dimensions": [
+          {
+            "expr": "sales_region"
+          },
+          {
+            "expr": "department"
+          },
+          {
+            "expr": "year_month"
+          }
+        ]
+      }
+    },
+    {
+      "name": "d8_region_inventory",
+      "displayName": "Regional Inventory Events",
+      "config": {
+        "source": "SELECT i.sales_region, i.event_ts, i.event_type, i.event_id, i.quantity_delta,\n  COALESCE(s.store_name, 'Unknown') AS store_name\nFROM maven_dev.gold.fact_inventory_events i\nLEFT JOIN maven_dev.gold.dim_store s ON i.store_sk = s.store_sk",
+        "measures": [
+          {
+            "name": "inventory_events",
+            "expr": "COUNT(DISTINCT event_id)"
+          },
+          {
+            "name": "units_restocked",
+            "expr": "SUM(quantity_delta) FILTER (WHERE quantity_delta > 0)"
+          },
+          {
+            "name": "units_depleted",
+            "expr": "-SUM(quantity_delta) FILTER (WHERE quantity_delta < 0)"
+          },
+          {
+            "name": "net_stock_change",
+            "expr": "SUM(quantity_delta)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Store inventory and restock events by region.",
+        "dimensions": [
+          {
+            "expr": "sales_region"
+          },
+          {
+            "expr": "event_ts"
+          },
+          {
+            "expr": "event_type"
+          },
+          {
+            "expr": "store_name"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "maven_5",
+      "displayName": "Regional Manager",
+      "layout": [
+        {
+          "widget": {
+            "name": "d5_w_2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_revenue_region_month",
+                  "fields": [
+                    {
+                      "name": "sum(net_sales)",
+                      "expression": "SUM(`net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Regional revenue</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(net_sales)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d5_w_3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_revenue_region_month",
+                  "fields": [
+                    {
+                      "name": "sum(gross_profit)",
+                      "expression": "SUM(`gross_profit`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Regional gross profit</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(gross_profit)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d5_w_4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_revenue_region_month",
+                  "fields": [
+                    {
+                      "name": "measure(kpi_regional_margin)",
+                      "expression": "MEASURE(`kpi_regional_margin`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Regional margin %</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(kpi_regional_margin)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d5_w_5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sum(returned_value)",
+                      "expression": "SUM(`returned_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Regional return value</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(returned_value)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d5_w_6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_series_3",
+                  "fields": [
+                    {
+                      "name": "series",
+                      "expression": "`series`"
+                    },
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "sum(amount)",
+                      "expression": "SUM(`amount`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly regional revenue and gross profit",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(amount)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "series",
+                  "displayName": "Series",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d5_w_8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sum(returned_value)",
+                      "expression": "SUM(`returned_value`)"
+                    },
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Regional return value by department",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#EC407A"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(returned_value)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "department",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d5_w_7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_top_stores",
+                  "fields": [
+                    {
+                      "name": "store_id",
+                      "expression": "`store_id`"
+                    },
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "store_type",
+                      "expression": "`store_type`"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "`net_sales`"
+                    },
+                    {
+                      "name": "gross_profit",
+                      "expression": "`gross_profit`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Stores ranked by revenue · all months",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "rowsPerPage": 15,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "store_id",
+                    "displayName": "Store ID"
+                  },
+                  {
+                    "fieldName": "store_name",
+                    "displayName": "Store name"
+                  },
+                  {
+                    "fieldName": "store_type",
+                    "displayName": "Store type"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "displayName": "Sales region"
+                  },
+                  {
+                    "fieldName": "net_sales",
+                    "displayName": "Net sales"
+                  },
+                  {
+                    "fieldName": "gross_profit",
+                    "displayName": "Gross profit"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_67",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Operating detail"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_68",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_top_stores",
+                  "fields": [
+                    {
+                      "name": "countdistinct(store_id)",
+                      "expression": "COUNT(DISTINCT `store_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Visible stores",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(store_id)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_69",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_top_stores",
+                  "fields": [
+                    {
+                      "name": "countdistinct(store_type)",
+                      "expression": "COUNT(DISTINCT `store_type`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Store types",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(store_type)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 18,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_70",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d5_agg_top_stores",
+                  "fields": [
+                    {
+                      "name": "sum(gross_profit)",
+                      "expression": "SUM(`gross_profit`)"
+                    },
+                    {
+                      "name": "store_type",
+                      "expression": "`store_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross profit by store type",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#43A047"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(gross_profit)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "store_type",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "mv_75",
+            "queries": [
+              {
+                "name": "mv_72",
+                "query": {
+                  "datasetName": "d5_agg_revenue_region_month",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_73",
+                "query": {
+                  "datasetName": "d5_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "mv_74",
+                "query": {
+                  "datasetName": "d5_series_3",
+                  "fields": [
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Year Month",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_72",
+                    "fieldName": "year_month"
+                  },
+                  {
+                    "queryName": "mv_73",
+                    "fieldName": "year_month"
+                  },
+                  {
+                    "queryName": "mv_74",
+                    "fieldName": "year_month"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "mv_77",
+            "queries": [
+              {
+                "name": "mv_76",
+                "query": {
+                  "datasetName": "d5_agg_top_stores",
+                  "fields": [
+                    {
+                      "name": "store_type",
+                      "expression": "`store_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Store Type",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "queryName": "mv_76",
+                    "fieldName": "store_type"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "gf_region",
+            "queries": [
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b3af14d39c51b4205de11950_sales_region",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b41619a6b15d5dfc3f06e4d8_sales_region",
+                "query": {
+                  "datasetName": "d7_region_returns",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b46713158c611fa67e7bcadd_sales_region",
+                "query": {
+                  "datasetName": "d7_return_rate",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b36a1e3fab2e38dca8abc271_sales_region",
+                "query": {
+                  "datasetName": "d8_region_online",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b50c118d97e941e4794ba515_sales_region",
+                "query": {
+                  "datasetName": "d8_region_inventory",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f5304b351f0093bd407d8589a00a_sales_region",
+                "query": {
+                  "datasetName": "d5_agg_revenue_region_month",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f5304b351f08b10212e22a7ffdf8_sales_region",
+                "query": {
+                  "datasetName": "d5_agg_returns_rate_month",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f5304b351f07955d3d8325cb1f51_sales_region",
+                "query": {
+                  "datasetName": "d5_agg_top_stores",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sales_region_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Sales Region",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b3af14d39c51b4205de11950_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b41619a6b15d5dfc3f06e4d8_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b46713158c611fa67e7bcadd_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b36a1e3fab2e38dca8abc271_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f530b50c118d97e941e4794ba515_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f5304b351f0093bd407d8589a00a_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f5304b351f08b10212e22a7ffdf8_sales_region"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "dashboards/01f1f5304b351ca99ced7db206aade9e/datasets/01f1f5304b351f07955d3d8325cb1f51_sales_region"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "rm_sales",
+      "displayName": "Regional Sales & Profit",
+      "layout": [
+        {
+          "widget": {
+            "name": "rs_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Region-restricted sales\n",
+                    "Built on the row-filtered fact_sales table. Each manager sees only their region when published with viewer credentials."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_rev",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "measure(revenue)",
+                      "expression": "MEASURE(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Revenue",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(revenue)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_gp",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "measure(gross_profit)",
+                      "expression": "MEASURE(`gross_profit`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross profit",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(gross_profit)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_margin",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "measure(margin_pct)",
+                      "expression": "MEASURE(`margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Margin %",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(margin_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_atv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "measure(avg_transaction_value)",
+                      "expression": "MEASURE(`avg_transaction_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Avg transaction value",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(avg_transaction_value)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "monthly(sale_date)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `sale_date`)"
+                    },
+                    {
+                      "name": "measure(revenue)",
+                      "expression": "MEASURE(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly revenue by region",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(sale_date)",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(revenue)",
+                  "displayName": "revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "sales_region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "measure(revenue)",
+                      "expression": "MEASURE(`revenue`)"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Revenue by channel",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "revenue"
+                },
+                "color": {
+                  "fieldName": "channel",
+                  "displayName": "channel",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_dept",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "measure(gross_profit)",
+                      "expression": "MEASURE(`gross_profit`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross profit by department",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "department",
+                  "displayName": "department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(gross_profit)",
+                  "displayName": "gross_profit",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_store_margin",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "measure(margin_pct)",
+                      "expression": "MEASURE(`margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Margin % by store",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "store_name",
+                  "displayName": "store_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(margin_pct)",
+                  "displayName": "margin_pct",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "store_name",
+                  "displayName": "store_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rs_store_tbl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d6_region_sales",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "store_type",
+                      "expression": "`store_type`"
+                    },
+                    {
+                      "name": "store_city",
+                      "expression": "`store_city`"
+                    },
+                    {
+                      "name": "measure(revenue)",
+                      "expression": "MEASURE(`revenue`)"
+                    },
+                    {
+                      "name": "measure(gross_profit)",
+                      "expression": "MEASURE(`gross_profit`)"
+                    },
+                    {
+                      "name": "measure(margin_pct)",
+                      "expression": "MEASURE(`margin_pct`)"
+                    },
+                    {
+                      "name": "measure(transactions)",
+                      "expression": "MEASURE(`transactions`)"
+                    },
+                    {
+                      "name": "measure(avg_transaction_value)",
+                      "expression": "MEASURE(`avg_transaction_value`)"
+                    },
+                    {
+                      "name": "measure(discount_rate_pct)",
+                      "expression": "MEASURE(`discount_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Store scorecard",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "fieldName": "store_name"
+                  },
+                  {
+                    "fieldName": "store_type"
+                  },
+                  {
+                    "fieldName": "store_city"
+                  },
+                  {
+                    "fieldName": "measure(revenue)"
+                  },
+                  {
+                    "fieldName": "measure(gross_profit)"
+                  },
+                  {
+                    "fieldName": "measure(margin_pct)"
+                  },
+                  {
+                    "fieldName": "measure(transactions)"
+                  },
+                  {
+                    "fieldName": "measure(avg_transaction_value)"
+                  },
+                  {
+                    "fieldName": "measure(discount_rate_pct)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "rm_returns",
+      "displayName": "Regional Returns",
+      "layout": [
+        {
+          "widget": {
+            "name": "rr_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_region_returns",
+                  "fields": [
+                    {
+                      "name": "measure(return_value)",
+                      "expression": "MEASURE(`return_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Return value",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(return_value)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_return_rate",
+                  "fields": [
+                    {
+                      "name": "measure(value_return_rate_pct)",
+                      "expression": "MEASURE(`value_return_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Value return rate %",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(value_return_rate_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_urate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_return_rate",
+                  "fields": [
+                    {
+                      "name": "measure(unit_return_rate_pct)",
+                      "expression": "MEASURE(`unit_return_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Unit return rate %",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(unit_return_rate_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_units",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_region_returns",
+                  "fields": [
+                    {
+                      "name": "measure(returned_units)",
+                      "expression": "MEASURE(`returned_units`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Returned units",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(returned_units)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_return_rate",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "year_month",
+                      "expression": "`year_month`"
+                    },
+                    {
+                      "name": "measure(value_return_rate_pct)",
+                      "expression": "MEASURE(`value_return_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly value return rate % by region",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year_month",
+                  "displayName": "year_month",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(value_return_rate_pct)",
+                  "displayName": "value_return_rate_pct",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "sales_region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_reason",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_region_returns",
+                  "fields": [
+                    {
+                      "name": "measure(return_value)",
+                      "expression": "MEASURE(`return_value`)"
+                    },
+                    {
+                      "name": "return_reason",
+                      "expression": "`return_reason`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Return reasons",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(return_value)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "return_value"
+                },
+                "color": {
+                  "fieldName": "return_reason",
+                  "displayName": "return_reason",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_dept",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_return_rate",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "measure(value_return_rate_pct)",
+                      "expression": "MEASURE(`value_return_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Return rate % by department",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "department",
+                  "displayName": "department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(value_return_rate_pct)",
+                  "displayName": "value_return_rate_pct",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_store",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_region_returns",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "measure(return_value)",
+                      "expression": "MEASURE(`return_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Return value by store",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "store_name",
+                  "displayName": "store_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(return_value)",
+                  "displayName": "return_value",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "store_name",
+                  "displayName": "store_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rr_products",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d7_region_returns",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "measure(return_value)",
+                      "expression": "MEASURE(`return_value`)"
+                    },
+                    {
+                      "name": "measure(returned_units)",
+                      "expression": "MEASURE(`returned_units`)"
+                    },
+                    {
+                      "name": "measure(return_lines)",
+                      "expression": "MEASURE(`return_lines`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "High-return products",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "product_name"
+                  },
+                  {
+                    "fieldName": "department"
+                  },
+                  {
+                    "fieldName": "measure(return_value)"
+                  },
+                  {
+                    "fieldName": "measure(returned_units)"
+                  },
+                  {
+                    "fieldName": "measure(return_lines)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "rm_ops",
+      "displayName": "Regional Online & Inventory",
+      "layout": [
+        {
+          "widget": {
+            "name": "ro_orders",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_online",
+                  "fields": [
+                    {
+                      "name": "measure(online_orders)",
+                      "expression": "MEASURE(`online_orders`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Online orders",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(online_orders)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ro_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_online",
+                  "fields": [
+                    {
+                      "name": "measure(online_net_value)",
+                      "expression": "MEASURE(`online_net_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Online net value",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(online_net_value)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ro_cancel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_online",
+                  "fields": [
+                    {
+                      "name": "measure(cancellation_rate_pct)",
+                      "expression": "MEASURE(`cancellation_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Cancellation rate %",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(cancellation_rate_pct)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ro_restock",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_inventory",
+                  "fields": [
+                    {
+                      "name": "measure(units_restocked)",
+                      "expression": "MEASURE(`units_restocked`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Units restocked",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(units_restocked)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ro_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_online",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "hourly(event_ts)",
+                      "expression": "DATE_TRUNC(\"HOUR\", `event_ts`)"
+                    },
+                    {
+                      "name": "measure(online_orders)",
+                      "expression": "MEASURE(`online_orders`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Online orders per hour by region",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "hourly(event_ts)",
+                  "displayName": "Hour",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(online_orders)",
+                  "displayName": "online_orders",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "sales_region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ro_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_online",
+                  "fields": [
+                    {
+                      "name": "measure(online_orders)",
+                      "expression": "MEASURE(`online_orders`)"
+                    },
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Order status mix",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(online_orders)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "online_orders"
+                },
+                "color": {
+                  "fieldName": "order_status",
+                  "displayName": "order_status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ro_inv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_inventory",
+                  "fields": [
+                    {
+                      "name": "event_type",
+                      "expression": "`event_type`"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "measure(inventory_events)",
+                      "expression": "MEASURE(`inventory_events`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Inventory events by type and region",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sales_region",
+                  "displayName": "sales_region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(inventory_events)",
+                  "displayName": "inventory_events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "event_type",
+                  "displayName": "event_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ro_store_inv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_region_inventory",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "measure(inventory_events)",
+                      "expression": "MEASURE(`inventory_events`)"
+                    },
+                    {
+                      "name": "measure(units_restocked)",
+                      "expression": "MEASURE(`units_restocked`)"
+                    },
+                    {
+                      "name": "measure(units_depleted)",
+                      "expression": "MEASURE(`units_depleted`)"
+                    },
+                    {
+                      "name": "measure(net_stock_change)",
+                      "expression": "MEASURE(`net_stock_change`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Store stock movement",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "sales_region"
+                  },
+                  {
+                    "fieldName": "store_name"
+                  },
+                  {
+                    "fieldName": "measure(inventory_events)"
+                  },
+                  {
+                    "fieldName": "measure(units_restocked)"
+                  },
+                  {
+                    "fieldName": "measure(units_depleted)"
+                  },
+                  {
+                    "fieldName": "measure(net_stock_change)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFFFFF",
+                "dark": "#162635"
+              },
+              "widgetBorderColor": {
+                "light": "#91A6B9",
+                "dark": "#536D83"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F7F9FC",
+        "dark": "#11171C"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#162635"
+      },
+      "widgetBorderColor": {
+        "light": "#91A6B9",
+        "dark": "#536D83"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#2272B4"
+      },
+      "visualizationColors": [
+        "#1E88E5",
+        "#00A896",
+        "#FF7043",
+        "#8E24AA",
+        "#FDD835",
+        "#43A047",
+        "#EC407A",
+        "#5C6BC0",
+        "#26C6DA",
+        "#FFA726"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetPadding": 12,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 12,
+      "widgetShadow": 20,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter"
+        },
+        "widgetTitle": {
+          "fontWeight": 600
+        }
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "SUCCEEDED",
+          "color": "#087E79"
+        },
+        {
+          "value": "COMPLETED",
+          "color": "#087E79"
+        },
+        {
+          "value": "FAILED",
+          "color": "#BC4057"
+        },
+        {
+          "value": "CANCELED",
+          "color": "#BE771E"
+        },
+        {
+          "value": "IN PROGRESS",
+          "color": "#5678C4"
+        },
+        {
+          "value": "Revenue",
+          "color": "#24558C"
+        },
+        {
+          "value": "Gross profit",
+          "color": "#087E79"
+        },
+        {
+          "value": "Passed",
+          "color": "#087E79"
+        },
+        {
+          "value": "Failed",
+          "color": "#BC4057"
+        },
+        {
+          "value": "Bronze",
+          "color": "#B57543"
+        },
+        {
+          "value": "Silver",
+          "color": "#8195A6"
+        },
+        {
+          "value": "Golden",
+          "color": "#CAA231"
+        },
+        {
+          "value": "Normal",
+          "color": "#24558C"
+        }
+      ]
+    },
+    "applyModeEnabled": false
+  }
+}
