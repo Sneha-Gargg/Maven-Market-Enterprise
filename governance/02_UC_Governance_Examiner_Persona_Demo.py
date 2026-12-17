@@ -1,20 +1,18 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # Notebook 2: Live Examiner Persona Verification Suite (Run As Any Persona)
-# MAGIC **Run As:** Any Persona during your live Viva / Demo (`Anuj`, `Ansh`, `Dhruv`/Regional Manager, `Harshit`, `Lakshay`, `Latika`, `Hardik`, `Riddhi`, or `Sneha`).
+# MAGIC **Run As:** Any synthetic test persona in an Incognito window (`Lakshay`, `Latika`, `Kriti`, `Harshit`, `Hardik`, `Riddhi`, or `engineer@...`), or any Admin (`Sneha`, `Anuj`, `Dhruv`, `Ansh`).
 # MAGIC
-# MAGIC **Why This Notebook Works Smoothly Live:**
-# MAGIC Every restricted query uses a safe `try / except` harness—so when a restricted persona clicks **Run all**, expected `PERMISSION_DENIED` / `SQLSTATE: 42501` blocks are **caught and displayed cleanly as `[PASS - EXPECTED DENIAL]`** instead of crashing the notebook mid-presentation!
-# MAGIC
-# MAGIC | Persona Login | Group | Expected Live Output Across Cells 1–7 |
+# MAGIC | Persona Login | Account Group | Expected Live Output Across Checks 1–7 |
 # MAGIC | :--- | :--- | :--- |
-# MAGIC | **Anuj** (`kishorbankar481972@gmail.com`) | `maven_engineers` | Silver **ALLOWED** · PII **`MASKED` (`NULL` preserved on `-1`)** · All Regions + Profit **VISIBLE** · Quarantine **ALLOWED** · `maven_prod` Write **BLOCKED (`M12`)** |
-# MAGIC | **Ansh** (`anshmittal1323@gmail.com`) / **Kriti** | `maven_pii` | Silver **BLOCKED** · PII **UNMASKED CLEARTEXT (`Libby`, `NULL` on `-1`)** · `fact_sales` **BLOCKED** · Quarantine **BLOCKED** |
-# MAGIC | **Dhruv** *(when in NW)* / **Lakshay** | `maven_region_north_west` | Silver **BLOCKED** · PII **`MASKED`** · **`North West` ONLY + `NULL` Profit/Margin** · Quarantine **BLOCKED** |
-# MAGIC | **Latika** (`latika@...`) | `maven_region_mexico` | Silver **BLOCKED** · PII **`MASKED`** · **`Mexico Central/South/West` ONLY + `NULL` Profit/Margin** · Quarantine **BLOCKED** |
-# MAGIC | **Harshit** (`harshit@...`) | `maven_analysts` | Silver **BLOCKED** · PII **`MASKED`** · Raw `fact_sales` **BLOCKED** · `v_approved_sales_units` **ALLOWED** · Quarantine **BLOCKED** |
+# MAGIC | **Sneha / Anuj / Dhruv / Ansh** | `maven_admins` | Full access · Cleartext PII · All Regions + Profit **VISIBLE** · `maven_prod` Write **ALLOWED** |
+# MAGIC | **Synthetic Engineer** (`engineer@...`) | `maven_engineers` | Silver **ALLOWED** · PII **`MASKED` (`NULL` on `-1`)** · All Regions + Profit **VISIBLE** · `maven_prod` Write **BLOCKED** |
+# MAGIC | **Kriti** (`kriti@...`) | `maven_pii` | Silver **BLOCKED** · PII **CLEARTEXT (`Libby`, `NULL` on `-1`)** · `fact_sales` **BLOCKED** · Quarantine **BLOCKED** |
+# MAGIC | **Lakshay** (`lakshay@...`) | `maven_region_south_west` | Silver **BLOCKED** · PII **`MASKED`** · **`South West` ONLY + `NULL` Profit/Margin** · Quarantine **BLOCKED** |
+# MAGIC | **Latika** (`latika@...`) | `maven_region_mexico` | Silver **BLOCKED** · PII **`MASKED`** · **`Mexico*` ONLY + `NULL` Profit/Margin** · Quarantine **BLOCKED** |
+# MAGIC | **Harshit** (`harshit@...`) | `maven_analysts` | Silver **BLOCKED** · PII **`MASKED`** · Raw `fact_sales` **BLOCKED** · `v_approved_sales_units` **ALLOWED** |
 # MAGIC | **Hardik** (`hardik@...`) | `maven_executives` | Silver **BLOCKED** · PII **`MASKED`** · **All Regions + Unmasked Profit/Margin** · Quarantine **BLOCKED** |
-# MAGIC | **Riddhi** (`riddhi@...`) | *(Unassigned)* | `fact_sales` query succeeds with **0 ROWS RETURNED (Default-Deny RLS `M150`)** |
+# MAGIC | **Riddhi** (`riddhi@...`) | *(Unassigned)* | `fact_sales` succeeds with **0 ROWS RETURNED (Default-Deny RLS)** |
 
 # COMMAND ----------
 

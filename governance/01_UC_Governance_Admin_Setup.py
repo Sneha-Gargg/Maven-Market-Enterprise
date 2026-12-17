@@ -65,15 +65,16 @@ def alter_gold_object(table_name: str, alter_clause: str):
 for cat in ["maven_dev", "maven_test", "maven_prod"]:
     spark.sql(f"GRANT ALL PRIVILEGES ON CATALOG {cat} TO `maven_admins`")
     spark.sql(f"GRANT MANAGE         ON CATALOG {cat} TO `maven_admins`")
-    run_sql_safe(f"ALTER CATALOG {cat} SET OWNER TO `maven_admins`", ignore_substrings=("PERMISSION_DENIED", "INSUFFICIENT_PERMISSIONS"))
+    run_sql_safe(
+        f"ALTER CATALOG {cat} SET OWNER TO `maven_admins`",
+        ignore_substrings=("PERMISSION_DENIED", "INSUFFICIENT_PERMISSIONS"),
+    )
 
     for priv in ["ALL PRIVILEGES", "MANAGE", "READ METADATA", "EXTERNAL USE SCHEMA", "USE CATALOG", "BROWSE"]:
-        run_sql_safe(f"REVOKE {priv} ON CATALOG {cat} FROM `account users`", ignore_substrings=("PRINCIPAL_DOES_NOT_EXIST",))
-
-    # Ensure Engineer & PII test teammates inherit privileges ONLY from their maven_* groups
-    for user_email in ["kishorbankar481972@gmail.com", "anshmittal1323@gmail.com"]:
-        for priv in ["ALL PRIVILEGES", "MANAGE"]:
-            run_sql_safe(f"REVOKE {priv} ON CATALOG {cat} FROM `{user_email}`", ignore_substrings=("PRINCIPAL_DOES_NOT_EXIST",))
+        run_sql_safe(
+            f"REVOKE {priv} ON CATALOG {cat} FROM `account users`",
+            ignore_substrings=("PRINCIPAL_DOES_NOT_EXIST",),
+        )
 
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.governance")
 print(f"[OK] Catalogs locked down to RBAC groups and {CATALOG}.governance schema verified.")
