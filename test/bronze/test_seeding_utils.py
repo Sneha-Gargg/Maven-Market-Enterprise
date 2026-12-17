@@ -16,29 +16,23 @@ from utils.connections import (
 )
 
 
-def _mock_dbutils(secrets_map: dict, called_keys: list = None):
+def _mock_dbutils(secrets_map: dict):
     mock_db = MagicMock()
 
     def _get_secret(*args, **kwargs):
         key = kwargs["key"] if "key" in kwargs else (args[1] if len(args) > 1 else args[0])
-        if called_keys is not None:
-            called_keys.append(key)
         if key in secrets_map:
             return secrets_map[key]
         k = key.lower()
-        if "user" in k:
-            return "db@user"
-        if "pass" in k or "pwd" in k or "secret" in k:
-            return "p@ss:word"
-        if "port" in k:
-            return "27017"
-        if "uri" in k:
-            return "mongodb+srv://cluster0.example.mongodb.net/?tls=true"
+        if "mongo" in k or "connection" in k or "uri" in k:
+            return "mongodb+srv://db_user:p@ss#123@cluster0.example.mongodb.net/maven_market?retryWrites=true"
         if "bootstrap" in k or "broker" in k:
             return "pkc-test.eastus.azure.confluent.cloud:9092"
-        if "key" in k:
+        if "secret" in k or "pass" in k:
+            return "MY_SECRET"
+        if "key" in k or "user" in k:
             return "MY_KEY"
-        return "cluster0.example.mongodb.net"
+        raise KeyError(key)
 
     mock_db.secrets.get.side_effect = _get_secret
     return mock_db
@@ -75,8 +69,11 @@ def test_get_kafka_jaas_config_builds_sasl_plain_string():
 
 
 def test_get_mongo_client_escapes_special_characters_in_credentials():
-    called_keys = []
-    dbutils = _mock_dbutils({}, called_keys=called_keys)
+    raw_uri = (
+        "mongodb+srv://db_user:p@ss#123@cluster0.example.mongodb.net/"
+        "maven_market?retryWrites=true&w=majority"
+    )
+    dbutils = _mock_dbutils({"mongodb-connectionstring": raw_uri})
 
     mock_client_cls = MagicMock()
     mock_pymongo = MagicMock()
@@ -86,7 +83,6 @@ def test_get_mongo_client_escapes_special_characters_in_credentials():
     mock_mongo_client_submod = MagicMock()
     mock_mongo_client_submod.MongoClient = mock_client_cls
 
-    sys.modules.setdefault("certifi", MagicMock())
     with patch.dict(
         sys.modules,
         {
@@ -101,7 +97,5 @@ def test_get_mongo_client_escapes_special_characters_in_credentials():
     assert mock_client_cls.called
     args, kwargs = mock_client_cls.call_args
     called_uri = args[0] if args else kwargs.get("host", "")
-    assert called_uri.startswith("mongodb")
-    if len(called_keys) >= 2:
-        assert "db%40user" in called_uri
-        assert "p%40ss%3Aword" in called_uri
+    assert called_uri.startswith("mongodb+srv://")
+    assert "p%40ss%23123@cluster0.example.mongodb.net" in called_uri
