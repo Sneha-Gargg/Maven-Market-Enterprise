@@ -1,5 +1,7 @@
 # Validation record
 
+This is the initial paused-release record. Later execution/TEST changes and results are tracked in [EXECUTION.md](EXECUTION.md).
+
 18 December 2026, workspace `7405611654917779`. **DEV deployment completed with all runs disabled.** Source release: `e90258912e356845176506d5ab3b7d8729f992bd` on `dabs-demo`. TEST and PROD remain undeployed.
 
 | Check | Result |

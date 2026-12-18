@@ -33,6 +33,9 @@ variables:
     description: Existing environment catalog; bootstrap and grants are prerequisites.
   secret_scope:
     description: Existing Key Vault-backed scope for this environment.
+  allow_shared_secret_scope:
+    description: Explicit TEST-only opt-in for the owner's single Key Vault; databases/topics/storage remain separate.
+    default: "NO"
   mongo_db:
     description: Existing environment-specific Atlas database; extraction never seeds it.
   topic_orders:
@@ -108,6 +111,11 @@ targets:
       root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: maven_test
+      secret_scope: kv-pysparksurvivors3
+      allow_shared_secret_scope: "YES"
+      mongo_db: maven_market_test
+      topic_orders: online-orders-test
+      topic_inventory: inventory-events-test
       # sp_mm_test_deployer
       runtime_sp: c1abb3fe-0dd5-4cb1-a704-1e995184bb08
     run_as:

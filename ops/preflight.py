@@ -4,6 +4,7 @@ import re
 dbutils.widgets.text("catalog", "maven_dev")
 dbutils.widgets.text("target_env", "dev")
 dbutils.widgets.text("secret_scope", "kv-pysparksurvivors3")
+dbutils.widgets.text("allow_shared_secret_scope", "NO")
 dbutils.widgets.text("mongo_db", "maven_market")
 dbutils.widgets.text("topic_orders", "online-orders")
 dbutils.widgets.text("topic_inventory", "inventory-events")
@@ -21,7 +22,11 @@ sources = {k: dbutils.widgets.get(k).strip() for k in ("mongo_db", "topic_orders
 assert all(re.fullmatch(r"[A-Za-z0-9_.-]+", v) for v in sources.values()), "Invalid source name"
 assert sources["topic_orders"] != sources["topic_inventory"], "Topics must be distinct"
 if env != "dev":
-    assert scope != "kv-pysparksurvivors3", "TEST/PROD must use a separate secret scope"
+    shared_scope = dbutils.widgets.get("allow_shared_secret_scope").strip()
+    assert shared_scope in ("NO", "YES"), "Invalid shared-scope setting"
+    assert scope != "kv-pysparksurvivors3" or (env == "test" and shared_scope == "YES"), (
+        "Shared connection credentials require the explicit TEST opt-in"
+    )
     assert sources["mongo_db"] != "maven_market", "TEST/PROD must use a separate Mongo database"
     assert sources["topic_orders"] != "online-orders", "TEST/PROD must use a separate order topic"
     assert sources["topic_inventory"] != "inventory-events", "TEST/PROD must use a separate inventory topic"

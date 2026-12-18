@@ -43,6 +43,7 @@ resources:
             catalog: ${var.catalog}
             target_env: ${bundle.target}
             secret_scope: ${var.secret_scope}
+            allow_shared_secret_scope: ${var.allow_shared_secret_scope}
             mongo_db: ${var.mongo_db}
             topic_orders: ${var.topic_orders}
             topic_inventory: ${var.topic_inventory}
@@ -266,6 +267,39 @@ targets:
   test:
     resources:
       jobs:
+        maven_job:
+          tasks:
+          - task_key: prepare_test_data
+            job_cluster_key: task_compute
+            timeout_seconds: 900
+            max_retries: 0
+            notebook_task:
+              notebook_path: ../ops/prepare_test_data.py
+              base_parameters:
+                catalog: ${var.catalog}
+                secret_scope: ${var.secret_scope}
+                mongo_db: ${var.mongo_db}
+                topic_orders: ${var.topic_orders}
+                topic_inventory: ${var.topic_inventory}
+                repo_root: ${workspace.file_path}
+            libraries:
+            - pypi:
+                package: pymongo==4.11.3
+            - pypi:
+                package: confluent-kafka==2.8.0
+          - task_key: preflight
+            depends_on:
+            - task_key: prepare_test_data
+          - task_key: integration_acceptance
+            job_cluster_key: task_compute
+            timeout_seconds: 900
+            max_retries: 0
+            notebook_task:
+              notebook_path: ../ops/integration.py
+              base_parameters:
+                catalog: ${var.catalog}
+            depends_on:
+            - task_key: smoke
         integration_tests:
           name: Maven Market - ${bundle.target} - TEST integration checks
           max_concurrent_runs: 0

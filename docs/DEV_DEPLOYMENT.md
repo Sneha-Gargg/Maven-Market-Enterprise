@@ -1,5 +1,7 @@
 # DEV deployment record
 
+This records the initial paused release. A later request authorized controlled DEV/TEST runs; see [EXECUTION.md](EXECUTION.md) for subsequent run history and results.
+
 **Complete, with all job runs disabled.** Deployed on 18 December 2026 to workspace `7405611654917779` from release `e90258912e356845176506d5ab3b7d8729f992bd`, branch `dabs-demo`. TEST and PROD were not deployed.
 
 The final deploy exited 0. A fresh post-deployment plan reports all 26 resource/permission entries unchanged: four jobs, eight dashboards, one adopted pipeline and their ACLs. Authenticated strict validation passed without warnings. Both CI jobs passed for this exact release: [run 50221581059](https://github.com/Sneha-Gargg/Maven-Market-Enterprise/actions/runs/50221581059).

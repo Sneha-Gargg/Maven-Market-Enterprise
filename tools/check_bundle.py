@@ -39,6 +39,18 @@ def merge(left, right):
     for key, value in right.items():
         if isinstance(value, dict) and isinstance(result.get(key), dict):
             result[key] = merge(result[key], value)
+        elif key in ("tasks", "job_clusters") and isinstance(value, list) and isinstance(result.get(key), list):
+            identity = "task_key" if key == "tasks" else "job_cluster_key"
+            items = copy.deepcopy(result[key])
+            index = {item[identity]: position for position, item in enumerate(items)}
+            for item in value:
+                if item[identity] in index:
+                    position = index[item[identity]]
+                    items[position] = merge(items[position], item)
+                else:
+                    index[item[identity]] = len(items)
+                    items.append(copy.deepcopy(item))
+            result[key] = items
         else:
             result[key] = copy.deepcopy(value)
     return result
@@ -151,11 +163,13 @@ def main():
                 require(not re.search(r"maven_(dev|test|prod)\.", source), f"Fixed dashboard catalog: {path.name}")
                 require(not re.search(r"7405614729562253|7405608721539387", source), f"Old workspace ID: {path.name}")
             for job in resources.get("jobs", {}).values():
-                allowed_limit = job["max_concurrent_runs"] == 0 or (
-                    args.allow_job_runs and job["max_concurrent_runs"] == 1
-                )
-                require(allowed_limit, "Azure trial protection: all new job runs must be disabled (0)")
-                require(job.get("queue", {}).get("enabled") is False, "Paused jobs must not accumulate queued runs")
+                if "max_concurrent_runs" in job:
+                    allowed_limit = job["max_concurrent_runs"] == 0 or (
+                        args.allow_job_runs and job["max_concurrent_runs"] == 1
+                    )
+                    require(allowed_limit, "Azure trial protection: all new job runs must be disabled (0)")
+                if "queue" in job:
+                    require(job["queue"].get("enabled") is False, "Paused jobs must not accumulate queued runs")
                 if "schedule" in job:
                     require(job["schedule"]["pause_status"] == "PAUSED", "Schedule must remain paused")
                 for task in job["tasks"]:
@@ -195,10 +209,16 @@ def main():
         require(settings["presets"]["pipelines_development"] is False, "Target must disable pipeline warm-keeping")
         require(settings["variables"]["runtime_sp"] == expected_service_principals[target], f"Wrong supplied service principal in {target}")
         require(settings["run_as"]["service_principal_name"] == "${var.runtime_sp}", "Missing runtime identity")
-        if target != "dev":
+        if target == "prod":
             for name in ("secret_scope", "mongo_db", "topic_orders", "topic_inventory"):
                 require("default" not in variables[name] and name not in settings["variables"], f"Unconfirmed {target} input silently defaulted: {name}")
+        if target == "test":
+            require(settings["variables"]["allow_shared_secret_scope"] == "YES", "Single-Key-Vault TEST opt-in must be explicit")
+            for name, value in (("mongo_db", "maven_market_test"), ("topic_orders", "online-orders-test"), ("topic_inventory", "inventory-events-test")):
+                require(settings["variables"][name] == value, f"Wrong isolated TEST source: {name}")
         for job_key, job in effective["jobs"].items():
+            require(job["max_concurrent_runs"] == 0 or (args.allow_job_runs and job["max_concurrent_runs"] == 1), "Effective target must keep job starts disabled")
+            require(job.get("queue", {}).get("enabled") is False, "Effective target must disable queueing")
             tasks = {t["task_key"]: t for t in job["tasks"]}
             require(len(tasks) == len(job["tasks"]), f"Duplicate tasks: {job_key}")
             graph = {key: {d["task_key"] for d in task.get("depends_on", [])} for key, task in tasks.items()}

@@ -1,6 +1,8 @@
 # Bundle deployment and later operation
 
-DEV was deployed on 18 December 2026 after the owner's authorization and validation. All four jobs, eight dashboards and the adopted existing pipeline are managed by the bundle. All job starts are disabled, both schedules are PAUSED, the pipeline is IDLE and the warehouse is STOPPED. The DEV principal is the run identity and owns the 48 published tables; their IDs are unchanged. The pipeline resource retains its original human owner. No compute was started; TEST/PROD remain undeployed. [DEV_DEPLOYMENT.md](docs/DEV_DEPLOYMENT.md) records IDs, evidence and reversal; [DEV_ACCESS.md](docs/DEV_ACCESS.md) records applied grants. Future run commands below are instructions, not a record that they ran.
+The initial paused DEV deployment completed on 18 December 2026. Four jobs, eight dashboards and the adopted existing pipeline are bundle-managed. At that point, all starts were disabled, schedules PAUSED, pipeline IDLE and warehouse STOPPED; no compute had been started. The DEV principal became the run identity and owner of the same 48 published table IDs, while the pipeline resource retained its original human owner. [DEV_DEPLOYMENT.md](docs/DEV_DEPLOYMENT.md) records that release and reversal; [DEV_ACCESS.md](docs/DEV_ACCESS.md) records its grants. The subsequent execution request and current results are tracked below.
+
+The owner then authorized one controlled DEV refresh/table verification and TEST deployment/refresh/integration testing. [EXECUTION.md](docs/EXECUTION.md) tracks that subsequent work and actual run results. TEST explicitly shares the existing connection-secret scope because the owner has one Key Vault; Mongo database, topics, catalog and storage remain separate. This exception is opt-in for TEST and does not apply to PROD.
 
 ## Azure trial credit protection
 
@@ -40,10 +42,10 @@ All targets use workspace `7405611654917779` and confirmed warehouse `88267ce6d6
 | Setting | DEV | TEST | PROD |
 | --- | --- | --- | --- |
 | Catalog | `maven_dev` | `maven_test` | `maven_prod` |
-| Secret scope | `kv-pysparksurvivors3` | Required input | Required input |
-| Mongo database | `maven_market` | Required input | Required input |
-| Order topic | `online-orders` | Required input | Required input |
-| Inventory topic | `inventory-events` | Required input | Required input |
+| Secret scope | `kv-pysparksurvivors3` | Same existing scope, explicit TEST opt-in | Required input |
+| Mongo database | `maven_market` | `maven_market_test`, guarded initialization | Required input |
+| Order topic | `online-orders` | `online-orders-test` | Required input |
+| Inventory topic | `inventory-events` | `inventory-events-test` | Required input |
 | Workflow service principal | `sp_mm_dev_deployer` | `sp_mm_test_deployer` | `sp_mm_prod_deployer` |
 
 | Environment | Supplied application ID |
@@ -54,7 +56,7 @@ All targets use workspace `7405611654917779` and confirmed warehouse `88267ce6d6
 
 Their workspace assignment and IDs were supplied by the owner. Names ending in `deployer` do not themselves grant runtime access. CLI deployment authentication is separate from `run_as`: application IDs alone do not authenticate or grant privileges. The owner granted the CLI Gmail user Service Principal User on the DEV principal and approved its UC access/ownership migration. The approved direct grants and resource ACLs were applied; no service-principal credentials or secret ACLs were created. The owner also granted full DEV catalog access to `account users`; that broader group grant was preserved and is recorded in [DEV_ACCESS.md](docs/DEV_ACCESS.md). Runtime secrets, connectivity and compute permissions still require review before any execution.
 
-Authenticated metadata checks confirmed the DEV catalog, schemas, volumes, secret scope/key names, warehouse and existing owning pipeline. Source connectivity and runtime privileges were not tested. Preflight rejects reuse of these DEV source names in TEST/PROD. Configure approved `notification_emails` before enabling any schedule; the default is an empty list.
+Authenticated metadata checks confirmed catalogs, schemas, volumes, secret scope/key names, warehouse and existing owning pipeline. Live results are recorded separately. Preflight rejects reuse of DEV database/topic names in TEST/PROD; the shared connection scope requires the explicit TEST flag. Configure approved `notification_emails` before enabling any schedule; the default is an empty list.
 
 Use environment variables, `--var`, or an ignored `.databricks/bundle/<target>/variable-overrides.json` to provide actual values. Example TEST override shape:
 
