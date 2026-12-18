@@ -10,7 +10,7 @@
   },
   "node_type_id": {
     "type": "fixed",
-    "value": "Standard_D4ds_v5"
+    "value": "Standard_D4ds_v7"
   },
   "num_workers": {
     "type": "fixed",
