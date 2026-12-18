@@ -23,6 +23,8 @@ resources:
           spark_conf:
             spark.databricks.cluster.profile: singleNode
             spark.master: local[*]
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+            spark.sql.session.timeZone: UTC
           custom_tags:
             ResourceClass: SingleNode
             project: MavenMarket

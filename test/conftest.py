@@ -12,5 +12,10 @@ for layer in ("bronze", "silver", "gold", os.path.join("setup", "seeding_scripts
 
 @pytest.fixture(scope="session")
 def spark():
-    spark_session = SparkSession.builder.getOrCreate()
+    spark_session = (
+        SparkSession.builder
+        .config("spark.sql.legacy.timeParserPolicy", "CORRECTED")
+        .config("spark.sql.session.timeZone", "UTC")
+        .getOrCreate()
+    )
     yield spark_session
