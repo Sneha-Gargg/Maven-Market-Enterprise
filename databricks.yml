@@ -43,7 +43,7 @@ variables:
     description: Existing SQL warehouse in the supplied workspace, confirmed by the project owner.
     default: "88267ce6d68e6365"
   runtime_sp:
-    description: Application ID of the TEST or PROD runtime service principal; unused in DEV.
+    description: Supplied environment service principal used for workflow run_as; CLI deployment authentication is separate.
   workspace_id:
     default: "7405611654917779"
   job_runtime:
@@ -60,8 +60,14 @@ variables:
 
 targets:
   dev:
-    mode: development
+    # Explicit presets avoid development mode replacing a zero job-run limit with 4.
+    # Keep this target disabled while protecting the Azure trial credit.
     default: true
+    presets:
+      name_prefix: "[dev ${workspace.current_user.short_name}] "
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 0
+      pipelines_development: false
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
     variables:
@@ -70,14 +76,26 @@ targets:
       mongo_db: maven_market
       topic_orders: online-orders
       topic_inventory: inventory-events
-      runtime_sp: ""
+      # sp_mm_dev_deployer
+      runtime_sp: e231da3c-411f-4e1a-81e7-21eb07daddf2
+    run_as:
+      service_principal_name: ${var.runtime_sp}
+    permissions:
+      - service_principal_name: ${var.runtime_sp}
+        level: CAN_MANAGE
 
   test:
     mode: production
+    presets:
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 0
+      pipelines_development: false
     workspace:
       root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: maven_test
+      # sp_mm_test_deployer
+      runtime_sp: c1abb3fe-0dd5-4cb1-a704-1e995184bb08
     run_as:
       service_principal_name: ${var.runtime_sp}
     permissions:
@@ -86,6 +104,10 @@ targets:
 
   prod:
     mode: production
+    presets:
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 0
+      pipelines_development: false
     # This task's release branch is explicitly dabs-demo.
     git:
       branch: dabs-demo
@@ -93,6 +115,8 @@ targets:
       root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: maven_prod
+      # sp_mm_prod_deployer
+      runtime_sp: 2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8
     run_as:
       service_principal_name: ${var.runtime_sp}
     permissions:

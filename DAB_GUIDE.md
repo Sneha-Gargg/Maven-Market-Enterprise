@@ -2,6 +2,18 @@
 
 Configuration prepared for `dabs-demo`. No Databricks resources deployed, bound, updated or executed. Both schedules remain paused. Future commands below are instructions for an approved release, not a record that they ran.
 
+## Azure trial credit protection
+
+All targets now explicitly default schedules/triggers to `PAUSED`, with `jobs_max_concurrent_runs: 0` and `pipelines_development: false`. Each job also explicitly sets `max_concurrent_runs: 0` and `queue.enabled: false`. That includes daily refresh, streaming, smoke, unit and TEST integration jobs. According to the Jobs API, zero skips all new runs, including manual starts; it does not cancel an already active run. The pipeline has `continuous: false` and `development: false`.
+
+DEV now uses explicit presets and its existing personal deployment path/name prefix instead of `mode: development`. The pinned CLI's development-mode mutator replaces a zero concurrency preset with four, which would defeat the requested protection. TEST/PROD retain production mode. The explicit presets avoid that override and prevent development compute warm-keeping.
+
+This change is code only and has not been deployed. It cannot stop existing workspace activity or enforce a $200 Azure spending cap. Direct pipeline updates, independent schedules, all-purpose clusters, SQL warehouse activity and storage charges are outside the job pause. In particular, viewing/querying a dashboard can start the existing warehouse. Stop already running compute and configure that warehouse's Auto Stop separately before leaving the live workspace unattended; its settings have not been changed here. Storage and other provisioned Azure resources need separate cost review.
+
+When a demo run is explicitly authorized, change only the intended job's `max_concurrent_runs` from 0 to 1 in a reviewed change, keep queueing disabled and schedules paused, and validate that intentional change with `python tools/check_bundle.py --allow-job-runs --schema bundle-schema.json`. The flag only relaxes the local validator; it does not enable or run resources. CI rejects enabled job limits by default, so an intentionally armed release must also explicitly use that validator flag. Deploy/run only after that separate authorization, then restore the limits to 0 when finished. Streaming needs both its wrapper and parent job enabled; leave its schedule paused unless a recurring run is specifically intended.
+
+References: [Jobs zero-run semantics](https://docs.databricks.com/api/jobs/v2/create-job), [bundle presets and overrides](https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes), [pinned CLI development defaults](https://github.com/databricks/cli/blob/v1.32.0/bundle/config/mutator/resourcemutator/apply_target_mode.go), and [SQL warehouse Auto Stop and idle charges](https://learn.microsoft.com/en-us/azure/databricks/compute/sql-warehouse/create#configure-sql-warehouse-settings).
+
 ## Sources and scope
 
 The current Python workspace export is the implementation source. The old `capstone (2).zip` contains several earlier bundle revisions and was used for comparison. The two supplied PDFs describe the architecture, requirements and eventual release evidence. The owner's current request authorizes preparation and saving code only, and takes precedence over document instructions to deploy, run demonstrations or provision infrastructure.
@@ -23,7 +35,7 @@ Relevant requirements: 82-87 (orchestration), 108-114 and 132-137 (Git, bundles,
 
 ## Environments and inputs
 
-All targets use workspace `7405611654917779` and confirmed warehouse `88267ce6d68e6365`. DEV/TEST/PROD have separate catalogs, volume paths and bundle state directories. DEV runs as the authenticated user. TEST and PROD require explicitly supplied runtime service principals. The production branch guard is `dabs-demo`, as requested.
+All targets use workspace `7405611654917779` and confirmed warehouse `88267ce6d68e6365`. DEV/TEST/PROD have separate catalogs, volume paths and bundle state directories. All targets now use the supplied environment service principal for workflow `run_as`. The production branch guard is `dabs-demo`, as requested.
 
 | Setting | DEV | TEST | PROD |
 | --- | --- | --- | --- |
@@ -32,7 +44,15 @@ All targets use workspace `7405611654917779` and confirmed warehouse `88267ce6d6
 | Mongo database | `maven_market` | Required input | Required input |
 | Order topic | `online-orders` | Required input | Required input |
 | Inventory topic | `inventory-events` | Required input | Required input |
-| Runtime SP application ID | Unused; current user | Required input | Required input |
+| Workflow service principal | `sp_mm_dev_deployer` | `sp_mm_test_deployer` | `sp_mm_prod_deployer` |
+
+| Environment | Supplied application ID |
+| --- | --- |
+| DEV | `e231da3c-411f-4e1a-81e7-21eb07daddf2` |
+| TEST | `c1abb3fe-0dd5-4cb1-a704-1e995184bb08` |
+| PROD | `2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8` |
+
+Their workspace assignment and IDs were supplied by the owner. Names ending in `deployer` do not themselves grant runtime access. These principals are configured as run identities for this project; verify their UC/secret/compute rights and permission to assign `run_as` before any later execution. CLI authentication as a deployer is separate from `run_as`: application IDs alone do not authenticate or grant privileges. No secrets, OAuth credentials, groups or live permissions were created or changed.
 
 DEV settings come from the current export and have not been verified through an authenticated API. Preflight rejects reuse of these DEV source names in TEST/PROD. Configure approved `notification_emails` before enabling any schedule; the default is an empty list.
 
@@ -40,7 +60,6 @@ Use environment variables, `--var`, or an ignored `.databricks/bundle/<target>/v
 
 ```json
 {
-  "runtime_sp": "<test-application-id>",
   "secret_scope": "<existing-test-scope>",
   "mongo_db": "<existing-test-database>",
   "topic_orders": "<existing-test-order-topic>",
@@ -51,7 +70,7 @@ Use environment variables, `--var`, or an ignored `.databricks/bundle/<target>/v
 
 The placeholders are explanatory; replace them with provisioned identifiers. Never place credentials in code, YAML or override files.
 
-Schema names `bronze`, `silver`, `gold`, `landing` and `ops` are current notebook contracts. Changing the pipeline's `schema` field alone cannot rename fully qualified definitions. Development mode isolates resource names/state, not data in the shared `maven_dev` catalog.
+Schema names `bronze`, `silver`, `gold`, `landing` and `ops` are current notebook contracts. Changing the pipeline's `schema` field alone cannot rename fully qualified definitions. DEV's personal prefix/state path isolates resource names/state, not data in the shared `maven_dev` catalog.
 
 ## Prerequisites
 
@@ -60,7 +79,7 @@ Schema names `bronze`, `silver`, `gold`, `landing` and `ops` are current noteboo
 3. Provision catalogs, schemas and governed volumes separately. The manual bootstrap currently names storage account `pysparksurvivors3`, container `capstone`, credential `custom_storage`; verify these with the platform administrator. This bundle does not provision Azure infrastructure or execute bootstrap.
 4. Deliberately populate file feeds and initial Mongo/Kafka data. The job never invokes synthetic generators, resets or collection/topic cleanup. TEST integration requires E1001/O1001 and quarantine fixtures already present.
 5. Provision environment-specific source systems and secret scopes. Required keys: `mongodb-connectionstring`, `kafka-bootstrap`, `kafka-api-key`, `kafka-api-secret`. Verify Atlas/Confluent network connectivity from Jobs compute.
-6. Grant the deployment identity resource-management and run-as assignment rights. Grant runtime identities catalog/schema, table creation, volume read/write, secret-read and compute rights. Give TEST and PROD separate service principals and entitlements. Configure these through the administrator, not the scheduled workflow.
+6. Verify that the supplied deployment identities have resource-management and run-as assignment rights. Runtime identities need catalog/schema, table creation, volume read/write, secret-read and compute rights. Verify separate TEST/PROD entitlements through the administrator, not the scheduled workflow.
 7. Confirm warehouse, dashboard and Unity Catalog access for viewers. All dashboards use `embed_credentials: false`. Test actual regional viewers and PII personas. Operations/governance dashboards need separately approved system-table access.
 8. Identify the pipeline currently owning the environment's tables before any deployment. Existing pipeline IDs were not in the export and were not guessed. A new pipeline cannot independently manage another pipeline's tables.
 9. Set up peer review and production approval controls when release automation is requested. The checked-in workflow requires no Databricks credentials and performs offline checks/local tests only.
@@ -105,9 +124,9 @@ databricks bundle run -t dev unit_tests -p maven-new
 databricks bundle run -t dev smoke_test -p maven-new
 ```
 
-For TEST, provide its isolated source settings and runtime ID, then validate, deploy and run the main, unit, integration and smoke jobs. PROD requires peer review and an approved commit from `dabs-demo`. No workflow performs these commands, and no repository protection/approval setting is claimed to have been configured.
+The run commands above remain disabled while job limits are zero; follow the deliberate enablement procedure in the credit-protection section only after authorization. For TEST, provide its isolated source settings and verify the configured runtime identity, then validate before any approved deployment/run. PROD requires peer review and an approved commit from `dabs-demo`. No workflow performs these commands, and no repository protection/approval setting is claimed to have been configured.
 
-Enable schedules separately after a controlled successful run and failure recipients are configured. Daily refresh and streaming ticks call the same `maven_job`, with concurrency one and queueing disabled, preventing simultaneous writes to a shared Kafka checkpoint or pipeline. A tick during an active refresh is skipped. The five-minute cadence alone does not establish the five-minute end-to-end SLO; measure startup, drain and pipeline durations first.
+Job execution is currently disabled with concurrency zero. If intentionally enabled later, keep each selected job's concurrency at one and queueing disabled. Daily refresh and streaming ticks call the same `maven_job`, so a tick during an active refresh is skipped. Enable schedules separately only after a controlled successful run and failure recipients are configured. The five-minute cadence alone does not establish the five-minute end-to-end SLO; measure startup, drain and pipeline durations first.
 
 ## Design adaptations and operating limits
 

@@ -1,9 +1,10 @@
+# Azure trial credit protection: zero skips every new job run, including manual runs.
 # All schedules remain paused. No task seeds, resets, or changes grants.
 resources:
   jobs:
     maven_job:
       name: Maven Market - ${bundle.target} - Refresh and verify
-      max_concurrent_runs: 1
+      max_concurrent_runs: 0
       timeout_seconds: 10800
       queue:
         enabled: false
@@ -187,7 +188,7 @@ resources:
         pause_status: PAUSED
     streaming_job:
       name: Maven Market - ${bundle.target} - Streaming tick
-      max_concurrent_runs: 1
+      max_concurrent_runs: 0
       timeout_seconds: 10800
       queue:
         enabled: false
@@ -207,7 +208,7 @@ resources:
         max_retries: 0
     smoke_test:
       name: Maven Market - ${bundle.target} - Smoke test
-      max_concurrent_runs: 1
+      max_concurrent_runs: 0
       timeout_seconds: 1200
       queue:
         enabled: false
@@ -231,7 +232,7 @@ resources:
             catalog: ${var.catalog}
     unit_tests:
       name: Maven Market - ${bundle.target} - Unit tests
-      max_concurrent_runs: 1
+      max_concurrent_runs: 0
       timeout_seconds: 1800
       queue:
         enabled: false
@@ -266,7 +267,7 @@ targets:
       jobs:
         integration_tests:
           name: Maven Market - ${bundle.target} - TEST integration checks
-          max_concurrent_runs: 1
+          max_concurrent_runs: 0
           timeout_seconds: 1200
           queue:
             enabled: false

@@ -2,6 +2,10 @@
 
 Prepared for workspace `7405611654917779` on branch `dabs-demo`. **Nothing has been deployed or run in Databricks.** Both schedules are paused. GitHub Actions performs offline validation and local Spark tests only.
 
+**Azure $200 trial protection:** all jobs now have `max_concurrent_runs: 0` and queueing disabled, so new job runs are configured to be skipped, including manual starts. Every target defaults triggers to `PAUSED`. The pipeline is triggered-only with `development: false`. DEV uses explicit presets instead of development mode, which would override the zero-run limit in the pinned CLI. The checker rejects accidental re-enabling by default.
+
+These are repository settings, not an Azure spending cap. They have not been applied to the live workspace. Existing running compute, independent schedules and opening dashboards on the SQL warehouse are outside this pause; the warehouse and Azure storage can still incur charges separately. No warehouse settings or live runs were changed.
+
 The bundle uses the current workspace's Python export. Its original project overview is retained in [docs/project-overview-export.md](docs/project-overview-export.md).
 
 | Configuration | Value |
@@ -13,6 +17,8 @@ The bundle uses the current workspace's Python export. Its original project over
 | DEV secret scope | `kv-pysparksurvivors3`, from the current export |
 | Daily schedule | 05:30 Asia/Kolkata, **PAUSED** |
 | Streaming tick | Every 5 minutes, **PAUSED** |
+| All new job starts | **Disabled** (`max_concurrent_runs: 0`) |
+| Workflow identities | Supplied DEV/TEST/PROD service principals configured in `databricks.yml` |
 
 The pipeline manages 12 Bronze, 15 Silver and 21 Gold objects. The main job extracts Mongo without seeding, drains Kafka to ADLS using persistent checkpoints, updates the pipeline, reconciles Gold, collects operations metrics, evaluates quality, and runs a smoke check. The streaming wrapper invokes the same serialized job and skips Mongo extraction.
 

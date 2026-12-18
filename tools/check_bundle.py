@@ -68,6 +68,8 @@ def require(condition, message):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--schema", type=Path, help="JSON from databricks bundle schema")
+    parser.add_argument("--allow-job-runs", action="store_true",
+                        help="Validate a deliberately armed release with selected job limits set to 1; does not change settings or execute jobs")
     args = parser.parse_args()
     root = load(ROOT / "databricks.yml")
     files = [ROOT / "databricks.yml"]
@@ -129,6 +131,7 @@ def main():
         for resources in resource_sets:
             for pipeline in resources.get("pipelines", {}).values():
                 require(pipeline["continuous"] is False, "Default pipeline must be triggered")
+                require(pipeline["development"] is False, "Pipeline must not keep development compute warm")
                 require(len(pipeline["libraries"]) == 10, "Expected ten current pipeline notebooks")
                 for library in pipeline["libraries"]:
                     path = local_path(library["notebook"]["path"], origin)
@@ -146,6 +149,11 @@ def main():
                 require(not re.search(r"maven_(dev|test|prod)\.", source), f"Fixed dashboard catalog: {path.name}")
                 require(not re.search(r"7405614729562253|7405608721539387", source), f"Old workspace ID: {path.name}")
             for job in resources.get("jobs", {}).values():
+                allowed_limit = job["max_concurrent_runs"] == 0 or (
+                    args.allow_job_runs and job["max_concurrent_runs"] == 1
+                )
+                require(allowed_limit, "Azure trial protection: all new job runs must be disabled (0)")
+                require(job.get("queue", {}).get("enabled") is False, "Paused jobs must not accumulate queued runs")
                 if "schedule" in job:
                     require(job["schedule"]["pause_status"] == "PAUSED", "Schedule must remain paused")
                 for task in job["tasks"]:
@@ -165,13 +173,23 @@ def main():
                     if task["task_key"] == "drain_kafka":
                         require(notebook["base_parameters"]["trigger_mode"] == "available_now", "Kafka task must terminate")
 
+    expected_service_principals = {
+        "dev": "e231da3c-411f-4e1a-81e7-21eb07daddf2",
+        "test": "c1abb3fe-0dd5-4cb1-a704-1e995184bb08",
+        "prod": "2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8",
+    }
     for target, settings in combined["targets"].items():
         effective = merge(combined.get("resources", {}), settings.get("resources", {}))
         require(settings["variables"]["catalog"] == f"maven_{target}", f"Wrong catalog in {target}")
         require(settings["workspace"]["root_path"].endswith("/${bundle.target}"), "Deployment path must isolate targets")
+        require(settings.get("mode") != "development", "Development mode overrides zero-run protection in the pinned CLI")
+        require(settings["presets"]["trigger_pause_status"] == "PAUSED", "Target triggers must default to paused")
+        require(settings["presets"]["jobs_max_concurrent_runs"] == 0, "Target must default to zero job runs")
+        require(settings["presets"]["pipelines_development"] is False, "Target must disable pipeline warm-keeping")
+        require(settings["variables"]["runtime_sp"] == expected_service_principals[target], f"Wrong supplied service principal in {target}")
+        require(settings["run_as"]["service_principal_name"] == "${var.runtime_sp}", "Missing runtime identity")
         if target != "dev":
-            require(settings["run_as"]["service_principal_name"] == "${var.runtime_sp}", "Missing runtime identity")
-            for name in ("secret_scope", "mongo_db", "topic_orders", "topic_inventory", "runtime_sp"):
+            for name in ("secret_scope", "mongo_db", "topic_orders", "topic_inventory"):
                 require("default" not in variables[name] and name not in settings["variables"], f"Unconfirmed {target} input silently defaulted: {name}")
         for job_key, job in effective["jobs"].items():
             tasks = {t["task_key"]: t for t in job["tasks"]}
