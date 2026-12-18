@@ -1,0 +1,100 @@
+# Preparation only: this repository has no deployment workflow.
+bundle:
+  name: maven_market_enterprise
+  databricks_cli_version: ">= 1.32.0, < 2.0.0"
+
+include:
+  - resources/*.yml
+
+workspace:
+  host: https://adb-7405611654917779.19.azuredatabricks.net
+
+sync:
+  exclude:
+    - .github/**
+    - tools/**
+    - checks/**
+    - docs/**
+    - dashboard/**
+    - governance/**
+    - README.md
+    - requirements*.txt
+    - src/setup/bootstrap/**
+    - src/setup/seeding_scripts/00_*
+    - src/setup/seeding_scripts/01_*
+    - src/setup/seeding_scripts/03_*
+    # Preserved references; their fixture/schema assumptions are not job-safe.
+    - src/bronze/03_bronze_dq_verification.py
+    - src/silver/05_silver_dq_verification.py
+    - test/Row count verification.py
+
+variables:
+  catalog:
+    description: Existing environment catalog; bootstrap and grants are prerequisites.
+  secret_scope:
+    description: Existing Key Vault-backed scope for this environment.
+  mongo_db:
+    description: Existing environment-specific Atlas database; extraction never seeds it.
+  topic_orders:
+    description: Existing environment-specific Confluent order topic.
+  topic_inventory:
+    description: Existing environment-specific Confluent inventory topic.
+  warehouse_id:
+    description: Existing SQL warehouse in the supplied workspace, confirmed by the project owner.
+    default: "88267ce6d68e6365"
+  runtime_sp:
+    description: Application ID of the TEST or PROD runtime service principal; unused in DEV.
+  workspace_id:
+    default: "7405611654917779"
+  job_runtime:
+    default: 16.4.x-scala2.12
+  job_node_type:
+    description: Azure classic Jobs node type; confirm availability and cluster policy before deploying.
+    default: Standard_D4ds_v5
+  notification_emails:
+    description: Optional failure recipients; configure before enabling a production schedule.
+    type: complex
+    default: []
+  event_table:
+    default: event_log_maven_medallion
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: maven_dev
+      secret_scope: kv-pysparksurvivors3
+      mongo_db: maven_market
+      topic_orders: online-orders
+      topic_inventory: inventory-events
+      runtime_sp: ""
+
+  test:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: maven_test
+    run_as:
+      service_principal_name: ${var.runtime_sp}
+    permissions:
+      - service_principal_name: ${var.runtime_sp}
+        level: CAN_MANAGE
+
+  prod:
+    mode: production
+    # This task's release branch is explicitly dabs-demo.
+    git:
+      branch: dabs-demo
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: maven_prod
+    run_as:
+      service_principal_name: ${var.runtime_sp}
+    permissions:
+      - service_principal_name: ${var.runtime_sp}
+        level: CAN_MANAGE

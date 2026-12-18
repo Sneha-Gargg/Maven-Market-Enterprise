@@ -1,0 +1,288 @@
+# All schedules remain paused. No task seeds, resets, or changes grants.
+resources:
+  jobs:
+    maven_job:
+      name: Maven Market - ${bundle.target} - Refresh and verify
+      max_concurrent_runs: 1
+      timeout_seconds: 10800
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: dabs-demo
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: &id001
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: SINGLE_USER
+          num_workers: 0
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+          custom_tags:
+            ResourceClass: SingleNode
+            project: MavenMarket
+            environment: ${bundle.target}
+            branch: dabs-demo
+      tasks:
+      - task_key: preflight
+        job_cluster_key: task_compute
+        timeout_seconds: 900
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../ops/preflight.py
+          base_parameters:
+            catalog: ${var.catalog}
+            target_env: ${bundle.target}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            workspace_id: ${var.workspace_id}
+            refresh_mode: '{{job.parameters.refresh_mode}}'
+      - task_key: bootstrap_ops
+        job_cluster_key: task_compute
+        timeout_seconds: 900
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../src/ops/01_ops_bootstrap.py
+          base_parameters:
+            catalog: ${var.catalog}
+        depends_on:
+        - task_key: preflight
+      - task_key: is_daily
+        depends_on:
+        - task_key: bootstrap_ops
+        condition_task:
+          op: EQUAL_TO
+          left: '{{job.parameters.refresh_mode}}'
+          right: daily
+      - task_key: extract_mongo
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 2
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/02_seed_and_extract_mongo.py
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            run_mode: extract_only
+            overwrite_collections: none
+            append_collections: none
+            force_full_extract: 'NO'
+        depends_on:
+        - task_key: is_daily
+          outcome: 'true'
+        min_retry_interval_millis: 60000
+        libraries:
+        - pypi:
+            package: pymongo==4.11.3
+      - task_key: drain_kafka
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 2
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/04_kafka_to_adls.py
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            trigger_mode: available_now
+            starting_offsets: earliest
+        depends_on:
+        - task_key: bootstrap_ops
+        min_retry_interval_millis: 60000
+      - task_key: refresh_medallion
+        depends_on:
+        - task_key: extract_mongo
+        - task_key: drain_kafka
+        run_if: NONE_FAILED
+        timeout_seconds: 3600
+        max_retries: 1
+        min_retry_interval_millis: 60000
+        pipeline_task:
+          pipeline_id: ${resources.pipelines.maven_pipeline.id}
+          full_refresh: false
+      - task_key: reconcile_gold
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../src/gold/04_gold_verify_and_reconcile.py
+          base_parameters:
+            catalog: ${var.catalog}
+        depends_on:
+        - task_key: refresh_medallion
+      - task_key: collect_ops
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../src/ops/02_ops_collect_metrics.py
+          base_parameters:
+            catalog: ${var.catalog}
+            event_table: ${var.event_table}
+            workspace_id: ${var.workspace_id}
+            workflow_id: '{{job.id}}'
+            pipeline_id: ${resources.pipelines.maven_pipeline.id}
+            run_id: '{{job.run_id}}'
+        depends_on:
+        - task_key: reconcile_gold
+      - task_key: evaluate_quality
+        job_cluster_key: task_compute
+        timeout_seconds: 900
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../ops/check_quality.py
+          base_parameters:
+            catalog: ${var.catalog}
+            event_table: ${var.event_table}
+            pipeline_id: ${resources.pipelines.maven_pipeline.id}
+            run_id: '{{job.run_id}}'
+            run_started_at: '{{job.start_time.iso_datetime}}'
+            recon_id: '{{tasks.reconcile_gold.values.gold_reconciliation_run_id}}'
+        depends_on:
+        - task_key: collect_ops
+      - task_key: quality_gate
+        depends_on:
+        - task_key: evaluate_quality
+        condition_task:
+          op: EQUAL_TO
+          left: '{{tasks.evaluate_quality.values.quality_ok}}'
+          right: 'true'
+      - task_key: reject
+        job_cluster_key: task_compute
+        timeout_seconds: 300
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../ops/reject.py
+        depends_on:
+        - task_key: quality_gate
+          outcome: 'false'
+      - task_key: smoke
+        job_cluster_key: task_compute
+        timeout_seconds: 900
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../ops/maven_smoke.py
+          base_parameters:
+            catalog: ${var.catalog}
+        depends_on:
+        - task_key: quality_gate
+          outcome: 'true'
+      parameters:
+      - name: refresh_mode
+        default: daily
+      schedule:
+        quartz_cron_expression: 0 30 5 * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    streaming_job:
+      name: Maven Market - ${bundle.target} - Streaming tick
+      max_concurrent_runs: 1
+      timeout_seconds: 10800
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      schedule:
+        quartz_cron_expression: 0 0/5 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+      tasks:
+      - task_key: refresh_stream
+        run_job_task:
+          job_id: ${resources.jobs.maven_job.id}
+          job_parameters:
+            refresh_mode: stream
+        timeout_seconds: 10800
+        max_retries: 0
+    smoke_test:
+      name: Maven Market - ${bundle.target} - Smoke test
+      max_concurrent_runs: 1
+      timeout_seconds: 1200
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: dabs-demo
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: *id001
+      tasks:
+      - task_key: smoke
+        job_cluster_key: task_compute
+        timeout_seconds: 900
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../ops/maven_smoke.py
+          base_parameters:
+            catalog: ${var.catalog}
+    unit_tests:
+      name: Maven Market - ${bundle.target} - Unit tests
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: dabs-demo
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: *id001
+      tasks:
+      - task_key: unit_tests
+        job_cluster_key: task_compute
+        timeout_seconds: 1500
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../test/run_tests.py
+          base_parameters:
+            repo_root: ${workspace.file_path}
+        libraries:
+        - pypi:
+            package: pytest==8.3.4
+        - pypi:
+            package: chispa==0.11.1
+        - pypi:
+            package: pymongo==4.11.3
+targets:
+  test:
+    resources:
+      jobs:
+        integration_tests:
+          name: Maven Market - ${bundle.target} - TEST integration checks
+          max_concurrent_runs: 1
+          timeout_seconds: 1200
+          queue:
+            enabled: false
+          email_notifications:
+            on_failure: ${var.notification_emails}
+          tags:
+            project: MavenMarket
+            environment: ${bundle.target}
+            branch: dabs-demo
+          job_clusters:
+          - job_cluster_key: task_compute
+            new_cluster: *id001
+          tasks:
+          - task_key: integration_tests
+            job_cluster_key: task_compute
+            timeout_seconds: 900
+            max_retries: 0
+            notebook_task:
+              notebook_path: ../ops/integration.py
+              base_parameters:
+                catalog: ${var.catalog}

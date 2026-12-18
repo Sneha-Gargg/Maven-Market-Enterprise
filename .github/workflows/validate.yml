@@ -1,0 +1,61 @@
+name: Validate only
+
+on:
+  push:
+    branches: [dabs-demo]
+  pull_request:
+    branches: [dabs-demo, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install offline validators
+        run: pip install PyYAML==6.0.2 jsonschema==4.23.0 regex==2024.11.6
+      - name: Obtain pinned official CLI schema
+        env:
+          CLI_VERSION: '1.32.0'
+        run: |
+          curl --fail --location --retry 3 "https://github.com/databricks/cli/releases/download/v${CLI_VERSION}/databricks_cli_${CLI_VERSION}_linux_amd64.zip" -o /tmp/databricks.zip
+          unzip -q /tmp/databricks.zip -d /tmp/databricks-cli
+          mkdir -p reports
+          /tmp/databricks-cli/databricks bundle schema > reports/bundle-schema.json
+      - name: Check bundle configuration without workspace access
+        run: python tools/check_bundle.py --schema reports/bundle-schema.json
+      - name: Test fail-closed quality decisions
+        run: python -m unittest discover -s checks -v
+
+  transformation-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-ci.txt
+      - name: Test exported transformations on local Spark
+        env:
+          SPARK_LOCAL_IP: 127.0.0.1
+          PYSPARK_SUBMIT_ARGS: --master local[2] --conf spark.sql.session.timeZone=UTC --conf spark.sql.shuffle.partitions=2 pyspark-shell
+        run: python -m pytest test/bronze test/silver test/gold -q --junitxml=reports/unit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: reports/unit.xml

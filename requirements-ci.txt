@@ -1,0 +1,9 @@
+PyYAML==6.0.2
+jsonschema==4.23.0
+regex==2024.11.6
+pytest==8.3.4
+chispa==0.11.1
+pymongo==4.11.3
+pyspark==3.5.3
+pandas==2.2.3
+pyarrow==18.1.0

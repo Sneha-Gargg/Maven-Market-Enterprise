@@ -1,0 +1,51 @@
+# Viewer identity preserves UC row filters and column masks.
+resources:
+  dashboards:
+    commercial_performance:
+      display_name: Maven Market - ${bundle.target} - Commercial Performance
+      file_path: ../dashboard/01_Commercial_Performance.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    customers_products:
+      display_name: Maven Market - ${bundle.target} - Customers and Products
+      file_path: ../dashboard/02_Customers_and_Products.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    real_time_orders:
+      display_name: Maven Market - ${bundle.target} - Real Time Orders
+      file_path: ../dashboard/03_Real_Time_Orders.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    regional_manager:
+      display_name: Maven Market - ${bundle.target} - Regional Manager
+      file_path: ../dashboard/04_Regional_Manager_v3.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    data_quality:
+      display_name: Maven Market - ${bundle.target} - Data Quality
+      file_path: ../dashboard/05_Data_Quality.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    platform_operations:
+      display_name: Maven Market - ${bundle.target} - Platform Operations
+      file_path: ../dashboard/06_Platform_Operations.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    governance_security:
+      display_name: Maven Market - ${bundle.target} - Governance and Security
+      file_path: ../dashboard/07_Governance_and_Security.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    cost_monitoring:
+      display_name: Maven Market - ${bundle.target} - Cost Monitoring
+      file_path: ../dashboard/08_Maven_Cost_Monitoring.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false

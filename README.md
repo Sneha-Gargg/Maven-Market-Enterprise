@@ -1,64 +1,46 @@
-# Maven Market — Enterprise Secure Real-Time Retail Lakehouse
+﻿# Maven Market Enterprise - DABs
 
-> **Current Phase:** Phase 1 — Platform Foundation & Batch Ingestion Setup
+Prepared for workspace `7405611654917779` on branch `dabs-demo`. **Nothing has been deployed or run in Databricks.** Both schedules are paused. GitHub Actions performs offline validation and local Spark tests only.
 
-## 1. Problem Statement
+The bundle uses the current workspace's Python export. Its original project overview is retained in [docs/project-overview-export.md](docs/project-overview-export.md).
 
-Maven Market is a multinational grocery and retail enterprise with transactional, operational, and real-time data fragmented across multiple systems and formats:
+| Configuration | Value |
+| --- | --- |
+| Workspace | `https://adb-7405611654917779.19.azuredatabricks.net` |
+| SQL warehouse | `88267ce6d68e6365` - Serverless Starter Warehouse |
+| CLI | `1.32.0` used for schema checking; allowed range `>= 1.32.0, < 2.0.0` |
+| Environments | `dev` / `maven_dev`, `test` / `maven_test`, `prod` / `maven_prod` |
+| DEV secret scope | `kv-pysparksurvivors3`, from the current export |
+| Daily schedule | 05:30 Asia/Kolkata, **PAUSED** |
+| Streaming tick | Every 5 minutes, **PAUSED** |
 
-* **POS Exports (CSV):** Historical sales transactions, returns, stores, regions, and calendar data.
-* **Master Data (MongoDB Atlas):** Customer and product master records.
-* **Streaming & Semi-Structured Events (Confluent Kafka & Batch JSON):** Real-time online order events, store inventory/restock updates, and order amendments containing nested JSON objects, arrays of line items, and arrays of arrays for promotion groups.
+The pipeline manages 12 Bronze, 15 Silver and 21 Gold objects. The main job extracts Mongo without seeding, drains Kafka to ADLS using persistent checkpoints, updates the pipeline, reconciles Gold, collects operations metrics, evaluates quality, and runs a smoke check. The streaming wrapper invokes the same serialized job and skips Mongo extraction.
 
-This fragmentation causes data silos, delayed reporting, inconsistent business metrics, weak protection of PII/financial data, and manual compliance tracking. Our goal is to build a unified, governed, secure, and observable **Medallion Lakehouse on Azure Databricks**.
+```mermaid
+flowchart LR
+  A[CSV and amendment files] --> L[Governed ADLS landing]
+  M[MongoDB extract only] --> L
+  K[Confluent Kafka] --> D[Checkpointed availableNow drain]
+  D --> L
+  L --> B[Auto Loader Bronze]
+  B --> S[Silver quality and SCD2]
+  S --> G[Gold star schema]
+  G --> Q[Reconcile and quality gate]
+  Q --> O[Ops telemetry and smoke checks]
+  G --> BI[8 dashboards with viewer identity]
+```
 
----
+The quality decision requires at least 99% passed pipeline evaluations, no critical failures, a completed update from the current run, and successful reconciliation. Missing telemetry fails the gate. Gold materializes before this downstream gate; it reports run acceptance and does not provide an atomic publication barrier for readers.
 
-## 2. Our Approach
+Check the files locally without workspace access:
 
-We are building a single, cohesive data platform rather than disconnected notebooks:
+```powershell
+python -m pip install PyYAML==6.0.2 jsonschema==4.23.0 regex==2024.11.6
+databricks bundle schema > bundle-schema.json
+python tools/check_bundle.py --schema bundle-schema.json
+python -m unittest discover -s checks -v
+```
 
-* **Medallion Architecture (`Bronze` → `Silver` → `Gold`):**
-  * **Bronze:** Append-only raw Delta tables preserving source fidelity with technical metadata (`_ingest_ts`, `_source_file`, `_source_system`, offsets, and `_rescued_data`).
-  * **Silver:** Cleansed, typed, deduplicated tables with enforceable Data Quality expectations, quarantine twin tables (`q_*`), 5-function nested JSON parsing (`schema_of_json`, `get_json_object`, `from_json`, `explode_outer`, `flatten`), and SCD Type 2 historical tracking for Customers.
-  * **Gold:** Business-ready Star Schema (`fact_sales`, `fact_returns`, `fact_online_orders`, conformed dimensions) and pre-aggregated summary tables (`agg_*`) feeding role-based AI/BI dashboards.
-* **Compute Strategy:**
-  * **All-Purpose Cluster:** Used for interactive development, data profiling, ad-hoc testing, and notebook runs wherever possible (configured with auto-termination to protect Azure Free credits).
-  * **Lakeflow & SQL:** Lakeflow Declarative Pipelines, Lakeflow Jobs, and SQL Warehouses for scheduled workflows, streaming, and AI/BI dashboards.
-* **Synthetic Data:** Where required datasets or columns are not present in the base CSVs (promotions, product categories, synthetic PII emails/phones, batch JSON amendments, MongoDB/Kafka feeds), we generate deterministic synthetic data tied to the real `customer_id`, `product_id`, and `store_id` keys so joins and reconciliations remain accurate.
-* **Governance & Security:** Unity Catalog with isolated environment catalogs, least-privilege RBAC, dynamic Row-Level Security (RLS), dynamic Column Masking, Access Connector Managed Identity for ADLS Gen2, and Azure Key Vault-backed secret scopes (zero hard-coded credentials).
-* **DevOps:** Trunk-based Git workflow (feature branches + PR reviews), Declarative Automation Bundles (DABs) for `DEV`/`TEST`/`PROD`, and automated CI/CD.
+Transformation tests additionally need Java, Python 3.11 and [requirements-ci.txt](requirements-ci.txt). The validation workflow supplies that environment.
 
----
-
-## 3. Completed Setup (So Far)
-
-* **ADLS Gen2 (`pysparksurvivors1`):**
-  * Provisioned storage account with Hierarchical Namespace enabled and configured RBAC permissions.
-  * Created container `capstone` with environment directories:
-    * `capstone/landing/{dev, test, prod}` (raw incoming files)
-    * `capstone/uc-dev`, `capstone/uc-test`, `capstone/uc-prod` (Unity Catalog managed storage roots)
-* **Azure Databricks & Unity Catalog:**
-  * Launched workspace, removed default catalog dependency, and configured Storage Credentials + External Locations backed by Managed Identity.
-  * Created isolated environment catalogs for `dev`, `test`, and `prod`.
-* **GitHub Integration:**
-  * Linked team GitHub accounts and connected this repository to Databricks Git folders.
-
----
-
-## 4. Planned Repository Structure
-
-```text
-maven-lakehouse/
-├── databricks.yml                 # DABs configuration (dev / test / prod targets)
-├── resources/                     # Pipeline, Job, and Dashboard YAML definitions
-├── src/
-│   ├── maven/                     # Reusable Python package (config, DQ rules, transforms, schemas)
-│   ├── pipelines/                 # Lakeflow Declarative Pipelines (batch & streaming)
-│   └── jobs/                      # Orchestration tasks (validation, DQ checks, reconciliation)
-├── sql/                           # Bootstrap DDL (schemas, volumes, grants, RLS/mask UDFs)
-├── seeds/                         # Version-controlled reference CSVs (promotions, mappings)
-├── tools/                         # Synthetic data generators
-├── tests/                         # Unit, integration, and smoke tests
-├── docs/                          # Architecture diagrams, metric glossary, runbook
-└── .github/workflows/             # CI/CD workflows
+Read [DAB_GUIDE.md](DAB_GUIDE.md) for required TEST/PROD inputs, resource keys, authentication, existing-pipeline ownership and later deployment. [docs/VALIDATION.md](docs/VALIDATION.md) records checks and their limits. There is no deployment workflow.
