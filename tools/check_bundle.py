@@ -131,7 +131,7 @@ def main():
         for resources in resource_sets:
             for pipeline in resources.get("pipelines", {}).values():
                 require(pipeline["continuous"] is False, "Default pipeline must be triggered")
-                require(pipeline["development"] is False, "Pipeline must not keep development compute warm")
+                require(pipeline.get("development", False) is False, "Pipeline must not keep development compute warm")
                 require(len(pipeline["libraries"]) == 10, "Expected ten current pipeline notebooks")
                 for library in pipeline["libraries"]:
                     path = local_path(library["notebook"]["path"], origin)

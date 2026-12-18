@@ -7,7 +7,7 @@ resources:
       serverless: true
       photon: true
       continuous: false
-      development: false
+      # Non-development behavior is set by target presets. The legacy field is deprecated.
       edition: ADVANCED
       channel: CURRENT
       root_path: ${workspace.file_path}/src
