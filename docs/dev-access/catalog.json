@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "principal": "e231da3c-411f-4e1a-81e7-21eb07daddf2",
+      "add": [
+        "USE_CATALOG"
+      ]
+    }
+  ]
+}

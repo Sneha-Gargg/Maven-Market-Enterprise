@@ -1,10 +1,12 @@
 # DEV deployment record
 
-18 December 2026. Source release: `d4c1097dcdec9c886eb1fbf00330c0ccd07d5c4e` on `dabs-demo`. Workspace: `7405611654917779`. Status: **partial deployment, blocked by runtime-identity assignment permission**. TEST and PROD were not deployed.
+18 December 2026. Source release: `d4c1097dcdec9c886eb1fbf00330c0ccd07d5c4e` on `dabs-demo`. Workspace: `7405611654917779`. Status: **partial deployment, blocked by the DEV runtime principal's Unity Catalog privileges**. TEST and PROD were not deployed.
 
 Authenticated strict validation and the exact commit's GitHub checks passed. The existing idle pipeline was backed up and bound to the DEV bundle, avoiding a second pipeline competing for its tables. The reviewed plan contained no deletion or replacement. Deployment used the saved plan and `--fail-on-active-runs`.
 
-The CLI uploaded 40 files and created eight dashboards with their permissions. API 403 errors then blocked job creation and the pipeline update: the deployer lacks Service Principal User on `sp_mm_dev_deployer`. No jobs were created. The pipeline spec and ACL updates did not apply. No job, pipeline update or SQL query was started by this work.
+The first attempt uploaded 40 files and created eight dashboards with their permissions. API 403 errors blocked jobs and the pipeline update because the deployment user lacked Service Principal User on `sp_mm_dev_deployer`.
+
+The owner granted that role to the exact CLI user, and effective use of the DEV principal was verified. Strict validation and source CI were checked again; only documentation differs from the tested source commit. A fresh plan preserved all IDs and zero-run settings. Its application created the smoke-test and unit-test jobs with their ACLs and updated the eight existing dashboard definitions. It then failed with `Principal 'sp_mm_dev_deployer' does not have USE CATALOG on Catalog 'maven_dev'`. The pipeline spec and ACL updates did not apply; dependent refresh/streaming jobs were not created. No job, pipeline update or SQL query was started by this work.
 
 ## Existing managed pipeline
 
@@ -25,19 +27,28 @@ These are resource records; dashboard queries were not executed or validated. Op
 | `governance_security` | `01f1fa85305a1ff9823e3bcb7225b168` |
 | `cost_monitoring` | `01f1fa853132112f862f0714237b37b5` |
 
-All eight use warehouse `88267ce6d68e6365`, catalog `maven_dev` and viewer credentials. The warehouse remains `STOPPED`, with Auto Stop at 10 minutes; its settings were not changed. No job IDs exist yet.
+All eight use warehouse `88267ce6d68e6365`, catalog `maven_dev` and viewer credentials. The warehouse remains `STOPPED`, with Auto Stop at 10 minutes; its settings were not changed.
 
-## Required permission
+## Created DEV jobs
 
-Grant **Service Principal User** on DEV principal `sp_mm_dev_deployer` (application ID `e231da3c-411f-4e1a-81e7-21eb07daddf2`) to CLI user **`anshmittal1323@gmail.com`**. This permits assigning the requested DEV run identity; it does not start a run.
+| Resource key | Job ID | Verified settings |
+| --- | --- | --- |
+| `smoke_test` | `29877263190265` | Concurrency 0, queue disabled, DEV service-principal run identity |
+| `unit_tests` | `274789171950925` | Concurrency 0, queue disabled, DEV service-principal run identity |
 
-Use Settings > Identity and access > Service principals > `sp_mm_dev_deployer` > Permissions > Grant access. The recorded manager is `anshmittal1323_gmail.com#ext#@anshmittal1323gmail.onmicrosoft.com`; that manager or an account administrator must grant the role. The Gmail and external-tenant usernames are separate Databricks identities. Preserve the existing manager assignment. No TEST/PROD role grant is required.
+Neither job was run. Both have no schedule. `maven_job` and `streaming_job` still have no IDs because their pipeline dependency failed. The workspace active-run inventory is empty.
+
+## Identity permission resolved; catalog access required
+
+The owner granted **Service Principal User** on DEV principal `sp_mm_dev_deployer` (application ID `e231da3c-411f-4e1a-81e7-21eb07daddf2`) to CLI user **`anshmittal1323@gmail.com`**. Effective principal use is now verified. This role permits assigning the DEV run identity; it does not supply data access or start a run.
+
+The Gmail and external-tenant usernames are separate Databricks identities. Preserve the existing grants. No TEST/PROD role grant is required. The remaining request is [DEV_ACCESS.md](DEV_ACCESS.md): project-scoped UC grants to the runtime service principal, applied by a catalog owner. Uploaded code access is already present. The request also explains the published-table ownership change made by migrating the pipeline run identity.
 
 Service-principal roles apply at account level. Manager does not imply User. See [Databricks role documentation](https://docs.databricks.com/aws/en/security/auth/access-control/service-principal-acl). Resource `CAN_MANAGE` does not replace this identity role. No principal role, UC grant or secret ACL was changed to bypass the failure.
 
 ## Resume the authorized DEV deployment
 
-Keep existing bundle state and the pipeline binding. After the role is granted, verify it through the API, validate again and generate a **fresh** plan because partial deployment changed state. Do not reuse the pre-attempt plan.
+Keep existing bundle state and the pipeline binding. After the UC grants are applied and the identity/ownership migration is confirmed, verify effective privileges, validate again and generate a **fresh** plan because the retry changed state. Do not reuse either prior plan.
 
 ```powershell
 databricks bundle validate -t dev -p maven-dev-deploy --strict
@@ -54,6 +65,6 @@ Original pipeline spec/ACL and API evidence are backed up locally under ignored 
 
 **Do not run `bundle destroy` to undo the attempt:** the existing pipeline is bound and would be a deletion target. Destroy removes managed resources; it is not code rollback. Unbinding removes the management association but does not restore configuration or data.
 
-At this partial state, no applied pipeline configuration needs restoring. If abandonment is requested, separately review removal of the eight created dashboards and uploaded files, and detach the existing pipeline from state while preserving it. Cleanup was not performed because the owner authorized completing DEV deployment.
+At this partial state, no applied pipeline configuration needs restoring. If abandonment is requested, separately review removal of the eight created dashboards, two disabled test jobs and uploaded files, and detach the existing pipeline from state while preserving it. Cleanup was not performed because the owner authorized completing DEV deployment.
 
 After a successful future deployment, rollback requires a reviewed prior release or restoration from the pre-adoption backup. It does not undo Delta writes, source offsets, checkpoints or UC grants. No such data changes occurred during this attempt.
