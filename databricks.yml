@@ -1,4 +1,4 @@
-# Preparation only: this repository has no deployment workflow.
+# CI validates offline; workspace deployment is manual.
 bundle:
   name: maven_market_enterprise
   databricks_cli_version: ">= 1.32.0, < 2.0.0"
@@ -86,6 +86,14 @@ targets:
       # Preserve the authenticated deployer's existing management rights explicitly.
       - user_name: ${workspace.current_user.userName}
         level: CAN_MANAGE
+    resources:
+      pipelines:
+        maven_pipeline:
+          permissions:
+            # Preserve the adopted UC pipeline owner; run_as remains the DEV principal.
+            # Changing this owner requires metastore-admin rights.
+            - user_name: "anshmittal1323_gmail.com#ext#@anshmittal1323gmail.onmicrosoft.com"
+              level: IS_OWNER
 
   test:
     mode: production

@@ -130,10 +130,12 @@ def main():
         resource_sets += [t.get("resources", {}) for t in document.get("targets", {}).values()]
         for resources in resource_sets:
             for pipeline in resources.get("pipelines", {}).values():
-                require(pipeline["continuous"] is False, "Default pipeline must be triggered")
+                if "continuous" in pipeline:
+                    require(pipeline["continuous"] is False, "Default pipeline must be triggered")
                 require(pipeline.get("development", False) is False, "Pipeline must not keep development compute warm")
-                require(len(pipeline["libraries"]) == 10, "Expected ten current pipeline notebooks")
-                for library in pipeline["libraries"]:
+                if "libraries" in pipeline:
+                    require(len(pipeline["libraries"]) == 10, "Expected ten current pipeline notebooks")
+                for library in pipeline.get("libraries", []):
                     path = local_path(library["notebook"]["path"], origin)
                     require("import dlt" in path.read_text(encoding="utf-8"), f"Non-pipeline notebook: {path.name}")
             for dashboard in resources.get("dashboards", {}).values():
@@ -180,6 +182,11 @@ def main():
     }
     for target, settings in combined["targets"].items():
         effective = merge(combined.get("resources", {}), settings.get("resources", {}))
+        # Target overrides can contain only permissions; check complete merged definitions.
+        for pipeline in effective.get("pipelines", {}).values():
+            require(pipeline.get("continuous") is False, f"{target}: pipeline must be triggered")
+            require(pipeline.get("development", False) is False, f"{target}: pipeline must not keep development compute warm")
+            require(len(pipeline.get("libraries", [])) == 10, f"{target}: expected ten current pipeline notebooks")
         require(settings["variables"]["catalog"] == f"maven_{target}", f"Wrong catalog in {target}")
         require(settings["workspace"]["root_path"].endswith("/${bundle.target}"), "Deployment path must isolate targets")
         require(settings.get("mode") != "development", "Development mode overrides zero-run protection in the pinned CLI")
