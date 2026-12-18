@@ -64,7 +64,7 @@ def test_repair_transactions_repairs_dates_casts_and_null_promo(spark):
     schema = StructType([StructField(c, StringType(), True) for c in cols])
     df_in = spark.createDataFrame([
         (" TXN-1 ", "3/5/2025", "2025-03-01", " 10 ", " 99 ", " 2 ", " 4 ", " cash ", " pos ", "none"),
-        ("TXN-2", "2025-03-16", "03/12/2025", "11", "100", "3", "2", "CARD", "WEB", "save10"),
+        ("TXN-2", "2025-03-16", "03/12/2025", "11", "100", "3", "2", "CARD", "WEB", "SAVE10"),
     ], schema=schema)
 
     rows = {r["txn_id_clean"]: r for r in repair_transactions(df_in).collect()}

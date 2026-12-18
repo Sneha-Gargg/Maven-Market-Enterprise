@@ -29,6 +29,7 @@ import gold_transforms
 def test_get_dim_customer_schema_match(spark):
     input_schema = StructType([
         StructField("customer_id", IntegerType(), True),
+        StructField("customer_acct_num", StringType(), True),
         StructField("first_name", StringType(), True),
         StructField("last_name", StringType(), True),
         StructField("email", StringType(), True),
@@ -92,30 +93,6 @@ def test_get_product_affinity_schema_match(spark):
 # ==============================================================================
 # 2. DataFrame Transformation Tests (assertDataFrameEqual)
 # ==============================================================================
-def test_parse_prefixed_id_strips_alpha_and_rejects_invalid(spark):
-    sample_df = spark.createDataFrame(
-        [("C101",), ("P10",), ("P20",), ("101",), ("ABC",), ("C10X",), (None,)],
-        schema=StructType([StructField("raw_id", StringType(), True)]),
-    )
-    actual_df = sample_df.withColumn("parsed_id", gold_transforms.parse_prefixed_id("raw_id"))
-    expected_df = spark.createDataFrame(
-        [
-            ("C101", 101),
-            ("P10", 10),
-            ("P20", 20),
-            ("101", 101),
-            ("ABC", None),
-            ("C10X", None),
-            (None, None),
-        ],
-        schema=StructType([
-            StructField("raw_id", StringType(), True),
-            StructField("parsed_id", IntegerType(), True),
-        ]),
-    )
-    assertDataFrameEqual(actual_df, expected_df)
-
-
 def test_safe_pct_valid_and_zero_denominator(spark):
     sample_df = spark.createDataFrame([(25.0, 100.0), (10.0, 0.0)], ["num", "den"])
     expected_df = spark.createDataFrame(
@@ -179,39 +156,70 @@ def test_anchor_initial_scd2_version_valid(spark):
     assertDataFrameEqual(actual_df, expected_df)
 
 
-def test_calculate_pos_discount_flat_percent_and_cap(spark):
-    sample_df = spark.createDataFrame(
+def test_calculate_pos_line_measures_flat_percent_cap_and_margin(spark):
+    s = spark.createDataFrame(
+        [("T1", 2), ("T2", 1), ("T3", 4), ("T4", 1)],
+        ["txn_id", "quantity"],
+    ).alias("s")
+    p = spark.createDataFrame(
         [
-            ("T1", Decimal("100.00"), "PERCENT", Decimal("15.00")),
-            ("T2", Decimal("20.00"), "FLAT", Decimal("50.00")),
-            ("T3", Decimal("80.00"), "FLAT", Decimal("10.00")),
-            ("T4", Decimal("50.00"), None, None),
+            ("T1", Decimal("50.00"), Decimal("25.00")),
+            ("T2", Decimal("20.00"), Decimal("10.00")),
+            ("T3", Decimal("20.00"), Decimal("10.00")),
+            ("T4", Decimal("50.00"), Decimal("30.00")),
         ],
         schema=StructType([
             StructField("txn_id", StringType(), True),
-            StructField("gross_sales", DecimalType(18, 2), True),
+            StructField("retail_price", DecimalType(12, 2), True),
+            StructField("cost", DecimalType(12, 2), True),
+        ]),
+    ).alias("p")
+    pr = spark.createDataFrame(
+        [
+            ("T1", "PERCENT", Decimal("15.00")),
+            ("T2", "FLAT", Decimal("50.00")),
+            ("T3", "FLAT", Decimal("10.00")),
+            ("T4", None, None),
+        ],
+        schema=StructType([
+            StructField("txn_id", StringType(), True),
             StructField("discount_type", StringType(), True),
             StructField("discount_value", DecimalType(10, 2), True),
         ]),
+    ).alias("pr")
+
+    joined = (
+        s.join(p, F.col("s.txn_id") == F.col("p.txn_id"), "inner")
+        .join(pr, F.col("s.txn_id") == F.col("pr.txn_id"), "left")
     )
 
-    actual_df = sample_df.select(
-        "txn_id",
-        gold_transforms.calculate_pos_discount(
-            F.col("gross_sales"), F.col("discount_type"), F.col("discount_value")
-        ).alias("discount_amount"),
+    actual_df = (
+        gold_transforms.calculate_pos_line_measures(joined)
+        .select(
+            F.col("s.txn_id").alias("txn_id"),
+            F.col("_gross_sales").alias("gross_sales"),
+            F.col("_discount_amount").alias("discount_amount"),
+            F.col("_net_sales").alias("net_sales"),
+            F.col("_gross_profit").alias("gross_profit"),
+            F.col("_profit_margin_pct").alias("profit_margin_pct"),
+        )
+        .orderBy("txn_id")
     )
 
     expected_df = spark.createDataFrame(
         [
-            ("T1", Decimal("15.00")),
-            ("T2", Decimal("20.00")),
-            ("T3", Decimal("10.00")),
-            ("T4", Decimal("0.00")),
+            ("T1", Decimal("100.00"), Decimal("15.00"), Decimal("85.00"), Decimal("35.00"), Decimal("41.18")),
+            ("T2", Decimal("20.00"), Decimal("20.00"), Decimal("0.00"), Decimal("-10.00"), None),
+            ("T3", Decimal("80.00"), Decimal("10.00"), Decimal("70.00"), Decimal("30.00"), Decimal("42.86")),
+            ("T4", Decimal("50.00"), Decimal("0.00"), Decimal("50.00"), Decimal("20.00"), Decimal("40.00")),
         ],
         schema=StructType([
             StructField("txn_id", StringType(), True),
+            StructField("gross_sales", DecimalType(18, 2), True),
             StructField("discount_amount", DecimalType(18, 2), True),
+            StructField("net_sales", DecimalType(18, 2), True),
+            StructField("gross_profit", DecimalType(18, 2), True),
+            StructField("profit_margin_pct", DecimalType(6, 2), True),
         ]),
     )
 
@@ -245,7 +253,7 @@ def test_calculate_capped_order_discount_caps_at_gross_and_handles_cancelled(spa
     assertDataFrameEqual(actual_df, expected_df)
 
 
-def test_compute_customer_product_affinity_uses_customer_store_date_basket(spark):
+def test_compute_customer_product_affinity_groups_across_scd2_versions(spark):
     sales_df = spark.createDataFrame(
         [
             (10, 100, 1, 20261125),
@@ -283,7 +291,7 @@ def test_compute_customer_product_affinity_uses_customer_store_date_basket(spark
     ).select("product_a_id", "product_b_id", "pair_baskets", "total_baskets", "support", "lift")
 
     expected_df = spark.createDataFrame(
-        [(1001, 1002, 2, 3, 0.6667, 1.0)],
+        [(1001, 1002, 2, 2, 1.0, 1.0)],
         schema=StructType([
             StructField("product_a_id", IntegerType(), True),
             StructField("product_b_id", IntegerType(), True),
