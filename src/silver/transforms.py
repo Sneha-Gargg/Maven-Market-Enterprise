@@ -2,6 +2,11 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
+
+def _safe_date(column: str, pattern: str):
+    """Parse source dates without throwing on invalid values on Spark 3.5+."""
+    return F.try_to_timestamp(F.trim(F.col(column)), F.lit(pattern)).cast("date")
+
 CUSTOMER_JSON_SCHEMA = """
     _id STRING, customer_id INT, first_name STRING, last_name STRING,
     email STRING, phone STRING, birthdate STRING, acct_open_date STRING,
@@ -88,8 +93,8 @@ def repair_calendar(df: DataFrame) -> DataFrame:
     return (
         df
         .withColumn("calendar_date", F.coalesce(
-            F.expr("try_to_date(trim(date), 'M/d/yyyy')"),
-            F.expr("try_to_date(trim(date), 'yyyy-MM-dd')")
+            _safe_date("date", "M/d/yyyy"),
+            _safe_date("date", "yyyy-MM-dd")
         ))
         .withColumn("date_key", F.date_format("calendar_date", "yyyyMMdd").cast("int"))
         .withColumn("year_clean", F.coalesce(F.expr("try_cast(trim(year) as int)"), F.year("calendar_date")))
@@ -163,12 +168,12 @@ def repair_stores(df: DataFrame) -> DataFrame:
         .withColumn("region_id_int", F.expr("try_cast(trim(region_id) as int)"))
         .withColumn("store_name_clean", F.trim("store_name"))
         .withColumn("first_opened_dt", F.coalesce(
-            F.expr("try_to_date(trim(first_opened_date), 'M/d/yyyy')"),
-            F.expr("try_to_date(trim(first_opened_date), 'yyyy-MM-dd')")
+            _safe_date("first_opened_date", "M/d/yyyy"),
+            _safe_date("first_opened_date", "yyyy-MM-dd")
         ))
         .withColumn("last_remodel_dt", F.coalesce(
-            F.expr("try_to_date(trim(last_remodel_date), 'M/d/yyyy')"),
-            F.expr("try_to_date(trim(last_remodel_date), 'yyyy-MM-dd')")
+            _safe_date("last_remodel_date", "M/d/yyyy"),
+            _safe_date("last_remodel_date", "yyyy-MM-dd")
         ))
         .withColumn("total_sqft_int", F.expr("try_cast(trim(total_sqft) as int)"))
         .withColumn("grocery_sqft_int", F.expr("try_cast(trim(grocery_sqft) as int)"))
@@ -197,8 +202,8 @@ def repair_promotions(df: DataFrame) -> DataFrame:
         .withColumn("promo_code_clean", F.upper(F.trim("promo_code")))
         .withColumn("discount_type_clean", F.upper(F.trim("discount_type")))
         .withColumn("discount_val_dec", F.expr("try_cast(trim(discount_value) as decimal(10,2))"))
-        .withColumn("start_dt", F.expr("try_to_date(trim(start_date), 'yyyy-MM-dd')"))
-        .withColumn("end_dt", F.expr("try_to_date(trim(end_date), 'yyyy-MM-dd')"))
+        .withColumn("start_dt", _safe_date("start_date", "yyyy-MM-dd"))
+        .withColumn("end_dt", _safe_date("end_date", "yyyy-MM-dd"))
         .withColumn("is_repaired", F.coalesce((F.col("promo_code_clean") != F.col("promo_code")) | (F.col("discount_type_clean") != F.col("discount_type")), F.lit(False)))
         .withColumn("_error_reasons", F.array_compact(F.array(
             F.when(F.col("promo_code_clean").isNull(), F.lit("NULL_PROMO_CODE")),
@@ -225,14 +230,14 @@ def parse_customers_stream(df: DataFrame) -> DataFrame:
             F.when(F.trim("p.email") == "", F.lit(None)).otherwise(F.lower(F.trim("p.email"))).alias("email"),
             F.trim("p.phone").alias("phone"),
             F.coalesce(
-                F.expr("try_to_date(trim(p.birthdate), 'MM/dd/yyyy')"),
-                F.expr("try_to_date(trim(p.birthdate), 'M/d/yyyy')"),
-                F.expr("try_to_date(trim(p.birthdate), 'yyyy-MM-dd')")
+                _safe_date("p.birthdate", "MM/dd/yyyy"),
+                _safe_date("p.birthdate", "M/d/yyyy"),
+                _safe_date("p.birthdate", "yyyy-MM-dd")
             ).alias("birthdate"),
             F.coalesce(
-                F.expr("try_to_date(trim(p.acct_open_date), 'MM/dd/yyyy')"),
-                F.expr("try_to_date(trim(p.acct_open_date), 'M/d/yyyy')"),
-                F.expr("try_to_date(trim(p.acct_open_date), 'yyyy-MM-dd')")
+                _safe_date("p.acct_open_date", "MM/dd/yyyy"),
+                _safe_date("p.acct_open_date", "M/d/yyyy"),
+                _safe_date("p.acct_open_date", "yyyy-MM-dd")
             ).alias("acct_open_date"),
             F.initcap(F.coalesce(F.trim("p.loyalty.tier"), F.lit("Normal"))).alias("loyalty_tier"),
             F.coalesce(F.col("p.loyalty.points"), F.lit(0)).alias("loyalty_points"),
@@ -354,12 +359,12 @@ def repair_transactions(df: DataFrame) -> DataFrame:
         df
         .withColumn("txn_id_clean", F.trim("transaction_id"))
         .withColumn("txn_dt", F.coalesce(
-            F.expr("try_to_date(trim(transaction_date), 'M/d/yyyy')"),
-            F.expr("try_to_date(trim(transaction_date), 'yyyy-MM-dd')")
+            _safe_date("transaction_date", "M/d/yyyy"),
+            _safe_date("transaction_date", "yyyy-MM-dd")
         ))
         .withColumn("stock_dt", F.coalesce(
-            F.expr("try_to_date(trim(stock_date), 'M/d/yyyy')"),
-            F.expr("try_to_date(trim(stock_date), 'yyyy-MM-dd')")
+            _safe_date("stock_date", "M/d/yyyy"),
+            _safe_date("stock_date", "yyyy-MM-dd")
         ))
         .withColumn("product_id_int", F.expr("try_cast(trim(product_id) as int)"))
         .withColumn("customer_id_int",
@@ -396,8 +401,8 @@ def repair_returns(df: DataFrame) -> DataFrame:
         df
         .withColumn("txn_id_clean", F.trim("transaction_id"))
         .withColumn("return_dt", F.coalesce(
-            F.expr("try_to_date(trim(return_date), 'M/d/yyyy')"),
-            F.expr("try_to_date(trim(return_date), 'yyyy-MM-dd')")
+            _safe_date("return_date", "M/d/yyyy"),
+            _safe_date("return_date", "yyyy-MM-dd")
         ))
         .withColumn("product_id_int", F.expr("try_cast(trim(product_id) as int)"))
         .withColumn("store_id_int", F.expr("try_cast(trim(store_id) as int)"))
