@@ -1,30 +1,31 @@
 # Validation record
 
-Prepared on 18 December 2026 for the supplied Azure Databricks workspace. This record concerns code preparation only.
-
-Credit-protection update: every job is now configured with zero concurrent runs and no queue; all target trigger presets and schedules are paused; pipeline continuous/development modes are both false. The three owner-supplied environment service principals are configured as workflow run identities. The current YAML and offline invariants passed the official CLI 1.32.0 schema check. These settings were not applied to the live workspace and no running resource was stopped.
+Checked on 18 December 2026 for workspace `7405611654917779`. The owner authorized DEV deployment after validation, with jobs disabled and TEST/PROD deferred. The attempt was partially successful; it is not a completed release.
 
 | Check | Result |
 | --- | --- |
-| Official CLI | Version 1.32.0 downloaded from its official release; schema exported locally |
-| Official JSON schema against all bundle YAML | Passed |
-| DEV effective configuration | 1 pipeline, 4 jobs, 8 dashboards |
-| TEST effective configuration | 1 pipeline, 5 jobs, 8 dashboards |
-| PROD effective configuration | 1 pipeline, 4 jobs, 8 dashboards |
-| Source paths, sync rules, widget names, dependencies and task values | Passed |
-| Environment catalogs/state and required TEST/PROD inputs | Passed static checks |
-| Paused schedules, zero-run/no-queue protection, supplied identities and validation-only workflow | Passed current static checks |
-| Python syntax | All 44 Python files passed parsing at the initial verification |
-| Quality decision | 7 local tests passed |
-| GitHub offline bundle/quality checks | Passed on code commit `022446d55839c11df8da92289e95241b09b537b6` |
-| Exported transformation suite | 50 passed in GitHub Actions; 46.11 seconds |
-| Authenticated strict DEV bundle validation | Blocked by absent Databricks authentication; no successful live validation claimed |
-| Databricks deploy/run/bind or source/security changes | Not performed |
+| Validated code commit | `d4c1097dcdec9c886eb1fbf00330c0ccd07d5c4e`, branch `dabs-demo` |
+| Official CLI | 1.32.0; official schema used for offline checks |
+| Offline bundle invariants | Passed, including paths, dependencies, task values, environment inputs and dashboard catalogs |
+| Effective configurations | DEV: 1 pipeline, 4 jobs, 8 dashboards; TEST: 1/5/8; PROD: 1/4/8 |
+| Credit protections | Zero job concurrency, no queue, PAUSED schedules/triggers, triggered non-development pipeline |
+| Exact commit CI | Both jobs passed: [run 50203913537](https://github.com/Sneha-Gargg/Maven-Market-Enterprise/actions/runs/50203913537) |
+| Quality / transformation tests | 7 / 50 passed; transformations tested on Python 3.11, Spark 3.5.3, Java 17 and NumPy 1.26.4 |
+| Authenticated strict DEV validation | Passed, exit 0 with no warnings |
+| Reviewed plan | 8 dashboard creates, 4 job creates, 1 existing pipeline update and corresponding ACLs; no delete/replace operations |
+| Pipeline adoption | Owning pipeline verified from table properties, backed up and bound to DEV bundle |
+| Deploy attempt | Exit 1: 40 files uploaded, 8 dashboards and their ACLs created, jobs/pipeline blocked by missing Service Principal User role |
+| Post-attempt job inventory | Empty; no jobs created or executed |
+| Post-attempt pipeline | IDLE; raw API spec exactly matches backup; latest completed update unchanged |
+| Post-attempt warehouse | STOPPED, Auto Stop 10 minutes; settings unchanged |
+| Sample table metadata | Bronze transactions, Silver customer SCD2 and Gold sales IDs, owners and owning pipeline IDs unchanged |
+| TEST/PROD deployment | Not performed |
+| Queries, live runtime tests, pipeline updates | Not executed by this work |
 
-The first CLI attempt identified a misplaced parameter, which was corrected before the complete official-schema check passed. Authentication is still required to resolve the current user and validate live workspace properties.
+Strict validation does not prove authorization to assign a run identity. The deployment API rejected assigning `sp_mm_dev_deployer`. The recorded role set grants Service Principal Manager only to the existing external-tenant identity; CLI user `anshmittal1323@gmail.com` needs the separate Service Principal User role. No principal roles, UC grants or secret ACLs were changed to bypass this failure.
 
-The earlier successful [validation-only GitHub run](https://github.com/Sneha-Gargg/Maven-Market-Enterprise/actions/runs/50196831120) tested code commit `022446d55839c11df8da92289e95241b09b537b6`. It passed both jobs: official-schema/configuration checks with the seven quality tests, and all 50 exported transformation tests on Python 3.11, Spark 3.5.3, Java 17 and NumPy 1.26.4. The credit-protection update changes configuration, the offline checker and documentation; the transformations and quality decision are unchanged. Live Databricks runtime/integration tests remain future checks.
+[DEV_DEPLOYMENT.md](DEV_DEPLOYMENT.md) records resource IDs, permission steps, safe retry and reversal constraints. Raw backups/evidence are retained locally under ignored `.databricks/predeploy-dev/`, including the original pipeline spec and ACL. They are not committed.
 
-CI found and helped resolve three compatibility issues: Spark 3.5's testing imports need NumPy below 2.0, `try_to_date` is unavailable on the selected baseline, and fallback single-digit date patterns need the explicit CORRECTED parser policy. Earlier failed runs remain in Actions as evidence; no failing test was removed or skipped to achieve the passing result.
+Metadata checks confirmed the DEV catalog, schemas, landing/checkpoint volumes, warehouse, secret scope and expected secret key names. No secret values were fetched. Runtime access remains unverified: effective catalog/landing grants for the DEV principal returned empty and the scope ACL did not include it. Source connectivity, compute entitlement/policy/quota, runtime tests, dashboard SQL, viewer security, latency and quality results require appropriate permissions and separately authorized execution. Operations tables created by the disabled bootstrap job are not yet present.
 
-Not verified live: compute entitlement/policy/quota, runtime identities, source/secret connectivity, existing pipeline ownership, warehouse access, UC policies, dashboard SQL and latency. No old workspace deployment state was imported.
+CI resolved compatibility issues in the original export: NumPy is pinned below 2.0 for Spark 3.5 tests, safe dates use `try_to_timestamp(...).cast("date")`, and the CORRECTED parser policy handles fallback formats. Earlier failed runs remain in Actions; no failing test was removed or skipped to obtain the passing result.

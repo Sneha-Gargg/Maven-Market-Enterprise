@@ -1,10 +1,10 @@
 ﻿# Maven Market Enterprise - DABs
 
-Prepared for workspace `7405611654917779` on branch `dabs-demo`. **Nothing has been deployed or run in Databricks.** Both schedules are paused. GitHub Actions performs offline validation and local Spark tests only.
+Prepared for workspace `7405611654917779` on branch `dabs-demo`. **DEV deployment is partially complete:** bundle files and eight dashboards were created; a missing Service Principal User role blocked job creation and the existing pipeline update. No jobs were created or run. The existing pipeline remains unchanged and idle, and the SQL warehouse is stopped. TEST and PROD were not deployed. See [the deployment record](docs/DEV_DEPLOYMENT.md) for the required permission and safe retry.
 
 **Azure $200 trial protection:** all jobs now have `max_concurrent_runs: 0` and queueing disabled, so new job runs are configured to be skipped, including manual starts. Every target defaults triggers to `PAUSED`. The pipeline is triggered-only with `development: false`. DEV uses explicit presets instead of development mode, which would override the zero-run limit in the pinned CLI. The checker rejects accidental re-enabling by default.
 
-These are repository settings, not an Azure spending cap. They have not been applied to the live workspace. Existing running compute, independent schedules and opening dashboards on the SQL warehouse are outside this pause; the warehouse and Azure storage can still incur charges separately. No warehouse settings or live runs were changed.
+These are repository settings, not an Azure spending cap. The protected jobs have not yet been created because of the permission failure. Direct pipeline updates, independent schedules and opening dashboards on the SQL warehouse are outside this pause; Azure storage can also incur charges separately. No warehouse settings were changed and no compute was started by this work.
 
 The bundle uses the current workspace's Python export. Its original project overview is retained in [docs/project-overview-export.md](docs/project-overview-export.md).
 

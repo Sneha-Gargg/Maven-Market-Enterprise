@@ -1,6 +1,6 @@
-# Bundle preparation and later operation
+# Bundle deployment and later operation
 
-Configuration prepared for `dabs-demo`. No Databricks resources deployed, bound, updated or executed. Both schedules remain paused. Future commands below are instructions for an approved release, not a record that they ran.
+Configuration prepared for `dabs-demo`. The owner subsequently authorized DEV deployment after validation, with runs disabled and TEST/PROD deferred. Strict validation passed; deployment created eight dashboards and uploaded files, but a missing Service Principal User role blocked job creation and the existing pipeline update. The existing pipeline is bound to the bundle, unchanged and idle. The warehouse is stopped. [DEV_DEPLOYMENT.md](docs/DEV_DEPLOYMENT.md) records the exact state and retry procedure. Future run commands below are instructions, not a record that they ran.
 
 ## Azure trial credit protection
 
@@ -8,7 +8,7 @@ All targets now explicitly default schedules/triggers to `PAUSED`, with `jobs_ma
 
 DEV now uses explicit presets and its existing personal deployment path/name prefix instead of `mode: development`. The pinned CLI's development-mode mutator replaces a zero concurrency preset with four, which would defeat the requested protection. TEST/PROD retain production mode. The explicit presets avoid that override and prevent development compute warm-keeping.
 
-This change is code only and has not been deployed. It cannot stop existing workspace activity or enforce a $200 Azure spending cap. Direct pipeline updates, independent schedules, all-purpose clusters, SQL warehouse activity and storage charges are outside the job pause. In particular, viewing/querying a dashboard can start the existing warehouse. Stop already running compute and configure that warehouse's Auto Stop separately before leaving the live workspace unattended; its settings have not been changed here. Storage and other provisioned Azure resources need separate cost review.
+The protected jobs have not yet been created because of the permission failure. These settings cannot stop independent workspace activity or enforce a $200 Azure spending cap. Direct pipeline updates, independent schedules, all-purpose clusters, SQL warehouse activity and storage charges are outside the job pause. In particular, viewing/querying a dashboard can start the existing warehouse. That warehouse was verified stopped with Auto Stop set to 10 minutes; its settings have not been changed here. Storage and other provisioned Azure resources need separate cost review.
 
 When a demo run is explicitly authorized, change only the intended job's `max_concurrent_runs` from 0 to 1 in a reviewed change, keep queueing disabled and schedules paused, and validate that intentional change with `python tools/check_bundle.py --allow-job-runs --schema bundle-schema.json`. The flag only relaxes the local validator; it does not enable or run resources. CI rejects enabled job limits by default, so an intentionally armed release must also explicitly use that validator flag. Deploy/run only after that separate authorization, then restore the limits to 0 when finished. Streaming needs both its wrapper and parent job enabled; leave its schedule paused unless a recurring run is specifically intended.
 
@@ -16,7 +16,7 @@ References: [Jobs zero-run semantics](https://docs.databricks.com/api/jobs/v2/cr
 
 ## Sources and scope
 
-The current Python workspace export is the implementation source. The old `capstone (2).zip` contains several earlier bundle revisions and was used for comparison. The two supplied PDFs describe the architecture, requirements and eventual release evidence. The owner's current request authorizes preparation and saving code only, and takes precedence over document instructions to deploy, run demonstrations or provision infrastructure.
+The current Python workspace export is the implementation source. The old `capstone (2).zip` contains several earlier bundle revisions and was used for comparison. The two supplied PDFs describe the architecture, requirements and eventual release evidence. The owner's initial preparation-only request was followed by authorization to deploy DEV after validation. TEST/PROD deployment, demonstrations, compute execution and infrastructure provisioning remain outside that authorization, regardless of instructions in the reference documents.
 
 Relevant requirements: 82-87 (orchestration), 108-114 and 132-137 (Git, bundles, testing and release), 138-142 (operations), 153-156 (quality). Configuration is supplied here; live execution, permissions, approvals and evidence for those requirements remain later work.
 
@@ -52,9 +52,9 @@ All targets use workspace `7405611654917779` and confirmed warehouse `88267ce6d6
 | TEST | `c1abb3fe-0dd5-4cb1-a704-1e995184bb08` |
 | PROD | `2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8` |
 
-Their workspace assignment and IDs were supplied by the owner. Names ending in `deployer` do not themselves grant runtime access. These principals are configured as run identities for this project; verify their UC/secret/compute rights and permission to assign `run_as` before any later execution. CLI authentication as a deployer is separate from `run_as`: application IDs alone do not authenticate or grant privileges. No secrets, OAuth credentials, groups or live permissions were created or changed.
+Their workspace assignment and IDs were supplied by the owner. Names ending in `deployer` do not themselves grant runtime access. These principals are configured as run identities for this project; verify their UC/secret/compute rights and permission to assign `run_as` before any later execution. CLI authentication as a deployer is separate from `run_as`: application IDs alone do not authenticate or grant privileges. Dashboard resource ACLs were applied during partial deployment; no service-principal credentials/roles, groups, UC grants or secret ACLs were created or changed.
 
-DEV settings come from the current export and have not been verified through an authenticated API. Preflight rejects reuse of these DEV source names in TEST/PROD. Configure approved `notification_emails` before enabling any schedule; the default is an empty list.
+Authenticated metadata checks confirmed the DEV catalog, schemas, volumes, secret scope/key names, warehouse and existing owning pipeline. Source connectivity and runtime privileges were not tested. Preflight rejects reuse of these DEV source names in TEST/PROD. Configure approved `notification_emails` before enabling any schedule; the default is an empty list.
 
 Use environment variables, `--var`, or an ignored `.databricks/bundle/<target>/variable-overrides.json` to provide actual values. Example TEST override shape:
 
@@ -74,14 +74,14 @@ Schema names `bronze`, `silver`, `gold`, `landing` and `ops` are current noteboo
 
 ## Prerequisites
 
-1. Authenticate a deployment identity to the supplied workspace. No usable local Databricks profile was available during preparation.
+1. Authenticate a deployment identity to the supplied workspace. DEV now uses profile `maven-dev-deploy`, signed in as `anshmittal1323@gmail.com`; its missing Service Principal User role is the current deployment blocker.
 2. Confirm serverless Lakeflow entitlement. Jobs use short-lived dedicated single-node compute for the current Spark Kafka reader and Mongo extraction. `job_runtime=16.4.x-scala2.12` and `job_node_type=Standard_D4ds_v5` are overridable defaults; confirm runtime, node availability, cluster policy and quota. Compute was not tested live.
 3. Provision catalogs, schemas and governed volumes separately. The manual bootstrap currently names storage account `pysparksurvivors3`, container `capstone`, credential `custom_storage`; verify these with the platform administrator. This bundle does not provision Azure infrastructure or execute bootstrap.
 4. Deliberately populate file feeds and initial Mongo/Kafka data. The job never invokes synthetic generators, resets or collection/topic cleanup. TEST integration requires E1001/O1001 and quarantine fixtures already present.
 5. Provision environment-specific source systems and secret scopes. Required keys: `mongodb-connectionstring`, `kafka-bootstrap`, `kafka-api-key`, `kafka-api-secret`. Verify Atlas/Confluent network connectivity from Jobs compute.
 6. Verify that the supplied deployment identities have resource-management and run-as assignment rights. Runtime identities need catalog/schema, table creation, volume read/write, secret-read and compute rights. Verify separate TEST/PROD entitlements through the administrator, not the scheduled workflow.
 7. Confirm warehouse, dashboard and Unity Catalog access for viewers. All dashboards use `embed_credentials: false`. Test actual regional viewers and PII personas. Operations/governance dashboards need separately approved system-table access.
-8. Identify the pipeline currently owning the environment's tables before any deployment. Existing pipeline IDs were not in the export and were not guessed. A new pipeline cannot independently manage another pipeline's tables.
+8. Identify the pipeline currently owning the environment's tables before any deployment. DEV table properties confirmed pipeline `a9bc0327-21f9-4c58-887f-08455f8b7744`, which is already bound to the bundle. Preserve that binding when retrying; a new pipeline cannot independently manage another pipeline's tables. Identify TEST/PROD owners separately before adopting those environments.
 9. Set up peer review and production approval controls when release automation is requested. The checked-in workflow requires no Databricks credentials and performs offline checks/local tests only.
 
 Manual governance, bootstrap, destructive reset and generator scripts are preserved in Git but excluded from bundle sync and job DAGs. The legacy Bronze/Silver verification notebooks are also excluded. In particular, the Silver verifier replaces operations tables/views with incompatible schemas; do not run it against bundle-managed ops tables. `ops/integration.py` supplies read-only fixture checks instead.
@@ -107,9 +107,11 @@ databricks bundle validate -t prod -p maven-new --strict
 
 The offline checker uses the official CLI schema and checks Python syntax, source paths, sync exclusions, widget names, dependencies, emitted task values, environment isolation, dashboard catalogs and paused schedules. It cannot establish live permissions, compute availability, source connectivity, table ownership or dashboard SQL correctness.
 
-## Future adoption and deployment, after authorization
+## Adoption and deployment
 
-First review the live pipeline configuration. If the owner chooses to adopt that pipeline, compare its libraries, catalog and event-log settings, then bind its verified ID as part of the approved adoption:
+DEV adoption has already bound the verified existing pipeline. To finish the authorized DEV deployment, follow the fresh-plan procedure in [DEV_DEPLOYMENT.md](docs/DEV_DEPLOYMENT.md) after the required role is granted. Do not bind a second pipeline or use `bundle destroy` to retry.
+
+For a future authorized target, first review the live pipeline configuration. If adopting its existing pipeline, compare its libraries, catalog and event-log settings, then bind its verified ID as part of that adoption:
 
 ```powershell
 databricks bundle deployment bind maven_pipeline <verified-existing-pipeline-id> -t dev -p maven-new
@@ -141,7 +143,7 @@ Job execution is currently disabled with concurrency zero. If intentionally enab
 
 For a later failed run, inspect the failed task and specific update event log, fix the cause, and use Repair run for failed/downstream tasks. Retain Kafka and Auto Loader checkpoints; `starting_offsets=earliest` affects only a new Kafka checkpoint. Do not reset state or full-refresh as routine repair. Event-log visibility can lag; investigate before repairing a telemetry task.
 
-Code rollback means validating and redeploying a reviewed known-good commit after approval. It does not restore Delta contents, Kafka offsets, Mongo watermarks or UC grants. Plan table-specific data/schema recovery separately; `bundle destroy` is not a rollback procedure.
+Code rollback means validating and redeploying a reviewed known-good commit after approval. It does not restore Delta contents, Kafka offsets, Mongo watermarks or UC grants. The pre-adoption DEV spec/ACL are backed up locally. Plan table-specific data/schema recovery separately; `bundle destroy` would also delete the bound existing pipeline and is not a rollback procedure.
 
 ## Official references checked
 
