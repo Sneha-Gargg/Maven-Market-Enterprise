@@ -1,10 +1,10 @@
 ﻿# Maven Market Enterprise - DABs
 
-**DEV is deployed; controlled execution is in progress under the owner's follow-up request.** The DEV refresh is being repaired after an Azure VM capacity failure; TEST deployment and integration execution are being prepared. Schedules remain paused and new-run limits return to zero immediately after each authorized submission. PROD remains undeployed. See [current execution evidence](docs/EXECUTION.md) and [the initial paused deployment/reversal record](docs/DEV_DEPLOYMENT.md). Code is saved on `dabs-demo`; CI performs offline validation and local Spark tests only.
+**DEV and TEST are deployed and their controlled refreshes passed.** All 48 medallion objects in each environment passed verification; TEST's Silver/Gold fixture and quarantine integration checks passed. All nine jobs have new starts disabled, all four schedules are PAUSED, both job clusters are TERMINATED, both pipelines are IDLE and the SQL warehouse is STOPPED. PROD remains undeployed. See [run links and verification evidence](docs/EXECUTION.md). Code is saved on `dabs-demo`; CI performs offline validation and local Spark tests only.
 
 **Azure $200 trial protection:** all jobs now have `max_concurrent_runs: 0` and queueing disabled, so new job runs are configured to be skipped, including manual starts. Every target defaults triggers to `PAUSED`. The pipeline is triggered-only with non-development target presets. DEV uses explicit presets instead of development mode, which would override the zero-run limit in the pinned CLI. The checker rejects accidental re-enabling by default.
 
-These settings are applied to DEV; they are not an Azure spending cap. All four deployed jobs were verified with zero concurrency and queueing disabled. Direct pipeline updates, independent schedules and opening dashboards on the SQL warehouse are outside this pause; Azure storage can also incur charges separately. The warehouse's existing 10-minute Auto Stop was verified and its settings were unchanged.
+These settings are applied to DEV and TEST; they are not an Azure spending cap. All nine deployed jobs were verified with zero concurrency and queueing disabled after the authorized runs. Direct pipeline updates, independent schedules and opening dashboards on the SQL warehouse are outside this pause; Azure storage can also incur charges separately. The warehouse's existing 10-minute Auto Stop was verified and its settings were unchanged.
 
 The bundle uses the current workspace's Python export. Its original project overview is retained in [docs/project-overview-export.md](docs/project-overview-export.md).
 
@@ -49,4 +49,4 @@ python -m unittest discover -s checks -v
 
 Transformation tests additionally need Java, Python 3.11 and [requirements-ci.txt](requirements-ci.txt). The validation workflow supplies that environment.
 
-Read [DAB_GUIDE.md](DAB_GUIDE.md) for required TEST/PROD inputs, resource keys, authentication, existing-pipeline ownership and later deployment. [docs/VALIDATION.md](docs/VALIDATION.md) records checks and their limits. There is no deployment workflow.
+Read [DAB_GUIDE.md](DAB_GUIDE.md) for environment settings, resource keys, authentication, pipeline ownership and later deployment. [docs/VALIDATION.md](docs/VALIDATION.md) records the initial release checks; [docs/EXECUTION.md](docs/EXECUTION.md) records both successful runs and cleanup. There is no deployment workflow.

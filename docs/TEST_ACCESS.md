@@ -1,5 +1,7 @@
 # TEST execution access
 
+Status: the owner granted catalog authority to the CLI Gmail account; the reviewed grants below were applied directly to the TEST principal. Its refresh and integration checks completed successfully. Both principals have READ on the existing shared Key Vault scope and CAN_USE on the restricted single-node policy. See [EXECUTION.md](EXECUTION.md) for run evidence and the restored pause/compute state.
+
 For the authorized TEST deployment, one refresh and integration testing, grant only service principal **sp_mm_test_deployer**, application ID **c1abb3fe-0dd5-4cb1-a704-1e995184bb08**, the following access. The catalog and volumes already exist. The CLI Gmail user currently has metadata-read rights only on TEST, so its catalog owner must apply these grants.
 
 | Object | Privileges |

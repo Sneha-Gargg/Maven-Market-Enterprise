@@ -2,7 +2,7 @@
 
 The initial paused DEV deployment completed on 18 December 2026. Four jobs, eight dashboards and the adopted existing pipeline are bundle-managed. At that point, all starts were disabled, schedules PAUSED, pipeline IDLE and warehouse STOPPED; no compute had been started. The DEV principal became the run identity and owner of the same 48 published table IDs, while the pipeline resource retained its original human owner. [DEV_DEPLOYMENT.md](docs/DEV_DEPLOYMENT.md) records that release and reversal; [DEV_ACCESS.md](docs/DEV_ACCESS.md) records its grants. The subsequent execution request and current results are tracked below.
 
-The owner then authorized one controlled DEV refresh/table verification and TEST deployment/refresh/integration testing. [EXECUTION.md](docs/EXECUTION.md) tracks that subsequent work and actual run results. TEST explicitly shares the existing connection-secret scope because the owner has one Key Vault; Mongo database, topics, catalog and storage remain separate. This exception is opt-in for TEST and does not apply to PROD.
+The owner then authorized one controlled DEV refresh/table verification and TEST deployment/refresh/integration testing. Both parent runs completed SUCCESS; all 96 medallion objects and TEST integration assertions passed. Additional starts are disabled, schedules paused, job clusters terminated, pipelines idle and the warehouse stopped. [EXECUTION.md](docs/EXECUTION.md) records run links, measured quality rates and cleanup. TEST explicitly shares the existing connection-secret scope because the owner has one Key Vault; Mongo database, topics, catalog and storage remain separate. This exception is opt-in for TEST and does not apply to PROD.
 
 ## Azure trial credit protection
 
@@ -14,13 +14,15 @@ All four deployed jobs were verified with zero concurrency and no queue. These s
 
 When a demo run is explicitly authorized, change only the intended job's `max_concurrent_runs` from 0 to 1 in a reviewed change, keep queueing disabled and schedules paused, and validate that intentional change with `python tools/check_bundle.py --allow-job-runs --schema bundle-schema.json`. The flag only relaxes the local validator; it does not enable or run resources. CI rejects enabled job limits by default, so an intentionally armed release must also explicitly use that validator flag. Deploy/run only after that separate authorization, then restore the limits to 0 when finished. Streaming needs both its wrapper and parent job enabled; leave its schedule paused unless a recurring run is specifically intended.
 
+For these authorized one-time runs, the operator kept Git defaults at zero, briefly armed only the selected parent through the Jobs API, submitted with an idempotency token and one-hour timeout, then immediately restored concurrency zero. After completion its original configured timeout was restored. DEV's infrastructure failure was repaired within the same parent run; another DEV processing run was not submitted. Keep a persisted submission record when using this method.
+
 References: [Jobs zero-run semantics](https://docs.databricks.com/api/jobs/v2/create-job), [bundle presets and overrides](https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes), [pinned CLI development defaults](https://github.com/databricks/cli/blob/v1.32.0/bundle/config/mutator/resourcemutator/apply_target_mode.go), and [SQL warehouse Auto Stop and idle charges](https://learn.microsoft.com/en-us/azure/databricks/compute/sql-warehouse/create#configure-sql-warehouse-settings).
 
 ## Sources and scope
 
-The current Python workspace export is the implementation source. The old `capstone (2).zip` contains several earlier bundle revisions and was used for comparison. The two supplied PDFs describe the architecture, requirements and eventual release evidence. The owner's initial preparation-only request was followed by authorization to deploy DEV after validation. TEST/PROD deployment, demonstrations, compute execution and infrastructure provisioning remain outside that authorization, regardless of instructions in the reference documents.
+The current Python workspace export is the implementation source. The old `capstone (2).zip` contains several earlier bundle revisions and was used for comparison. The two PDFs describe architecture, requirements and eventual release evidence. The owner's initial preparation-only request was followed by DEV deployment authorization and then explicit authorization for controlled DEV/TEST execution and integration testing. Only those requested stages were executed. PROD deployment and other document-directed demonstrations/provisioning remain outside scope.
 
-Relevant requirements: 82-87 (orchestration), 108-114 and 132-137 (Git, bundles, testing and release), 138-142 (operations), 153-156 (quality). Configuration is supplied here; live execution, permissions, approvals and evidence for those requirements remain later work.
+Relevant requirements: 82-87 (orchestration), 108-114 and 132-137 (Git, bundles, testing and release), 138-142 (operations), 153-156 (quality). DEV/TEST functional execution evidence is linked above. Production promotion, viewer-persona security checks and sustained performance/SLO evidence remain separate work.
 
 ## Resources
 
@@ -54,18 +56,18 @@ All targets use workspace `7405611654917779` and confirmed warehouse `88267ce6d6
 | TEST | `c1abb3fe-0dd5-4cb1-a704-1e995184bb08` |
 | PROD | `2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8` |
 
-Their workspace assignment and IDs were supplied by the owner. Names ending in `deployer` do not themselves grant runtime access. CLI deployment authentication is separate from `run_as`: application IDs alone do not authenticate or grant privileges. The owner granted the CLI Gmail user Service Principal User on the DEV principal and approved its UC access/ownership migration. The approved direct grants and resource ACLs were applied; no service-principal credentials or secret ACLs were created. The owner also granted full DEV catalog access to `account users`; that broader group grant was preserved and is recorded in [DEV_ACCESS.md](docs/DEV_ACCESS.md). Runtime secrets, connectivity and compute permissions still require review before any execution.
+Their workspace assignment and IDs were supplied by the owner. Names ending in `deployer` do not themselves grant runtime access. CLI deployment authentication is separate from `run_as`: application IDs alone do not authenticate or grant privileges. The owner granted the CLI Gmail user Service Principal User on DEV and TEST, and approved the required UC access. Direct grants, resource ACLs, READ on the existing secret scope and CAN_USE on the restricted Jobs policy were applied for the authorized runs; no service-principal credentials or secret values were created. Both environments exercised Mongo/Kafka connectivity successfully. The owner's broader DEV `account users` grant was preserved; see [DEV_ACCESS.md](docs/DEV_ACCESS.md). Future source/identity/compute changes require their own access review.
 
 Authenticated metadata checks confirmed catalogs, schemas, volumes, secret scope/key names, warehouse and existing owning pipeline. Live results are recorded separately. Preflight rejects reuse of DEV database/topic names in TEST/PROD; the shared connection scope requires the explicit TEST flag. Configure approved `notification_emails` before enabling any schedule; the default is an empty list.
 
-Use environment variables, `--var`, or an ignored `.databricks/bundle/<target>/variable-overrides.json` to provide actual values. Example TEST override shape:
+TEST's reviewed fixture destinations are configured in the bundle and guarded by its initializer. PROD still requires actual source inputs through environment variables, `--var`, or an ignored `.databricks/bundle/<target>/variable-overrides.json`. Example PROD override shape:
 
 ```json
 {
-  "secret_scope": "<existing-test-scope>",
-  "mongo_db": "<existing-test-database>",
-  "topic_orders": "<existing-test-order-topic>",
-  "topic_inventory": "<existing-test-inventory-topic>",
+  "secret_scope": "<existing-prod-scope>",
+  "mongo_db": "<existing-prod-database>",
+  "topic_orders": "<existing-prod-order-topic>",
+  "topic_inventory": "<existing-prod-inventory-topic>",
   "notification_emails": ["<approved-recipient>"]
 }
 ```

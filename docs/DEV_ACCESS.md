@@ -1,8 +1,10 @@
 # DEV pipeline access record
 
+This records access for the initial paused deployment. Later authorized execution added READ on the shared connection-secret scope and CAN_USE on the restricted Jobs policy; both DEV and TEST runs passed. See [EXECUTION.md](EXECUTION.md) for the current results and protected end state.
+
 Approved and applied on 18 December 2026. `anshmittal1323@gmail.com` has Service Principal User on `sp_mm_dev_deployer`. The owner confirmed the following UC grants and published-table ownership migration. Seven additive metadata API updates applied the reviewed privileges directly to the DEV principal; no SQL or compute was started.
 
-The owner-applied catalog grant also gave the broad `account users` group ALL PRIVILEGES, MANAGE, EXTERNAL USE SCHEMA and READ METADATA on `maven_dev`, inherited by its schemas/objects. This exceeds the principal-specific request below and was preserved. Direct DEV-principal grants are present independently. Any narrowing of that group grant needs a separate access review; no group grant was revoked during deployment.
+The owner-applied catalog grant also gave the broad `account users` group ALL PRIVILEGES, MANAGE, EXTERNAL USE SCHEMA and READ METADATA on `maven_dev`, inherited by its schemas/objects. This exceeds the principal-specific request below and was preserved. Direct DEV-principal grants are present independently; DEV ingestion's volume-write access currently also uses that inherited grant. Before narrowing the group grant, review explicit runtime/viewer rights, including READ/WRITE on landing/checkpoint volumes. No group grant was revoked during this work.
 
 Grantee: **`sp_mm_dev_deployer`**, application ID **`e231da3c-411f-4e1a-81e7-21eb07daddf2`**. These grants belong to the service principal, not the human deployment user. Scope is the existing DEV project only.
 
@@ -22,7 +24,7 @@ Usage and creation privileges allow publishing the current streaming-table/mater
 
 The authorized run-identity migration reassigned all 48 published tables to the DEV principal; their table IDs and owning pipeline ID were verified unchanged. The pipeline resource itself retains its original human owner. Original table owners and pipeline configuration are backed up in ignored `.databricks/predeploy-dev/`. Reversal needs a reviewed restoration of the run identity/ownership as well as code/configuration; redeploying source alone does not reverse grants.
 
-All four deployed jobs are disabled (`max_concurrent_runs: 0`, queue disabled), both schedules are PAUSED, the updated pipeline is IDLE and the warehouse is STOPPED. No job or pipeline update was executed. The final deployment exited successfully and a fresh plan has no remaining changes.
+At completion of the initial deployment, the four jobs were disabled, both schedules PAUSED, pipeline IDLE and warehouse STOPPED, with no runtime execution yet. Subsequent controlled DEV/TEST runs succeeded and returned to that protected state, with nine total deployed jobs and four paused schedules. See the execution record for current evidence.
 
 ## Reference: apply through Catalog Explorer
 
