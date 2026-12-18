@@ -1,20 +1,28 @@
 # DEV deployment record
 
-18 December 2026. Source release: `d4c1097dcdec9c886eb1fbf00330c0ccd07d5c4e` on `dabs-demo`. Workspace: `7405611654917779`. Status: **partial deployment, blocked by the DEV runtime principal's Unity Catalog privileges**. TEST and PROD were not deployed.
+**Complete, with all job runs disabled.** Deployed on 18 December 2026 to workspace `7405611654917779` from release `e90258912e356845176506d5ab3b7d8729f992bd`, branch `dabs-demo`. TEST and PROD were not deployed.
 
-Authenticated strict validation and the exact commit's GitHub checks passed. The existing idle pipeline was backed up and bound to the DEV bundle, avoiding a second pipeline competing for its tables. The reviewed plan contained no deletion or replacement. Deployment used the saved plan and `--fail-on-active-runs`.
+The final deploy exited 0. A fresh post-deployment plan reports all 26 resource/permission entries unchanged: four jobs, eight dashboards, one adopted pipeline and their ACLs. Authenticated strict validation passed without warnings. Both CI jobs passed for this exact release: [run 50221581059](https://github.com/Sneha-Gargg/Maven-Market-Enterprise/actions/runs/50221581059).
 
-The first attempt uploaded 40 files and created eight dashboards with their permissions. API 403 errors blocked jobs and the pipeline update because the deployment user lacked Service Principal User on `sp_mm_dev_deployer`.
+No job, pipeline update or SQL query was started by this work. No compute was started to validate deployment. Runtime/source connectivity, live data-quality results and dashboard SQL remain untested.
 
-The owner granted that role to the exact CLI user, and effective use of the DEV principal was verified. Strict validation and source CI were checked again; only documentation differs from the tested source commit. A fresh plan preserved all IDs and zero-run settings. Its application created the smoke-test and unit-test jobs with their ACLs and updated the eight existing dashboard definitions. It then failed with `Principal 'sp_mm_dev_deployer' does not have USE CATALOG on Catalog 'maven_dev'`. The pipeline spec and ACL updates did not apply; dependent refresh/streaming jobs were not created. No job, pipeline update or SQL query was started by this work.
+## Deployed resources and pause verification
 
-## Existing managed pipeline
+| Resource key | ID | Verified state |
+| --- | --- | --- |
+| `maven_pipeline` | `a9bc0327-21f9-4c58-887f-08455f8b7744` | Existing ID retained, IDLE, triggered serverless configuration |
+| `maven_job` | `951827335574476` | Concurrency 0, queue disabled, daily schedule PAUSED |
+| `streaming_job` | `507708021437136` | Concurrency 0, queue disabled, 5-minute schedule PAUSED |
+| `smoke_test` | `29877263190265` | Concurrency 0, queue disabled, no schedule |
+| `unit_tests` | `274789171950925` | Concurrency 0, queue disabled, no schedule |
 
-`maven_pipeline` is bound to existing pipeline [`a9bc0327-21f9-4c58-887f-08455f8b7744`](https://adb-7405611654917779.19.azuredatabricks.net/pipelines/a9bc0327-21f9-4c58-887f-08455f8b7744), currently named `maven_medallion_pipeline`, state `IDLE`. Its raw API specification exactly matches its pre-deployment backup. Its run identity remains the original external-tenant user, and its latest completed update is still `d3c19b54-b119-4138-a316-3ac73171062e`. Binding does not mean the planned code/configuration update succeeded.
+All four jobs use `sp_mm_dev_deployer` (`e231da3c-411f-4e1a-81e7-21eb07daddf2`) as their run identity. Each job has no run history. The refresh task references the existing pipeline ID; the streaming wrapper references the deployed refresh job ID. The workspace active-job-run inventory is empty.
 
-## Created DEV dashboards
+The pipeline has the same run identity, `continuous: false`, and non-development target presets. Its latest update remains the pre-deployment completed update `d3c19b54-b119-4138-a316-3ac73171062e`. The original pipeline resource owner, `anshmittal1323_gmail.com#ext#@anshmittal1323gmail.onmicrosoft.com`, is explicitly preserved in DEV configuration. The DEV principal and CLI Gmail user have CAN_MANAGE on that resource. Preserving this owner avoids requiring metastore-admin privileges merely to adopt the pipeline.
 
-These are resource records; dashboard queries were not executed or validated. Opening a dashboard can start its warehouse, so use metadata APIs for verification while preserving trial credit.
+The authorized run-identity migration reassigned the 48 published tables to the DEV principal. All 48 table IDs and their owning pipeline ID were verified unchanged. This was a metadata ownership change; no pipeline data-processing update was run.
+
+## Dashboards
 
 | Resource key | Dashboard ID |
 | --- | --- |
@@ -27,44 +35,24 @@ These are resource records; dashboard queries were not executed or validated. Op
 | `governance_security` | `01f1fa85305a1ff9823e3bcb7225b168` |
 | `cost_monitoring` | `01f1fa853132112f862f0714237b37b5` |
 
-All eight use warehouse `88267ce6d68e6365`, catalog `maven_dev` and viewer credentials. The warehouse remains `STOPPED`, with Auto Stop at 10 minutes; its settings were not changed.
+All eight use catalog `maven_dev`, viewer credentials and warehouse `88267ce6d68e6365`. The warehouse is STOPPED with its existing 10-minute Auto Stop; its settings were unchanged. Dashboard queries were not executed. Opening/querying a dashboard can start that warehouse, independently of the job pause.
 
-## Created DEV jobs
+## Access and remaining execution prerequisites
 
-| Resource key | Job ID | Verified settings |
-| --- | --- | --- |
-| `smoke_test` | `29877263190265` | Concurrency 0, queue disabled, DEV service-principal run identity |
-| `unit_tests` | `274789171950925` | Concurrency 0, queue disabled, DEV service-principal run identity |
+The owner granted Service Principal User to CLI user `anshmittal1323@gmail.com` and approved the principal's UC grants and table-ownership migration. Seven additive metadata API updates applied the reviewed principal-specific grants. Uploaded bundle code is accessible to that principal. [DEV_ACCESS.md](DEV_ACCESS.md) records the privileges and the broader owner-applied `account users` catalog grant, which was preserved.
 
-Neither job was run. Both have no schedule. `maven_job` and `streaming_job` still have no IDs because their pipeline dependency failed. The workspace active-run inventory is empty.
+Before any future execution, separately review secret-read access, write access to landing/checkpoint volumes, compute entitlement/policy/quota, Mongo/Kafka connectivity, notification recipients and telemetry access. The ops bootstrap and all live tests remain unexecuted. The pause is not an Azure spending cap; independent compute, direct pipeline starts, warehouse queries and storage have separate costs.
 
-## Identity permission resolved; catalog access required
+## Future changes
 
-The owner granted **Service Principal User** on DEV principal `sp_mm_dev_deployer` (application ID `e231da3c-411f-4e1a-81e7-21eb07daddf2`) to CLI user **`anshmittal1323@gmail.com`**. Effective principal use is now verified. This role permits assigning the DEV run identity; it does not supply data access or start a run.
-
-The Gmail and external-tenant usernames are separate Databricks identities. Preserve the existing grants. No TEST/PROD role grant is required. The remaining request is [DEV_ACCESS.md](DEV_ACCESS.md): project-scoped UC grants to the runtime service principal, applied by a catalog owner. Uploaded code access is already present. The request also explains the published-table ownership change made by migrating the pipeline run identity.
-
-Service-principal roles apply at account level. Manager does not imply User. See [Databricks role documentation](https://docs.databricks.com/aws/en/security/auth/access-control/service-principal-acl). Resource `CAN_MANAGE` does not replace this identity role. No principal role, UC grant or secret ACL was changed to bypass the failure.
-
-## Resume the authorized DEV deployment
-
-Keep existing bundle state and the pipeline binding. After the UC grants are applied and the identity/ownership migration is confirmed, verify effective privileges, validate again and generate a **fresh** plan because the retry changed state. Do not reuse either prior plan.
-
-```powershell
-databricks bundle validate -t dev -p maven-dev-deploy --strict
-databricks bundle plan -t dev -p maven-dev-deploy --output json > .databricks/predeploy-dev/dev-retry-plan.json
-# Review: same dashboard IDs and pipeline ID, no deletes/replacements, job limits zero.
-databricks bundle deploy -t dev -p maven-dev-deploy --plan .databricks/predeploy-dev/dev-retry-plan.json --fail-on-active-runs
-```
-
-Preserve zero-run limits, disabled queues and PAUSED schedules. Verify live job settings through metadata APIs, the unchanged latest pipeline update and the stopped warehouse. Do not start a job, pipeline update or dashboard query to test deployment. Runtime UC/secret access and source connectivity remain prerequisites before future execution.
+Preserve bundle state and the existing pipeline binding. For a later reviewed release, validate, generate and review a fresh DEV plan, then deploy with `--fail-on-active-runs`. Keep all zero concurrency limits, disabled queues and PAUSED schedules unless a separate run is explicitly authorized. Deployment is manual; GitHub Actions validates code and runs local Spark tests only.
 
 ## Reversal and recovery
 
-Original pipeline spec/ACL and API evidence are backed up locally under ignored `.databricks/predeploy-dev/`. Retain them and bundle state. Original notebooks were not overwritten; uploaded bundle files occupy a separate `.bundle/.../dev/files` path.
+Original pipeline spec/ACL, all 48 original table owners, pre-grant permission responses and deployment evidence are retained locally under ignored `.databricks/predeploy-dev/`. Raw evidence is not committed to Git. Original workspace notebooks were not overwritten; bundle files occupy a separate `.bundle/.../dev/files` path.
 
-**Do not run `bundle destroy` to undo the attempt:** the existing pipeline is bound and would be a deletion target. Destroy removes managed resources; it is not code rollback. Unbinding removes the management association but does not restore configuration or data.
+**Do not use `bundle destroy` as rollback:** it would delete the bound pre-existing pipeline as well as the created jobs/dashboards. Unbinding only removes the management association; it does not restore settings or ownership.
 
-At this partial state, no applied pipeline configuration needs restoring. If abandonment is requested, separately review removal of the eight created dashboards, two disabled test jobs and uploaded files, and detach the existing pipeline from state while preserving it. Cleanup was not performed because the owner authorized completing DEV deployment.
+For a future code regression, this release is the first fully deployed bundle baseline. Review and redeploy a known-good commit after validation and plan review. Code rollback does not undo Delta writes, source offsets, checkpoints, UC grants or ownership changes.
 
-After a successful future deployment, rollback requires a reviewed prior release or restoration from the pre-adoption backup. It does not undo Delta writes, source offsets, checkpoints or UC grants. No such data changes occurred during this attempt.
+To undo this adoption, have an authorized owner review restoration of the pre-adoption pipeline specification, run identity, table ownership and ACL from the backups. Verify those restorations before detaching the existing pipeline from bundle state. Separately review removal of only the four created jobs, eight created dashboards and uploaded bundle files. Review direct-principal and owner-applied group grants independently; deleting bundle resources does not revoke them. No reversal or cleanup was executed during this deployment.

@@ -51,6 +51,9 @@ variables:
   job_node_type:
     description: Azure classic Jobs node type; confirm availability and cluster policy before deploying.
     default: Standard_D4ds_v5
+  job_compute_policy_id:
+    description: Existing workspace policy limiting capstone Jobs to one D4ds_v5 node and DBR 16.4.
+    default: "0003266E449FB261"
   notification_emails:
     description: Optional failure recipients; configure before enabling a production schedule.
     type: complex
@@ -111,6 +114,8 @@ targets:
       service_principal_name: ${var.runtime_sp}
     permissions:
       - service_principal_name: ${var.runtime_sp}
+        level: CAN_MANAGE
+      - user_name: ${workspace.current_user.userName}
         level: CAN_MANAGE
 
   prod:

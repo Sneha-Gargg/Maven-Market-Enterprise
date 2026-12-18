@@ -1,6 +1,8 @@
-# DEV pipeline access request
+# DEV pipeline access record
 
-The deployment identity role is now fixed: `anshmittal1323@gmail.com` has Service Principal User on `sp_mm_dev_deployer`. The next deployment API gate is Unity Catalog: the runtime principal has no effective privileges on the DEV catalog or its project schemas. Databricks rejected the pipeline update with `Principal 'sp_mm_dev_deployer' does not have USE CATALOG on Catalog 'maven_dev'`.
+Approved and applied on 18 December 2026. `anshmittal1323@gmail.com` has Service Principal User on `sp_mm_dev_deployer`. The owner confirmed the following UC grants and published-table ownership migration. Seven additive metadata API updates applied the reviewed privileges directly to the DEV principal; no SQL or compute was started.
+
+The owner-applied catalog grant also gave the broad `account users` group ALL PRIVILEGES, MANAGE, EXTERNAL USE SCHEMA and READ METADATA on `maven_dev`, inherited by its schemas/objects. This exceeds the principal-specific request below and was preserved. Direct DEV-principal grants are present independently. Any narrowing of that group grant needs a separate access review; no group grant was revoked during deployment.
 
 Grantee: **`sp_mm_dev_deployer`**, application ID **`e231da3c-411f-4e1a-81e7-21eb07daddf2`**. These grants belong to the service principal, not the human deployment user. Scope is the existing DEV project only.
 
@@ -18,13 +20,13 @@ Grantee: **`sp_mm_dev_deployer`**, application ID **`e231da3c-411f-4e1a-81e7-21e
 
 Usage and creation privileges allow publishing the current streaming-table/materialized-view graph; SELECT and MODIFY cover existing project tables used or updated by the adopted pipeline. Schema grants inherit to current and future tables in that schema. The landing volume is read-only for this request. All schemas already exist, so CREATE SCHEMA is unnecessary. This request does not include metastore administration, MANAGE, ALL PRIVILEGES, TEST/PROD access or source credentials.
 
-Changing the existing pipeline's run identity to this service principal also reassigns the ownership of its published Unity Catalog tables to that principal. This is part of the requested pipeline identity migration, even while updates remain stopped. Original table owners and the pipeline configuration are backed up in ignored `.databricks/predeploy-dev/`. Reversing this migration needs a reviewed restoration of the run identity/ownership as well as code/configuration; redeploying source alone does not reverse grants.
+The authorized run-identity migration reassigned all 48 published tables to the DEV principal; their table IDs and owning pipeline ID were verified unchanged. The pipeline resource itself retains its original human owner. Original table owners and pipeline configuration are backed up in ignored `.databricks/predeploy-dev/`. Reversal needs a reviewed restoration of the run identity/ownership as well as code/configuration; redeploying source alone does not reverse grants.
 
-The two created jobs remain disabled (`max_concurrent_runs: 0`, queue disabled), the pipeline is still IDLE with its original spec, and the warehouse is STOPPED. Applying grants does not run them. The bundle will keep all job starts disabled and both schedules PAUSED after deployment.
+All four deployed jobs are disabled (`max_concurrent_runs: 0`, queue disabled), both schedules are PAUSED, the updated pipeline is IDLE and the warehouse is STOPPED. No job or pipeline update was executed. The final deployment exited successfully and a fresh plan has no remaining changes.
 
-## Apply through Catalog Explorer
+## Reference: apply through Catalog Explorer
 
-Sign in as the catalog/schema owner or another identity allowed to grant these privileges. The recorded owner is `anshmittal1323_gmail.com#ext#@anshmittal1323gmail.onmicrosoft.com`; the CLI's Gmail user currently has metadata-read access only.
+The grants above are already applied. For later reviewed changes, use the catalog/schema owner or another identity allowed to grant privileges. The original owner is `anshmittal1323_gmail.com#ext#@anshmittal1323gmail.onmicrosoft.com`. Before the owner's group grant, the CLI Gmail user had metadata-read access only; afterward its inherited MANAGE right permitted the approved direct grants.
 
 1. Open **Catalog**, select `maven_dev`, then **Permissions > Grant**. Select the DEV service principal by the application ID above and add USE CATALOG.
 2. For each schema in the table, open that schema's **Permissions > Grant**, select the same principal, and add exactly its listed privileges.
@@ -47,9 +49,9 @@ databricks grants update schema maven_dev.landing --json "@docs/dev-access/landi
 databricks grants update volume maven_dev.landing.synthetic_files --json "@docs/dev-access/landing-volume.json" -p maven-dev-catalog-owner
 ```
 
-These commands have not been executed by this work. The current deployment user's privileges are insufficient to grant this access. The bundle does not automatically manage UC grants or transfer ownership through a separate script.
+These grant bodies were applied once with the approved deployment profile through additive metadata API calls after its grant authority became available. The example owner-profile commands are retained as a reference. UC grants are not bundle-managed resources. Table ownership changed through the pipeline run-identity update, not a separate table-alteration script.
 
-Once applied, re-read effective privileges, regenerate the deployment plan from the partial state, preserve existing resource IDs, and apply DEV only with `--fail-on-active-runs`. Verify settings and unchanged update/run history through metadata APIs.
+Effective privileges, resource IDs, zero-run settings and unchanged pipeline update history were verified. The completed DEV deployment used `--fail-on-active-runs`; a fresh post-deployment plan reports all 26 resource/permission entries unchanged.
 
 This is the pipeline adoption access request. Later job execution still needs a separate review of secret-read access, Kafka/Mongo connectivity, write access to landing/checkpoint volumes, compute permissions and optional system-table telemetry. Those are not authorized or tested by applying this request.
 

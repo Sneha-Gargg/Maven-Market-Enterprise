@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "principal": "c1abb3fe-0dd5-4cb1-a704-1e995184bb08",
+      "add": [
+        "READ_VOLUME",
+        "WRITE_VOLUME"
+      ]
+    }
+  ]
+}

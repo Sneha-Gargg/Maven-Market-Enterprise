@@ -17,6 +17,7 @@ resources:
       job_clusters:
       - job_cluster_key: task_compute
         new_cluster: &id001
+          policy_id: ${var.job_compute_policy_id}
           spark_version: ${var.job_runtime}
           node_type_id: ${var.job_node_type}
           data_security_mode: SINGLE_USER
