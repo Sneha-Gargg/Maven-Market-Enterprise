@@ -47,88 +47,28 @@
     },
     {
       "name": "d6_rules",
-      "displayName": "Lakeflow · rule evaluations",
+      "displayName": "Lakeflow Â· rule evaluations",
       "queryLines": [
-        "WITH totals AS (\n",
-        "  SELECT\n",
-        "    'bronze.csv_transactions' AS src,\n",
-        "    'silver.sales_transactions' AS dataset_name,\n",
-        "    COUNT(*) AS good_rows\n",
-        "  FROM\n",
-        "    silver.sales_transactions\n",
-        "  UNION ALL\n",
-        "  SELECT\n",
-        "    'bronze.mongo_products',\n",
-        "    'silver.products',\n",
-        "    COUNT(*)\n",
-        "  FROM\n",
-        "    silver.products\n",
-        "  UNION ALL\n",
-        "  SELECT\n",
-        "    'bronze.unified_order_events',\n",
-        "    'silver.order_events',\n",
-        "    COUNT(*)\n",
-        "  FROM\n",
-        "    silver.order_events\n",
-        "),\n",
-        "qt AS (\n",
-        "  SELECT\n",
-        "    source_table,\n",
-        "    COUNT(*) AS q_rows\n",
-        "  FROM\n",
-        "    silver.quarantine_bad_records\n",
-        "  GROUP BY\n",
-        "    source_table\n",
-        "),\n",
-        "rules AS (\n",
-        "  SELECT\n",
-        "    source_table,\n",
-        "    trim(r) AS rule_name,\n",
-        "    COUNT(*) AS failed,\n",
-        "    MAX(quarantined_at) AS last_event_at,\n",
-        "    MAX(_batch_id) AS update_id\n",
-        "  FROM\n",
-        "    silver.quarantine_bad_records\n",
-        "    LATERAL VIEW explode(array_distinct(split(error_reason, ';'))) x AS r\n",
-        "  WHERE\n",
-        "    trim(r) <> ''\n",
-        "  GROUP BY\n",
-        "    source_table,\n",
-        "    trim(r)\n",
-        ")\n",
         "SELECT\n",
-        "  CAST(r.last_event_at AS DATE) AS event_day,\n",
-        "  '94941b4c-8797-479c-a497-1af527b55543' AS pipeline_id,\n",
+        "  CAST(r.event_ts AS DATE) AS event_day,\n",
+        "  p.pipeline_name AS pipeline_id,\n",
         "  r.update_id,\n",
-        "  t.dataset_name,\n",
-        "  r.source_table,\n",
+        "  r.dataset AS dataset_name,\n",
+        "  r.dataset AS source_table,\n",
         "  r.rule_name,\n",
-        "  (t.good_rows + qt.q_rows - r.failed) AS passed,\n",
-        "  r.failed,\n",
-        "  (t.good_rows + qt.q_rows) AS evaluated,\n",
-        "  ROUND(\n",
-        "    100.0 * (t.good_rows + qt.q_rows - r.failed) / NULLIF(t.good_rows + qt.q_rows, 0),\n",
-        "    2\n",
-        "  ) AS pass_pct,\n",
-        "  r.last_event_at,\n",
-        "  CASE\n",
-        "    WHEN r.rule_name RLIKE 'MISSING_|MALFORMED|NULL_CUSTOMER' THEN 'Critical'\n",
-        "    WHEN r.rule_name RLIKE 'QUANTITY|QTY|PRICE' THEN 'High'\n",
-        "    ELSE 'Medium'\n",
-        "  END AS severity,\n",
-        "  CASE\n",
-        "    WHEN r.rule_name RLIKE 'MALFORMED|MISSING_EVENT|MISSING_ORDER' THEN 'Fail / quarantine'\n",
-        "    ELSE 'Drop / quarantine'\n",
-        "  END AS rule_action,\n",
-        "  'DEV' AS environment\n",
-        "FROM\n",
-        "  rules r\n",
-        "    JOIN totals t\n",
-        "      ON t.src = r.source_table\n",
-        "    JOIN qt\n",
-        "      ON qt.source_table = r.source_table\n",
-        "ORDER BY\n",
-        "  r.failed DESC"
+        "  r.passed_count AS passed,\n",
+        "  r.failed_count AS failed,\n",
+        "  r.checked_count AS evaluated,\n",
+        "  ROUND(100.0 * r.passed_count / NULLIF(r.checked_count, 0), 2) AS pass_pct,\n",
+        "  r.event_ts AS last_event_at,\n",
+        "  CASE WHEN r.severity = 'FAIL' THEN 'Critical'\n",
+        "       WHEN r.severity = 'DROP' THEN 'High' ELSE 'Medium' END AS severity,\n",
+        "  CASE WHEN r.severity = 'FAIL' THEN 'Fail'\n",
+        "       WHEN r.severity = 'DROP' THEN 'Drop / quarantine' ELSE 'Warn' END AS rule_action,\n",
+        "  UPPER(r.env) AS environment\n",
+        "FROM ops.dq_rule_results r\n",
+        "LEFT JOIN ops.pipeline_update_metrics p ON r.update_id = p.update_id\n",
+        "ORDER BY r.event_ts DESC, r.failed_count DESC\n"
       ],
       "columns": [
         {
@@ -174,7 +114,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Lakeflow expectations · last 30 days"
+                    "### Lakeflow expectations Â· last 30 days"
                   ],
                   "fields": []
                 }
@@ -685,7 +625,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Quarantine · rejected rows and affected records"
+                    "### Quarantine Â· rejected rows and affected records"
                   ],
                   "fields": []
                 }
@@ -739,7 +679,7 @@
               },
               "frame": {
                 "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Quarantined records · row count</span>",
+                  "value": "<span style=\"text-align:center;display:block;\">Quarantined records Â· row count</span>",
                   "fields": []
                 },
                 "showTitle": true
@@ -1612,7 +1552,7 @@
                 "queryName": "main_query"
               },
               "frame": {
-                "title": "Individual rule violations · a row can fail several checks",
+                "title": "Individual rule violations Â· a row can fail several checks",
                 "showTitle": true
               },
               "encodings": {
@@ -2076,7 +2016,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Rule severity & health · which expectations matter most"
+                    "### Rule severity & health Â· which expectations matter most"
                   ],
                   "fields": []
                 }
@@ -2500,7 +2440,7 @@
             "spec": {
               "frame": {
                 "showTitle": true,
-                "title": "Failures heatmap · rule by dataset"
+                "title": "Failures heatmap Â· rule by dataset"
               },
               "version": 4,
               "widgetType": "pivot",
@@ -2596,7 +2536,7 @@
             "spec": {
               "frame": {
                 "showTitle": true,
-                "title": "Rule register · severity and action"
+                "title": "Rule register Â· severity and action"
               },
               "version": 2,
               "widgetType": "table",
@@ -2657,7 +2597,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Quarantine investigation · what was rejected, where and why"
+                    "### Quarantine investigation Â· what was rejected, where and why"
                   ],
                   "fields": []
                 }
@@ -3032,7 +2972,7 @@
             "spec": {
               "frame": {
                 "showTitle": true,
-                "title": "Violations · reason by source"
+                "title": "Violations Â· reason by source"
               },
               "version": 4,
               "widgetType": "pivot",
@@ -3112,7 +3052,7 @@
             "spec": {
               "frame": {
                 "showTitle": true,
-                "title": "Quarantine incident detail · masked record reference"
+                "title": "Quarantine incident detail Â· masked record reference"
               },
               "version": 2,
               "widgetType": "table",
@@ -3161,7 +3101,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Reconciliation tracking · source vs Gold financial metrics"
+                    "### Reconciliation tracking Â· source vs Gold financial metrics"
                   ],
                   "fields": []
                 }

@@ -52,6 +52,7 @@ jobs:
       - name: Test exported transformations on local Spark
         env:
           SPARK_LOCAL_IP: 127.0.0.1
+          PYARROW_IGNORE_TIMEZONE: '1'
           PYSPARK_SUBMIT_ARGS: --master local[2] --conf spark.sql.session.timeZone=UTC --conf spark.sql.shuffle.partitions=2 pyspark-shell
         run: python -m pytest test/bronze test/silver test/gold -q --junitxml=reports/unit.xml
       - uses: actions/upload-artifact@v4

@@ -138,7 +138,11 @@ def main():
                 require(dashboard["dataset_catalog"] == "${var.catalog}", "Dashboard catalog not parameterized")
                 path = local_path(dashboard["file_path"], origin, synced=False)
                 source = path.read_text(encoding="utf-8")
-                json.loads(source)
+                dashboard_document = json.loads(source)
+                for dataset in dashboard_document.get("datasets", []):
+                    sql = "".join(dataset.get("queryLines", []))
+                    require(not re.search(r"'[a-f0-9]{8}-[a-f0-9-]{27}'\s+AS\s+pipeline_id", sql, re.I), f"Fixed pipeline ID: {path.name}")
+                    require(not re.search(r"'(DEV|TEST|PROD)'\s+AS\s+environment", sql, re.I), f"Fixed environment label: {path.name}")
                 require(not re.search(r"maven_(dev|test|prod)\.", source), f"Fixed dashboard catalog: {path.name}")
                 require(not re.search(r"7405614729562253|7405608721539387", source), f"Old workspace ID: {path.name}")
             for job in resources.get("jobs", {}).values():

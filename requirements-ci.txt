@@ -5,5 +5,7 @@ pytest==8.3.4
 chispa==0.11.1
 pymongo==4.11.3
 pyspark==3.5.3
+# Spark 3.5's pandas testing imports still use NumPy's pre-2.0 NaN alias.
+numpy==1.26.4
 pandas==2.2.3
 pyarrow==18.1.0
