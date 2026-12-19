@@ -12,8 +12,8 @@ def test_repair_inventory_audit_passes_valid_events(spark):
     ])
     ts = datetime(2025, 3, 15, 10, 0)
     df_in = spark.createDataFrame([
-        ('{"event_id":"INV-1","product_id":1,"store_id":2,"qty_delta":5,"event_time":"2025-03-15T10:00:00Z"}', ts, "b1"),
-        ('{"event_id":"INV-2","product_id":1,"store_id":2,"qty_delta":-3,"event_time":"2025-03-15T10:05:00Z"}', ts, "b1"),
+        ('{"event_id":"INV-1","event_type":"RESTOCK","product_id":1,"store_id":2,"qty_delta":5,"event_time":"2025-03-15T10:00:00Z"}', ts, "b1"),
+        ('{"event_id":"INV-2","event_type":"RESTOCK","product_id":1,"store_id":2,"qty_delta":-3,"event_time":"2025-03-15T10:05:00Z"}', ts, "b1"),
     ], schema=schema)
 
     rows = repair_inventory_audit(df_in).collect()

@@ -1,4 +1,6 @@
 import datetime
+import os
+import sys
 from decimal import Decimal
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
@@ -14,12 +16,17 @@ from pyspark.sql.types import (
 )
 from pyspark.testing.utils import assertDataFrameEqual, assertSchemaEqual
 
+_GOLD_SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src", "gold"))
+if os.path.isdir(_GOLD_SRC) and _GOLD_SRC not in sys.path:
+    sys.path.insert(0, _GOLD_SRC)
+
 import gold_transforms
 
 
 def test_get_dim_customer_schema_match(spark):
     input_schema = StructType([
         StructField("customer_id", IntegerType(), True),
+        StructField("customer_acct_num", StringType(), True),
         StructField("first_name", StringType(), True),
         StructField("last_name", StringType(), True),
         StructField("email", StringType(), True),
@@ -42,10 +49,17 @@ def test_get_dim_customer_schema_match(spark):
 
 def test_get_product_affinity_schema_match(spark):
     sales_df = spark.createDataFrame(
-        [(10, 100), (10, 200), (20, 100), (20, 200)],
+        [
+            (10, 100, 1, 20261125),
+            (10, 200, 1, 20261125),
+            (20, 100, 2, 20261126),
+            (20, 200, 2, 20261126),
+        ],
         schema=StructType([
             StructField("customer_sk", LongType(), True),
             StructField("product_sk", LongType(), True),
+            StructField("store_sk", LongType(), True),
+            StructField("date_key", IntegerType(), True),
         ]),
     )
     customers_df = spark.createDataFrame(
@@ -136,6 +150,76 @@ def test_anchor_initial_scd2_version_valid(spark):
     assertDataFrameEqual(actual_df, expected_df)
 
 
+def test_calculate_pos_line_measures_flat_percent_cap_and_margin(spark):
+    s = spark.createDataFrame(
+        [("T1", 2), ("T2", 1), ("T3", 4), ("T4", 1)],
+        ["txn_id", "quantity"],
+    ).alias("s")
+    p = spark.createDataFrame(
+        [
+            ("T1", Decimal("50.00"), Decimal("25.00")),
+            ("T2", Decimal("20.00"), Decimal("10.00")),
+            ("T3", Decimal("20.00"), Decimal("10.00")),
+            ("T4", Decimal("50.00"), Decimal("30.00")),
+        ],
+        schema=StructType([
+            StructField("txn_id", StringType(), True),
+            StructField("retail_price", DecimalType(12, 2), True),
+            StructField("cost", DecimalType(12, 2), True),
+        ]),
+    ).alias("p")
+    pr = spark.createDataFrame(
+        [
+            ("T1", "PERCENT", Decimal("15.00")),
+            ("T2", "FLAT", Decimal("50.00")),
+            ("T3", "FLAT", Decimal("10.00")),
+            ("T4", None, None),
+        ],
+        schema=StructType([
+            StructField("txn_id", StringType(), True),
+            StructField("discount_type", StringType(), True),
+            StructField("discount_value", DecimalType(10, 2), True),
+        ]),
+    ).alias("pr")
+
+    joined = (
+        s.join(p, F.col("s.txn_id") == F.col("p.txn_id"), "inner")
+        .join(pr, F.col("s.txn_id") == F.col("pr.txn_id"), "left")
+    )
+
+    actual_df = (
+        gold_transforms.calculate_pos_line_measures(joined)
+        .select(
+            F.col("s.txn_id").alias("txn_id"),
+            F.col("_gross_sales").alias("gross_sales"),
+            F.col("_discount_amount").alias("discount_amount"),
+            F.col("_net_sales").alias("net_sales"),
+            F.col("_gross_profit").alias("gross_profit"),
+            F.col("_profit_margin_pct").alias("profit_margin_pct"),
+        )
+        .orderBy("txn_id")
+    )
+
+    expected_df = spark.createDataFrame(
+        [
+            ("T1", Decimal("100.00"), Decimal("15.00"), Decimal("85.00"), Decimal("35.00"), Decimal("41.18")),
+            ("T2", Decimal("20.00"), Decimal("20.00"), Decimal("0.00"), Decimal("-10.00"), None),
+            ("T3", Decimal("80.00"), Decimal("10.00"), Decimal("70.00"), Decimal("30.00"), Decimal("42.86")),
+            ("T4", Decimal("50.00"), Decimal("0.00"), Decimal("50.00"), Decimal("20.00"), Decimal("40.00")),
+        ],
+        schema=StructType([
+            StructField("txn_id", StringType(), True),
+            StructField("gross_sales", DecimalType(18, 2), True),
+            StructField("discount_amount", DecimalType(18, 2), True),
+            StructField("net_sales", DecimalType(18, 2), True),
+            StructField("gross_profit", DecimalType(18, 2), True),
+            StructField("profit_margin_pct", DecimalType(6, 2), True),
+        ]),
+    )
+
+    assertDataFrameEqual(actual_df, expected_df)
+
+
 def test_calculate_capped_order_discount_caps_at_gross_and_handles_cancelled(spark):
     headers = spark.createDataFrame(
         [("O1", Decimal("100.00")), ("O2", Decimal("20.00")), ("O3", Decimal("0.00"))],
@@ -163,23 +247,31 @@ def test_calculate_capped_order_discount_caps_at_gross_and_handles_cancelled(spa
     assertDataFrameEqual(actual_df, expected_df)
 
 
-def test_compute_customer_product_affinity_merges_scd2_versions(spark):
+def test_compute_customer_product_affinity_groups_across_scd2_versions(spark):
     sales_df = spark.createDataFrame(
-        [(10, 100), (11, 200), (20, 100), (20, 200)],
+        [
+            (10, 100, 1, 20261125),
+            (11, 200, 1, 20261125),
+            (20, 100, 2, 20261126),
+            (20, 200, 2, 20261126),
+            (11, 100, 1, 20261127),
+        ],
         schema=StructType([
             StructField("customer_sk", LongType(), True),
             StructField("product_sk", LongType(), True),
+            StructField("store_sk", LongType(), True),
+            StructField("date_key", IntegerType(), True),
         ]),
     )
     customers_df = spark.createDataFrame(
-        [(10, 1), (11, 1), (20, 2)],
+        [(-1, -1), (10, 1), (11, 1), (20, 2)],
         schema=StructType([
             StructField("customer_sk", LongType(), True),
             StructField("customer_id", IntegerType(), True),
         ]),
     )
     products_df = spark.createDataFrame(
-        [(100, 1001, "Milk", "Dairy"), (200, 1002, "Bread", "Bakery")],
+        [(-1, -1, "Unknown Product", "Unknown"), (100, 1001, "Milk", "Dairy"), (200, 1002, "Bread", "Bakery")],
         schema=StructType([
             StructField("product_sk", LongType(), True),
             StructField("product_id", IntegerType(), True),
@@ -190,15 +282,16 @@ def test_compute_customer_product_affinity_merges_scd2_versions(spark):
 
     actual_df = gold_transforms.compute_customer_product_affinity(
         sales_df, customers_df, products_df, min_pair_baskets=2
-    ).select("product_a_id", "product_b_id", "pair_baskets", "total_baskets", "lift")
+    ).select("product_a_id", "product_b_id", "pair_baskets", "total_baskets", "support", "lift")
 
     expected_df = spark.createDataFrame(
-        [(1001, 1002, 2, 2, 1.0)],
+        [(1001, 1002, 2, 2, 1.0, 1.0)],
         schema=StructType([
             StructField("product_a_id", IntegerType(), True),
             StructField("product_b_id", IntegerType(), True),
             StructField("pair_baskets", LongType(), False),
             StructField("total_baskets", LongType(), False),
+            StructField("support", DoubleType(), True),
             StructField("lift", DoubleType(), True),
         ]),
     )

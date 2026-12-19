@@ -64,7 +64,7 @@ def test_repair_transactions_repairs_dates_casts_and_null_promo(spark):
     schema = StructType([StructField(c, StringType(), True) for c in cols])
     df_in = spark.createDataFrame([
         (" TXN-1 ", "3/5/2025", "2025-03-01", " 10 ", " 99 ", " 2 ", " 4 ", " cash ", " pos ", "none"),
-        ("TXN-2", "2025-03-16", "03/12/2025", "11", "100", "3", "2", "CARD", "WEB", "save10"),
+        ("TXN-2", "2025-03-16", "03/12/2025", "11", "100", "3", "2", "CARD", "WEB", "SAVE10"),
     ], schema=schema)
 
     rows = {r["txn_id_clean"]: r for r in repair_transactions(df_in).collect()}
@@ -232,4 +232,36 @@ def test_build_order_promos_excludes_cancelled_and_empty_promo_orders(spark):
         ("O_CANCEL", "E6", "order_cancelled", "C1", "West", 1, "WEB", "CARD", None, None, None, None, [["SAVE10"]], None, ts, False, False, "kafka_online_orders", ts),
     ], schema=_orders_schema())
 
+    assert build_order_promos(df_in).count() == 0
+
+def test_repair_unified_orders_flags_missing_product_id_and_missing_event_type(spark):
+    schema = StructType([
+        StructField("raw_payload", StringType(), True),
+        StructField("_ingest_ts", TimestampType(), True),
+        StructField("_batch_id", StringType(), True),
+    ])
+    ts = datetime(2026, 12, 14, 10, 30)
+    kafka_df = spark.createDataFrame([
+        ('{"event_id":"E2001","event_type":"order_created","order_id":"O2001","items":[{"qty":2,"unit_price":100}],"event_time":"2026-12-14T10:30:00Z"}', ts, "b1"),
+        ('{"event_id":"E2002","order_id":"O2002","items":[{"product_id":"P10","qty":1,"unit_price":50}],"event_time":"2026-12-14T10:30:00Z"}', ts, "b1"),
+    ], schema=schema)
+    empty_amend = spark.createDataFrame([], schema=schema)
+
+    rows = {r["event_id"]: r[" _error_reasons".strip()] for r in repair_unified_orders(kafka_df, empty_amend).collect()}
+    assert "MISSING_ITEM_PRODUCT_ID" in rows["E2001"]
+    assert "MISSING_EVENT_TYPE" in rows["E2002"]
+
+
+def test_build_order_headers_zeroes_cancelled_order_even_when_items_present(spark):
+    ts = datetime(2026, 12, 14, 10, 35)
+    df_in = spark.createDataFrame([
+        ("O3001", "E3001", "order_cancelled", "C1", "Asia", 1, "WEB", "UPI", None, None, None, None,
+         [["WELCOME10"]], [("P10", 2, Decimal("120.00")), ("P20", 1, Decimal("80.00"))],
+         ts, False, False, "json_order_amendments", ts),
+    ], schema=_orders_schema())
+
+    hdr = build_order_headers(df_in).first()
+    assert hdr["total_qty"] == 0
+    assert hdr["gross_order_value"] == Decimal("0.00")
+    assert build_order_lines(df_in).count() == 0
     assert build_order_promos(df_in).count() == 0

@@ -17,10 +17,11 @@ from pyspark.sql.window import Window
 # Schema Contracts (for assertSchemaEqual unit tests)
 # ==============================================================================
 def get_dim_customer_schema() -> StructType:
-    """Returns the expected output schema for gold.dim_customer."""
+    """Returns the expected output schema for gold.dim_customer (includes phone for UC PII masking)."""
     return StructType([
         StructField("customer_sk", LongType(), False),
         StructField("customer_id", IntegerType(), True),
+        StructField("customer_acct_num", StringType(), True),
         StructField("first_name", StringType(), True),
         StructField("last_name", StringType(), True),
         StructField("email", StringType(), True),
@@ -57,12 +58,32 @@ def get_product_affinity_schema() -> StructType:
 # ==============================================================================
 # Pure PySpark Transformation Helpers
 # ==============================================================================
+def parse_prefixed_id(col_name: str):
+    """
+    Validates an optional alphabetic prefix followed by digits (e.g., 'C101', 'P10', '101'),
+    strips the alphabetic prefix, and safely casts to INT. Returns NULL for invalid values.
+    """
+    return F.expr(
+        f"CASE WHEN trim(cast({col_name} as string)) RLIKE '^[A-Za-z]*[0-9]+$' "
+        f"THEN try_cast(regexp_replace(trim(cast({col_name} as string)), '^[A-Za-z]+', '') as int) "
+        f"ELSE NULL END"
+    )
+
+
 def safe_pct(numerator_col: str, denominator_col: str, alias_name: str):
     """Returns (numerator / denominator) * 100 as decimal(6,2), or NULL when denominator is 0."""
     return (
-        F.when(F.col(denominator_col) == 0, F.lit(None))
-        .otherwise((F.col(numerator_col) / F.col(denominator_col) * 100).cast("decimal(6,2)"))
+        F.when(F.col(denominator_col).isNull() | (F.col(denominator_col) == 0), F.lit(None).cast("decimal(6,2)"))
+        .otherwise((F.col(numerator_col) / F.col(denominator_col) * F.lit(100.0)).cast("decimal(6,2)"))
         .alias(alias_name)
+    )
+
+
+def safe_pct_expr(numerator_expr, denominator_expr):
+    """Expression-based variant of safe_pct for inline row-level margin calculations."""
+    return (
+        F.when(denominator_expr.isNull() | (denominator_expr == 0), F.lit(None).cast("decimal(6,2)"))
+        .otherwise(((numerator_expr / denominator_expr) * F.lit(100.0)).cast("decimal(6,2)"))
     )
 
 
@@ -71,21 +92,26 @@ def anchor_initial_scd2_version(df: DataFrame) -> DataFrame:
     Anchors each customer's earliest SCD2 version (__START_AT) to 1900-01-01
     so historical POS transactions join cleanly while later versions keep exact timestamps.
     """
+    cols = set(df.columns)
+    acct_col = F.col("customer_acct_num") if "customer_acct_num" in cols else F.lit(None).cast("string")
+    phone_col = F.col("phone") if "phone" in cols else F.lit(None).cast("string")
+
     w_cust = Window.partitionBy("customer_id").orderBy(F.col("__START_AT").asc())
     return (
         df.withColumn("_ver_rn", F.row_number().over(w_cust))
         .select(
             F.xxhash64(F.col("customer_id"), F.col("__START_AT")).alias("customer_sk"),
-            F.col("customer_id"),
-            F.col("first_name"),
-            F.col("last_name"),
-            F.col("email"),
-            F.col("phone"),
-            F.col("loyalty_tier"),
-            F.col("loyalty_points"),
-            F.col("city"),
-            F.col("state"),
-            F.col("country"),
+            F.col("customer_id").cast("int").alias("customer_id"),
+            acct_col.cast("string").alias("customer_acct_num"),
+            F.col("first_name").cast("string").alias("first_name"),
+            F.col("last_name").cast("string").alias("last_name"),
+            F.col("email").cast("string").alias("email"),
+            phone_col.cast("string").alias("phone"),
+            F.col("loyalty_tier").cast("string").alias("loyalty_tier"),
+            F.coalesce(F.col("loyalty_points").cast("int"), F.lit(0)).alias("loyalty_points"),
+            F.col("city").cast("string").alias("city"),
+            F.col("state").cast("string").alias("state"),
+            F.col("country").cast("string").alias("country"),
             F.when(F.col("_ver_rn") == 1, F.lit("1900-01-01 00:00:00").cast("timestamp"))
             .otherwise(F.col("__START_AT").cast("timestamp"))
             .alias("effective_from"),
@@ -95,16 +121,50 @@ def anchor_initial_scd2_version(df: DataFrame) -> DataFrame:
     )
 
 
+def calculate_pos_line_measures(df: DataFrame) -> DataFrame:
+    """
+    Computes POS Gross Sales, Capped Promo Discount, Net Sales, Cost, Gross Profit,
+    and Profit Margin % on joined transaction + product + active promotion rows.
+    """
+    gross_expr = (F.col("s.quantity") * F.col("p.retail_price")).cast("decimal(18,2)")
+    raw_disc_expr = (
+        F.when(
+            F.upper(F.col("pr.discount_type")) == "PERCENT",
+            (gross_expr * F.col("pr.discount_value") / F.lit(100.0)).cast("decimal(18,2)"),
+        )
+        .when(
+            F.upper(F.col("pr.discount_type")) == "FLAT",
+            F.col("pr.discount_value").cast("decimal(18,2)"),
+        )
+        .otherwise(F.lit(0.0).cast("decimal(18,2)"))
+    )
+    capped_disc_expr = F.least(gross_expr, F.greatest(F.lit(0.0).cast("decimal(18,2)"), raw_disc_expr)).cast("decimal(18,2)")
+    cost_expr = (F.col("s.quantity") * F.col("p.cost")).cast("decimal(18,2)")
+
+    return (
+        df
+        .withColumn("_gross_sales", gross_expr)
+        .withColumn("_discount_amount", capped_disc_expr)
+        .withColumn("_net_sales", (F.col("_gross_sales") - F.col("_discount_amount")).cast("decimal(18,2)"))
+        .withColumn("_cost_amount", cost_expr)
+        .withColumn("_gross_profit", (F.col("_net_sales") - F.col("_cost_amount")).cast("decimal(18,2)"))
+        .withColumn("_profit_margin_pct", safe_pct_expr(F.col("_gross_profit"), F.col("_net_sales")))
+    )
+
+
 def calculate_capped_order_discount(df: DataFrame) -> DataFrame:
     """Computes flat + percentage promo discount capped at gross_order_value so net_order_value >= 0."""
     gross_col = F.coalesce(F.col("h.gross_order_value"), F.lit(0)).cast("decimal(18,2)")
     calc_disc = F.least(
         gross_col,
-        (
-            F.coalesce(F.col("od.flat_disc"), F.lit(0))
-            + (gross_col * F.coalesce(F.col("od.pct_disc"), F.lit(0)) / F.lit(100.0))
-        ).cast("decimal(18,2)"),
-    )
+        F.greatest(
+            F.lit(0.0).cast("decimal(18,2)"),
+            (
+                F.coalesce(F.col("od.flat_disc"), F.lit(0))
+                + (gross_col * F.coalesce(F.col("od.pct_disc"), F.lit(0)) / F.lit(100.0))
+            ).cast("decimal(18,2)"),
+        ),
+    ).cast("decimal(18,2)")
     return df.withColumn("_gross_order_value", gross_col).withColumn("_discount_amount", calc_disc)
 
 
@@ -182,15 +242,24 @@ def compute_customer_product_affinity(
             "product_b_sk",
         )
         .select(
-            "product_a_id", "product_a_name", "department_a",
-            "product_b_id", "product_b_name", "department_b",
-            "pair_baskets", "total_baskets",
-            F.round(F.col("pair_baskets") / F.col("total_baskets"), 4).alias("support"),
-            F.round(F.col("pair_baskets") / F.col("baskets_a"), 4).alias("confidence_a_to_b"),
-            F.round(F.col("pair_baskets") / F.col("baskets_b"), 4).alias("confidence_b_to_a"),
+            "product_a_id",
+            "product_a_name",
+            "department_a",
+            "product_b_id",
+            "product_b_name",
+            "department_b",
+            "pair_baskets",
+            "total_baskets",
+            F.round(F.col("pair_baskets") / F.nullif(F.col("total_baskets"), F.lit(0)), 4).alias("support"),
+            F.round(F.col("pair_baskets") / F.nullif(F.col("baskets_a"), F.lit(0)), 4).alias("confidence_a_to_b"),
+            F.round(F.col("pair_baskets") / F.nullif(F.col("baskets_b"), F.lit(0)), 4).alias("confidence_b_to_a"),
             F.round(
-                (F.col("pair_baskets") / F.col("total_baskets"))
-                / ((F.col("baskets_a") / F.col("total_baskets")) * (F.col("baskets_b") / F.col("total_baskets"))),
+                (F.col("pair_baskets") / F.nullif(F.col("total_baskets"), F.lit(0)))
+                / F.nullif(
+                    (F.col("baskets_a") / F.nullif(F.col("total_baskets"), F.lit(0)))
+                    * (F.col("baskets_b") / F.nullif(F.col("total_baskets"), F.lit(0))),
+                    F.lit(0.0),
+                ),
                 4,
             ).alias("lift"),
         )

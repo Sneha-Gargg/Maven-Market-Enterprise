@@ -94,14 +94,15 @@ def test_repair_regions_flags_invalid_id_and_blank_region(spark):
 def test_repair_promotions_normalizes_case_and_casts_decimal(spark):
     schema = StructType([
         StructField("promo_code", StringType(), True),
+        StructField("promo_name", StringType(), True),
         StructField("discount_type", StringType(), True),
         StructField("discount_value", StringType(), True),
         StructField("start_date", StringType(), True),
         StructField("end_date", StringType(), True),
     ])
     df_in = spark.createDataFrame([
-        (" save10 ", " percent ", "10.50", "2025-01-01", "2025-01-31"),
-        ("FLAT5", "FLAT", "5.00", "2025-02-01", "2025-02-28"),
+        (" save10 ", " Save 10 ", " percent ", "10.50", "2025-01-01", "2025-01-31"),
+        ("FLAT5", "Flat 5", "FLAT", "5.00", "2025-02-01", "2025-02-28"),
     ], schema=schema)
 
     rows = {r["promo_code_clean"]: r for r in repair_promotions(df_in).collect()}
@@ -117,14 +118,15 @@ def test_repair_promotions_normalizes_case_and_casts_decimal(spark):
 def test_repair_promotions_flags_negative_discount_and_invalid_date_range(spark):
     schema = StructType([
         StructField("promo_code", StringType(), True),
+        StructField("promo_name", StringType(), True),
         StructField("discount_type", StringType(), True),
         StructField("discount_value", StringType(), True),
         StructField("start_date", StringType(), True),
         StructField("end_date", StringType(), True),
     ])
     df_in = spark.createDataFrame([
-        ("BAD", "FLAT", "-5.00", "2025-02-10", "2025-02-01"),
-        (None, "PERCENT", "not_a_num", "bad-date", "2025-02-01"),
+        ("BAD", "Bad Promo", "FLAT", "-5.00", "2025-02-10", "2025-02-01"),
+        (None, "Null Promo", "PERCENT", "not_a_num", "bad-date", "2025-02-01"),
     ], schema=schema)
 
     rows = repair_promotions(df_in).collect()
@@ -163,7 +165,7 @@ def test_parse_customers_stream_repairs_defaults_and_blank_email(spark):
     assert row["is_repaired"] is True
 
 
-def test_parse_customers_stream_preserves_valid_values_and_captures_corrupt_json(spark):
+def test_parse_customers_stream_preserves_valid_values_null_email_and_corrupt_json(spark):
     stream_schema = StructType([
         StructField("raw_payload", StringType(), True),
         StructField("_ingest_ts", TimestampType(), True),
@@ -173,12 +175,20 @@ def test_parse_customers_stream_preserves_valid_values_and_captures_corrupt_json
     clean_payload = (
         '{"_id":"c2","customer_id":102,"first_name":"Alex","last_name":"Roy",'
         '"email":"ALEX@EXAMPLE.COM","phone":"555","birthdate":"1988-11-20","acct_open_date":"5/1/2021",'
-        '"loyalty":{"tier":"gold","points":250},"address":{"city":"Mumbai"},'
-        '"demographics":{"gender":"f","homeowner":true,"total_children":2},'
+        '"loyalty":{"tier":"Gold","points":250},"address":{"city":"Mumbai"},'
+        '"demographics":{"gender":"F","marital_status":"M","homeowner":true,"total_children":2},'
+        '"updated_at":"2025-03-15T10:00:00Z"}'
+    )
+    null_email_payload = (
+        '{"_id":"c4","customer_id":104,"first_name":"Sam","last_name":"Lee",'
+        '"email":null,"phone":"555","birthdate":"1990-01-01","acct_open_date":"2021-05-01",'
+        '"loyalty":{"tier":"Silver","points":50},"address":{"city":"Seattle"},'
+        '"demographics":{"gender":"M","marital_status":"S","homeowner":false,"total_children":0},'
         '"updated_at":"2025-03-15T10:00:00Z"}'
     )
     df_in = spark.createDataFrame([
         (clean_payload, ts, "b1"),
+        (null_email_payload, ts, "b1"),
         ('{"customer_id": 103, BROKEN', ts, "b1"),
     ], schema=stream_schema)
 
@@ -191,7 +201,10 @@ def test_parse_customers_stream_preserves_valid_values_and_captures_corrupt_json
     assert rows[0]["is_repaired"] is False
     assert rows[0]["_corrupt"] is None
 
-    assert rows[1]["_corrupt"] is not None
+    assert rows[1]["email"] is None
+    assert rows[1]["is_repaired"] is False
+
+    assert rows[2]["_corrupt"] is not None
 
 
 # --- 9. repair_customers_audit (2 tests) ---
@@ -207,6 +220,7 @@ def test_repair_customers_audit_passes_valid_payload(spark):
     row = repair_customers_audit(df_audit).first()
     assert row["customer_id"] == 303
     assert row["_error_reasons"] == []
+
 
 def test_repair_customers_audit_flags_malformed_json_and_missing_keys(spark):
     audit_schema = StructType([
@@ -226,6 +240,7 @@ def test_repair_customers_audit_flags_malformed_json_and_missing_keys(spark):
     assert "Jane" not in rows[1]["raw_payload"]
     assert "555-1234" not in rows[1]["raw_payload"]
     assert rows[2]["_error_reasons"] == ["NULL_CUSTOMER_ID"]
+
 
 # --- 10. repair_returns (2 tests) ---
 def test_repair_returns_parses_dates_and_normalizes_reason(spark):

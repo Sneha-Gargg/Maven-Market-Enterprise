@@ -8,20 +8,12 @@ from pyspark.sql.types import (
 from transforms import repair_calendar, repair_stores, repair_products, build_clean_products
 
 
-# --- 1. repair_calendar (2 tests) ---
-def test_repair_calendar_parses_dates_and_imputes_missing_fields(spark):
-    schema = StructType([
-        StructField("date", StringType(), True),
-        StructField("year", StringType(), True),
-        StructField("quarter", StringType(), True),
-        StructField("month", StringType(), True),
-        StructField("month_name", StringType(), True),
-        StructField("day_of_week", StringType(), True),
-        StructField("is_weekend", StringType(), True),
-    ])
+# --- 1. repair_calendar (2 tests — single-column 'date' calendar) ---
+def test_repair_calendar_parses_single_column_dates_and_derives_attributes(spark):
+    schema = StructType([StructField("date", StringType(), True)])
     df_in = spark.createDataFrame([
-        ("03/15/2025", None, None, None, None, None, None),
-        ("2025-03-17", "2025", "1", "3", "march", "monday", "false"),
+        (" 03/15/2025 ",),
+        ("2025-03-17",),
     ], schema=schema)
 
     df_actual = repair_calendar(df_in).select(
@@ -50,13 +42,10 @@ def test_repair_calendar_parses_dates_and_imputes_missing_fields(spark):
 
 
 def test_repair_calendar_flags_invalid_date(spark):
-    schema = StructType([
-        StructField(c, StringType(), True)
-        for c in ["date", "year", "quarter", "month", "month_name", "day_of_week", "is_weekend"]
-    ])
+    schema = StructType([StructField("date", StringType(), True)])
     df_in = spark.createDataFrame([
-        ("not-a-date", "2025", "1", "3", "March", "Monday", "false"),
-        (None, None, None, None, None, None, None),
+        ("not-a-date",),
+        (None,),
     ], schema=schema)
 
     rows = repair_calendar(df_in).collect()
@@ -67,11 +56,14 @@ def test_repair_calendar_flags_invalid_date(spark):
 
 # --- 2. repair_stores (2 tests) ---
 def test_repair_stores_parses_valid_dates_and_flags_padded_store_name(spark):
-    cols = ["store_id", "region_id", "store_name", "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"]
+    cols = [
+        "store_id", "region_id", "store_type", "store_name", "store_city",
+        "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"
+    ]
     schema = StructType([StructField(c, StringType(), True) for c in cols])
     df_in = spark.createDataFrame([
-        (" 1 ", " 10 ", "  Maven Store 1  ", "1/5/2020", "2023-06-01", "20000", "15000"),
-        ("2", "10", "Maven Store 2", "1/5/2020", "2023-06-01", "20000", "15000"),
+        (" 1 ", " 10 ", "Supermarket", "  Maven Store 1  ", "Seattle", "1/5/2020", "2023-06-01", "20000", "15000"),
+        ("2", "10", "Supermarket", "Maven Store 2", "Portland", "1/5/2020", "2023-06-01", "20000", "15000"),
     ], schema=schema)
 
     rows = repair_stores(df_in).collect()
@@ -91,11 +83,14 @@ def test_repair_stores_parses_valid_dates_and_flags_padded_store_name(spark):
 
 
 def test_repair_stores_flags_invalid_ids_and_sqft_violation(spark):
-    cols = ["store_id", "region_id", "store_name", "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"]
+    cols = [
+        "store_id", "region_id", "store_type", "store_name", "store_city",
+        "first_opened_date", "last_remodel_date", "total_sqft", "grocery_sqft"
+    ]
     schema = StructType([StructField(c, StringType(), True) for c in cols])
     df_in = spark.createDataFrame([
-        ("2", "10", "Maven Store 2", "1/5/2020", "2023-06-01", "10000", "12000"),
-        ("bad", "bad", None, "1/5/2020", "2023-06-01", "10000", "8000"),
+        ("2", "10", "Supermarket", "Maven Store 2", "Seattle", "1/5/2020", "2023-06-01", "10000", "12000"),
+        ("bad", "bad", "Supermarket", None, "Seattle", "1/5/2020", "2023-06-01", "10000", "8000"),
     ], schema=schema)
 
     rows = repair_stores(df_in).collect()
@@ -191,4 +186,4 @@ def test_build_clean_products_defaults_unmapped_department_and_breaks_ties_by_in
     assert len(clean_rows) == 1
     assert clean_rows[0]["retail_price"] == Decimal("11.00")
     assert clean_rows[0]["product_family"] == "Gadget"
-    assert clean_rows[0]["department"] == "Other"
+    assert clean_rows[0]["department"] == "General Grocery"
