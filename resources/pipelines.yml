@@ -1,0 +1,35 @@
+resources:
+  pipelines:
+    maven_medallion:
+      name: Maven Market Updated - ${bundle.target} - Medallion
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: true
+      photon: true
+      continuous: false
+      edition: ADVANCED
+      channel: ${var.pipeline_channel}
+      root_path: ${workspace.file_path}/src
+      configuration:
+        catalog: ${var.catalog}
+        landing_path: /Volumes/${var.catalog}/landing/synthetic_files
+        repo_root: ${workspace.file_path}
+        environment: ${bundle.target}
+        batch_id: updated_${bundle.target}
+        spark.sql.session.timeZone: UTC
+        spark.sql.legacy.timeParserPolicy: CORRECTED
+      event_log:
+        catalog: ${var.catalog}
+        schema: ops
+        name: event_log_maven_medallion
+      libraries:
+        - notebook: {path: ../src/bronze/01_bronze_autoloader.ipynb}
+        - notebook: {path: ../src/bronze/02_bronze_kafka.ipynb}
+        - notebook: {path: ../src/silver/01_silver_dimensions.ipynb}
+        - notebook: {path: ../src/silver/02_silver_mongo_master.ipynb}
+        - notebook: {path: ../src/silver/03_silver_batch_facts.ipynb}
+        - notebook: {path: ../src/silver/04_silver_streaming_json.ipynb}
+        - notebook: {path: ../src/gold/01_gold_dimensions.ipynb}
+        - notebook: {path: ../src/gold/02_gold_facts.ipynb}
+        - notebook: {path: ../src/gold/03_gold_aggregates.ipynb}
+        - notebook: {path: ../src/gold/05_gold_innovation.ipynb}

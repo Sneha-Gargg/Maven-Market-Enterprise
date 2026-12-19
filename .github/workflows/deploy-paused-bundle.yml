@@ -1,0 +1,51 @@
+name: Manually deploy paused bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deploy definitions only; Jobs stay disabled
+        type: choice
+        required: true
+        default: dev
+        options: [dev, test, prod]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-updated-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.MM_ENABLE_DEPLOYMENTS == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target == 'prod' && 'production' || inputs.target }}
+    env:
+      DATABRICKS_HOST: https://adb-7405611654917779.19.azuredatabricks.net
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      TARGET: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-bundle.txt
+      - run: python tools/prepare_bundle.py
+      - name: Download pinned CLI
+        env:
+          CLI_VERSION: '1.32.0'
+        run: |
+          curl --fail --location --retry 3 "https://github.com/databricks/cli/releases/download/v${CLI_VERSION}/databricks_cli_${CLI_VERSION}_linux_amd64.zip" -o /tmp/databricks.zip
+          unzip -q /tmp/databricks.zip -d /tmp/databricks-cli
+          echo /tmp/databricks-cli >> "$GITHUB_PATH"
+          mkdir -p reports
+          /tmp/databricks-cli/databricks bundle schema > reports/bundle-schema.json
+      - run: python tools/check_bundle.py --schema reports/bundle-schema.json
+      - run: databricks bundle validate -t "$TARGET"
+      - run: databricks bundle plan -t "$TARGET"
+      - name: Deploy disabled definitions only
+        run: databricks bundle deploy -t "$TARGET"

@@ -1,0 +1,141 @@
+# TEST-only: verify already-populated data; never inject fixtures or refresh a pipeline.
+targets:
+  test:
+    resources:
+      jobs:
+        maven_integration_tests:
+          name: Maven Market Updated - ${bundle.target} - TEST integration verification
+          max_concurrent_runs: 0
+          timeout_seconds: 5400
+          queue:
+            enabled: false
+          email_notifications:
+            on_failure: ${var.notification_emails}
+          tags:
+            project: MavenMarket
+            environment: ${bundle.target}
+            branch: newupdated.feature
+          job_clusters:
+          - job_cluster_key: task_compute
+            new_cluster:
+              policy_id: ${resources.cluster_policies.maven_job_compute.id}
+              apply_policy_default_values: true
+              spark_version: ${var.job_runtime}
+              node_type_id: ${var.job_node_type}
+              data_security_mode: SINGLE_USER
+              num_workers: 0
+              azure_attributes:
+                availability: ON_DEMAND_AZURE
+              spark_conf:
+                spark.databricks.cluster.profile: singleNode
+                spark.master: local[*]
+                spark.sql.session.timeZone: UTC
+                spark.sql.legacy.timeParserPolicy: CORRECTED
+              spark_env_vars:
+                PYTHONDONTWRITEBYTECODE: '1'
+              custom_tags:
+                ResourceClass: SingleNode
+                project: MavenMarket
+                environment: ${bundle.target}
+                branch: newupdated.feature
+          tasks:
+          - task_key: preflight
+            job_cluster_key: task_compute
+            timeout_seconds: 600
+            max_retries: 0
+            notebook_task:
+              notebook_path: ../dabs/notebooks/preflight.py
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                secret_scope: ${var.secret_scope}
+                mongo_db: ${var.mongo_db}
+                topic_orders: ${var.topic_orders}
+                topic_inventory: ${var.topic_inventory}
+                target_env: ${bundle.target}
+                workspace_id: ${var.workspace_id}
+                purpose: quality
+          - task_key: bootstrap_ops
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: preflight
+            notebook_task:
+              notebook_path: ../src/ops/01_ops_bootstrap.ipynb
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                local_tz: Asia/Kolkata
+          - task_key: verify_bronze
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: bootstrap_ops
+            notebook_task:
+              notebook_path: ../src/bronze/03_bronze_dq_verification.ipynb
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                check_schema_evolution: 'YES'
+                check_rescued_data: 'YES'
+          - task_key: verify_silver
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: verify_bronze
+            notebook_task:
+              notebook_path: ../src/silver/05_silver_dq_verification.ipynb
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                sync_ops_tables: 'NO'
+          - task_key: reconcile_gold
+            job_cluster_key: task_compute
+            timeout_seconds: 1800
+            max_retries: 0
+            depends_on:
+            - task_key: verify_silver
+            notebook_task:
+              notebook_path: ../src/gold/04_gold_verify_and_reconcile.ipynb
+              source: WORKSPACE
+              base_parameters: &id001
+                catalog: ${var.catalog}
+          - task_key: row_counts
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: reconcile_gold
+            notebook_task:
+              notebook_path: ../test/unit_test/Row count verification.ipynb
+              source: WORKSPACE
+              base_parameters: *id001
+          - task_key: integration_gate
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: row_counts
+            notebook_task:
+              notebook_path: ../dabs/notebooks/smoke.py
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                repo_root: ${workspace.file_path}
+                integration: 'YES'
+          - task_key: collect_metrics
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: integration_gate
+            notebook_task:
+              notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                workspace_id_override: ${var.workspace_id}
+                fallback_dbu_rate_usd: '0.40'

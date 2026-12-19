@@ -1,0 +1,51 @@
+# Generated copies bind only catalog/workspace identifiers; source exports stay unchanged.
+resources:
+  dashboards:
+    commercial_performance:
+      display_name: Maven Market Updated - ${bundle.target} - 01_Commercial_Performance
+      file_path: ../.generated/dashboards/${var.catalog}/01_Commercial_Performance.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    customers_products:
+      display_name: Maven Market Updated - ${bundle.target} - 02_Customers_and_Products
+      file_path: ../.generated/dashboards/${var.catalog}/02_Customers_and_Products.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    real_time_orders:
+      display_name: Maven Market Updated - ${bundle.target} - 03_Real_Time_Orders
+      file_path: ../.generated/dashboards/${var.catalog}/03_Real_Time_Orders.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    regional_manager:
+      display_name: Maven Market Updated - ${bundle.target} - 04_Regional_Manager_v3
+      file_path: ../.generated/dashboards/${var.catalog}/04_Regional_Manager_v3.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    data_quality:
+      display_name: Maven Market Updated - ${bundle.target} - 05_Data_Quality
+      file_path: ../.generated/dashboards/${var.catalog}/05_Data_Quality.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    platform_operations:
+      display_name: Maven Market Updated - ${bundle.target} - 06_Platform_Operations
+      file_path: ../.generated/dashboards/${var.catalog}/06_Platform_Operations.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    governance_security:
+      display_name: Maven Market Updated - ${bundle.target} - 07_Governance_and_Security
+      file_path: ../.generated/dashboards/${var.catalog}/07_Governance_and_Security.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    cost_monitoring:
+      display_name: Maven Market Updated - ${bundle.target} - 08_Maven_Cost_Monitoring
+      file_path: ../.generated/dashboards/${var.catalog}/08_Maven_Cost_Monitoring.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false

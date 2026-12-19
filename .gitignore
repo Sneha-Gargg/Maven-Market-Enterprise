@@ -1,0 +1,10 @@
+.databricks/
+.generated/
+reports/
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example

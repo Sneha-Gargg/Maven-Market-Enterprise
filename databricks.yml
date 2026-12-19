@@ -1,0 +1,116 @@
+# Prepare with: python tools/prepare_bundle.py
+# This bundle is separate from the retired dabs-demo deployment/state.
+bundle:
+  name: maven_market_updated
+  databricks_cli_version: ">= 1.32.0, < 2.0.0"
+  engine: direct
+
+include:
+  - resources/*.yml
+
+workspace:
+  host: https://adb-7405611654917779.19.azuredatabricks.net
+  root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
+
+run_as:
+  service_principal_name: ${var.runtime_sp}
+
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+  - service_principal_name: ${var.runtime_sp}
+    level: CAN_MANAGE
+
+sync:
+  exclude:
+    - .github/**
+    - .generated/**
+    - docs/**
+    - tools/**
+    - dabs/source_manifest.json
+    - README.md
+    - requirements-bundle.txt
+    - dashboard/**
+    # Admin/bootstrap/cleanup references stay in Git, outside runtime uploads.
+    - governance/**
+    - src/setup/bootstrap/**
+    - src/setup/seeding_scripts/00_drop_data_from_adls.ipynb
+
+variables:
+  catalog:
+    description: Existing Unity Catalog project catalog.
+  runtime_sp:
+    description: Runtime service-principal application ID; deployment authentication is separate.
+  mongo_db:
+    description: Environment-specific existing MongoDB database.
+  topic_orders:
+    description: Environment-specific existing Kafka order topic.
+  topic_inventory:
+    description: Environment-specific existing Kafka inventory topic.
+  secret_scope:
+    description: Owner-approved shared Azure Key Vault-backed scope; contains names only in configuration.
+    default: kv-pysparksurvivors3
+  warehouse_id:
+    description: Existing SQL warehouse; this bundle does not create, start or resize it.
+    default: "88267ce6d68e6365"
+  workspace_id:
+    default: "7405611654917779"
+  job_runtime:
+    description: New notebooks use try_to_date, requiring Databricks Runtime 17.2 or later.
+    default: 17.3.x-scala2.13
+  job_node_type:
+    default: Standard_D4ds_v7
+  pipeline_channel:
+    description: Lakeflow selects its own runtime; verify try_to_date support before the first approved update.
+    default: CURRENT
+  notification_emails:
+    description: Optional failure recipients to configure before enabling runs.
+    type: complex
+    default: []
+
+targets:
+  dev:
+    default: true
+    # Development mode can replace a zero concurrency limit; use explicit presets.
+    presets:
+      name_prefix: "[mm-updated-dev] "
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 0
+      pipelines_development: false
+    variables:
+      catalog: maven_dev
+      runtime_sp: e231da3c-411f-4e1a-81e7-21eb07daddf2
+      mongo_db: maven_market
+      topic_orders: online-orders
+      topic_inventory: inventory-events
+  test:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    presets:
+      name_prefix: "[mm-updated-test] "
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 0
+      pipelines_development: false
+    variables:
+      catalog: maven_test
+      runtime_sp: c1abb3fe-0dd5-4cb1-a704-1e995184bb08
+      mongo_db: maven_market_test
+      topic_orders: online-orders-test
+      topic_inventory: inventory-events-test
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    presets:
+      name_prefix: "[mm-updated-prod] "
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 0
+      pipelines_development: false
+    variables:
+      catalog: maven_prod
+      runtime_sp: 2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8
+      # Names are reserved configuration; PROD provisioning/permissions are unverified.
+      mongo_db: maven_market_prod
+      topic_orders: online-orders-prod
+      topic_inventory: inventory-events-prod

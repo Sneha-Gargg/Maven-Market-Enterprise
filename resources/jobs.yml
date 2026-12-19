@@ -1,0 +1,386 @@
+# Every job skips new runs until a separately approved activation. No retries or queues.
+resources:
+  jobs:
+    maven_refresh:
+      name: Maven Market Updated - ${bundle.target} - Refresh landed data and verify
+      max_concurrent_runs: 0
+      timeout_seconds: 5400
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: newupdated.feature
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: &id002
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: SINGLE_USER
+          num_workers: 0
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+          spark_env_vars:
+            PYTHONDONTWRITEBYTECODE: '1'
+          custom_tags:
+            ResourceClass: SingleNode
+            project: MavenMarket
+            environment: ${bundle.target}
+            branch: newupdated.feature
+      tasks:
+      - task_key: preflight
+        job_cluster_key: task_compute
+        timeout_seconds: 600
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../dabs/notebooks/preflight.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            target_env: ${bundle.target}
+            workspace_id: ${var.workspace_id}
+            purpose: refresh
+      - task_key: medallion
+        depends_on:
+        - task_key: preflight
+        timeout_seconds: 3000
+        max_retries: 0
+        pipeline_task:
+          pipeline_id: ${resources.pipelines.maven_medallion.id}
+          full_refresh: false
+      - task_key: bootstrap_ops
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: medallion
+        notebook_task:
+          notebook_path: ../src/ops/01_ops_bootstrap.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            local_tz: Asia/Kolkata
+      - task_key: verify_bronze
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: bootstrap_ops
+        notebook_task:
+          notebook_path: ../src/bronze/03_bronze_dq_verification.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            check_schema_evolution: 'YES'
+            check_rescued_data: 'YES'
+      - task_key: verify_silver
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: verify_bronze
+        notebook_task:
+          notebook_path: ../src/silver/05_silver_dq_verification.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            sync_ops_tables: 'NO'
+      - task_key: reconcile_gold
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        depends_on:
+        - task_key: verify_silver
+        notebook_task:
+          notebook_path: ../src/gold/04_gold_verify_and_reconcile.ipynb
+          source: WORKSPACE
+          base_parameters: &id001
+            catalog: ${var.catalog}
+      - task_key: row_counts
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: reconcile_gold
+        notebook_task:
+          notebook_path: ../test/unit_test/Row count verification.ipynb
+          source: WORKSPACE
+          base_parameters: *id001
+      - task_key: smoke
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: row_counts
+        notebook_task:
+          notebook_path: ../dabs/notebooks/smoke.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            repo_root: ${workspace.file_path}
+            integration: 'NO'
+      - task_key: collect_metrics
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: smoke
+        notebook_task:
+          notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            workspace_id_override: ${var.workspace_id}
+            fallback_dbu_rate_usd: '0.40'
+      schedule:
+        quartz_cron_expression: 0 30 6 * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    maven_ingest_once:
+      name: Maven Market Updated - ${bundle.target} - Extract Mongo and drain Kafka once
+      max_concurrent_runs: 0
+      timeout_seconds: 5400
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: newupdated.feature
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: *id002
+      tasks:
+      - task_key: preflight
+        job_cluster_key: task_compute
+        timeout_seconds: 600
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../dabs/notebooks/preflight.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            target_env: ${bundle.target}
+            workspace_id: ${var.workspace_id}
+            purpose: ingest
+            confirm_source_writes: '{{job.parameters.confirm_source_writes}}'
+      - task_key: extract_mongo
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        depends_on:
+        - task_key: preflight
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            run_mode: extract_only
+            overwrite_collections: none
+            append_collections: none
+            force_full_extract: 'NO'
+            inject_pii_quarantine_demo_docs: 'NO'
+      - task_key: drain_kafka
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        depends_on:
+        - task_key: extract_mongo
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/04_kafka_to_adls.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            trigger_mode: available_now
+            starting_offsets: earliest
+            trigger_interval: 10 seconds
+            stop_active_streams: 'NO'
+      parameters:
+      - name: confirm_source_writes
+        default: 'NO'
+      schedule:
+        quartz_cron_expression: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    maven_seed_sources:
+      name: Maven Market Updated - ${bundle.target} - Seed sources once - explicit approval required
+      max_concurrent_runs: 0
+      timeout_seconds: 7200
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: newupdated.feature
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: *id002
+      tasks:
+      - task_key: preflight
+        job_cluster_key: task_compute
+        timeout_seconds: 600
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../dabs/notebooks/preflight.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            target_env: ${bundle.target}
+            workspace_id: ${var.workspace_id}
+            purpose: seed
+            confirm_source_writes: '{{job.parameters.confirm_source_writes}}'
+      - task_key: generate_adls_synthetic
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        depends_on:
+        - task_key: preflight
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/01_generate_adls_synthetic.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            overwrite_datasets: none
+            append_datasets: none
+            auto_init_empty: 'YES'
+            recoverable_rate: '0.04'
+            tx_unrecoverable_rate: '0.005'
+      - task_key: seed_mongo
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        depends_on:
+        - task_key: generate_adls_synthetic
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            run_mode: seed_and_extract
+            overwrite_collections: none
+            append_collections: all
+            force_full_extract: 'NO'
+            recoverable_rate: '0.03'
+            inject_pii_quarantine_demo_docs: 'YES'
+      - task_key: produce_kafka
+        job_cluster_key: task_compute
+        timeout_seconds: 600
+        max_retries: 0
+        depends_on:
+        - task_key: seed_mongo
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/03_generate_kafka_events.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            mongo_db: ${var.mongo_db}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            duration_sec: '15'
+            unrecoverable_rate: '0.04'
+            recoverable_rate: '0.05'
+      - task_key: drain_kafka
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        depends_on:
+        - task_key: produce_kafka
+        notebook_task:
+          notebook_path: ../src/setup/seeding_scripts/04_kafka_to_adls.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            secret_scope: ${var.secret_scope}
+            topic_orders: ${var.topic_orders}
+            topic_inventory: ${var.topic_inventory}
+            trigger_mode: available_now
+            starting_offsets: earliest
+            trigger_interval: 10 seconds
+            stop_active_streams: 'NO'
+      parameters:
+      - name: confirm_source_writes
+        default: 'NO'
+    maven_unit_tests:
+      name: Maven Market Updated - ${bundle.target} - Unchanged source unit tests
+      max_concurrent_runs: 0
+      timeout_seconds: 2400
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: newupdated.feature
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: *id002
+      tasks:
+      - task_key: unit_tests
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../dabs/notebooks/run_unit_tests.py
+          source: WORKSPACE
+          base_parameters:
+            repo_root: ${workspace.file_path}
+    maven_smoke_test:
+      name: Maven Market Updated - ${bundle.target} - Read-only smoke checks
+      max_concurrent_runs: 0
+      timeout_seconds: 1800
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        project: MavenMarket
+        environment: ${bundle.target}
+        branch: newupdated.feature
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster: *id002
+      tasks:
+      - task_key: smoke
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../dabs/notebooks/smoke.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            repo_root: ${workspace.file_path}
+            integration: 'NO'
