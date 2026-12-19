@@ -1,0 +1,43 @@
+bundle:
+  name: maven_market_enterprise
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: "Target Unity Catalog for the environment"
+    default: "maven_dev"
+  env_name:
+    description: "Short environment name (dev, test, prod)"
+    default: "dev"
+  local_tz:
+    description: "Business SLA timezone"
+    default: "Asia/Kolkata"
+  alert_email:
+    description: "Email for failure notifications"
+    default: "dhruv.manchanda0307@gmail.com"
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: "maven_dev"
+      env_name: "dev"
+
+  test:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: "maven_test"
+      env_name: "test"
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: "maven_prod"
+      env_name: "prod"

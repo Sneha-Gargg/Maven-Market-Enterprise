@@ -1,0 +1,151 @@
+resources:
+  jobs:
+    maven_end_to_end_job:
+      name: "maven_market_e2e_${var.env_name}"
+      max_concurrent_runs: 1
+      timeout_seconds: 5400
+
+      email_notifications:
+        on_failure:
+          - "${var.alert_email}"
+
+      schedule:
+        quartz_cron_expression: "0 0 7 * * ?"
+        timezone_id: "${var.local_tz}"
+        pause_status: "PAUSED"
+
+      parameters:
+        - name: catalog
+          default: "${var.catalog}"
+        - name: local_tz
+          default: "${var.local_tz}"
+
+      tasks:
+        # 1. Bootstrap Ops Schema & Views
+        - task_key: bootstrap_ops
+          timeout_seconds: 900
+          max_retries: 1
+          min_retry_interval_millis: 30000
+          notebook_task:
+            notebook_path: ../src/ops/01_ops_bootstrap.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              local_tz: "{{job.parameters.local_tz}}"
+
+        # 2A. Generate ADLS Synthetic CSV & JSON Files
+        - task_key: seed_adls_files
+          depends_on:
+            - task_key: bootstrap_ops
+          timeout_seconds: 1200
+          max_retries: 1
+          notebook_task:
+            notebook_path: ../src/setup/seeding_scripts/01_generate_adls_synthetic.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 2B. Seed & Extract MongoDB Master Data
+        - task_key: ingest_mongodb
+          depends_on:
+            - task_key: bootstrap_ops
+          timeout_seconds: 1200
+          max_retries: 2
+          min_retry_interval_millis: 30000
+          notebook_task:
+            notebook_path: ../src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 2C. Produce Events to Confluent Kafka
+        - task_key: produce_kafka_events
+          depends_on:
+            - task_key: seed_adls_files
+            - task_key: ingest_mongodb
+          timeout_seconds: 1200
+          max_retries: 2
+          min_retry_interval_millis: 30000
+          notebook_task:
+            notebook_path: ../src/setup/seeding_scripts/03_generate_kafka_events.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 2D. Consume Kafka Topics to ADLS Landing
+        - task_key: stream_kafka_to_landing
+          depends_on:
+            - task_key: produce_kafka_events
+          timeout_seconds: 1200
+          max_retries: 2
+          min_retry_interval_millis: 30000
+          notebook_task:
+            notebook_path: ../src/setup/seeding_scripts/04_kafka_to_adls.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 3. Run Medallion Lakeflow Declarative Pipeline
+        - task_key: run_medallion_pipeline
+          depends_on:
+            - task_key: stream_kafka_to_landing
+          timeout_seconds: 2400
+          max_retries: 1
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.maven_medallion_pipeline.id}
+            full_refresh: false
+
+        # 4A. Bronze DQ Verification
+        - task_key: verify_bronze_dq
+          depends_on:
+            - task_key: run_medallion_pipeline
+          timeout_seconds: 900
+          notebook_task:
+            notebook_path: ../src/bronze/03_bronze_dq_verification.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 4B. Silver DQ, Quarantine PII & O1001 Verification
+        - task_key: verify_silver_dq
+          depends_on:
+            - task_key: verify_bronze_dq
+          timeout_seconds: 900
+          notebook_task:
+            notebook_path: ../src/silver/05_silver_dq_verification.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 4C. Gold Star Schema & Financial Reconciliation
+        - task_key: verify_gold_reconciliation
+          depends_on:
+            - task_key: verify_silver_dq
+          timeout_seconds: 900
+          notebook_task:
+            notebook_path: ../src/gold/04_gold_verify_and_reconcile.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 5. Collect Unified Ops Metrics & Emit pass_rate
+        - task_key: collect_ops_metrics
+          depends_on:
+            - task_key: verify_gold_reconciliation
+          timeout_seconds: 900
+          notebook_task:
+            notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+
+        # 6. Conditional Gate (Req A87: pass_rate >= 0.95)
+        - task_key: check_dq_pass_rate_gate
+          depends_on:
+            - task_key: collect_ops_metrics
+          condition_task:
+            op: "GREATER_THAN_OR_EQUAL"
+            left: "{{tasks.collect_ops_metrics.values.pass_rate}}"
+            right: "0.95"
+
+        # 7. Apply Unity Catalog RLS, Masks & Tags
+        - task_key: apply_uc_governance
+          depends_on:
+            - task_key: check_dq_pass_rate_gate
+              outcome: "true"
+          timeout_seconds: 900
+          notebook_task:
+            notebook_path: ../governance/01_UC_Governance_Admin_Setup.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"

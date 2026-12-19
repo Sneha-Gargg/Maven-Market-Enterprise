@@ -1,0 +1,43 @@
+resources:
+  pipelines:
+    maven_medallion_pipeline:
+      name: "maven_medallion_pipeline_${var.env_name}"
+      catalog: "${var.catalog}"
+      target: "default"
+      serverless: true
+      development: false
+      continuous: false
+      photon: true
+      channel: "CURRENT"
+      event_log:
+        catalog: "${var.catalog}"
+        schema: "ops"
+        name: "event_log_maven_medallion_pipeline"
+      configuration:
+        catalog: "${var.catalog}"
+        landing_path: "/Volumes/${var.catalog}/landing/synthetic_files"
+        repo_root: "${workspace.file_path}"
+      libraries:
+        # Bronze DLT
+        - notebook:
+            path: ../src/bronze/01_bronze_autoloader.ipynb
+        - notebook:
+            path: ../src/bronze/02_bronze_kafka.ipynb
+        # Silver DLT
+        - notebook:
+            path: ../src/silver/01_silver_dimensions.ipynb
+        - notebook:
+            path: ../src/silver/02_silver_mongo_master.ipynb
+        - notebook:
+            path: ../src/silver/03_silver_batch_facts.ipynb
+        - notebook:
+            path: ../src/silver/04_silver_streaming_json.ipynb
+        # Gold DLT
+        - notebook:
+            path: ../src/gold/01_gold_dimensions.ipynb
+        - notebook:
+            path: ../src/gold/02_gold_facts.ipynb
+        - notebook:
+            path: ../src/gold/03_gold_aggregates.ipynb
+        - notebook:
+            path: ../src/gold/05_gold_innovation.ipynb
