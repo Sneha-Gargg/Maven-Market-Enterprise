@@ -58,6 +58,18 @@ def get_product_affinity_schema() -> StructType:
 # ==============================================================================
 # Pure PySpark Transformation Helpers
 # ==============================================================================
+def parse_prefixed_id(col_name: str):
+    """
+    Validates an optional alphabetic prefix followed by digits (e.g., 'C101', 'P10', '101'),
+    strips the alphabetic prefix, and safely casts to INT. Returns NULL for invalid values.
+    """
+    return F.expr(
+        f"CASE WHEN trim(cast({col_name} as string)) RLIKE '^[A-Za-z]*[0-9]+$' "
+        f"THEN try_cast(regexp_replace(trim(cast({col_name} as string)), '^[A-Za-z]+', '') as int) "
+        f"ELSE NULL END"
+    )
+
+
 def safe_pct(numerator_col: str, denominator_col: str, alias_name: str):
     """Returns (numerator / denominator) * 100 as decimal(6,2), or NULL when denominator is 0."""
     return (
