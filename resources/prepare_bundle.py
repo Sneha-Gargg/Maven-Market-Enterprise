@@ -4,7 +4,6 @@ import json
 import re
 from pathlib import Path
 
-from data_quality_dashboard import build_data_quality_dashboard
 from master_release import COLUMNS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,11 +109,21 @@ def main():
     dashboard_overrides = settings["targets"] = {}
     dev = {}
     dashboard_overrides["dev"] = {"resources": {"dashboards": dev}}
+    # Viewer credentials stay enabled so UC policies remain in effect. The
+    # intended operations audience already has USE CATALOG, ops table access,
+    # and warehouse CAN_USE; explicitly share this dashboard with that group.
+    dev["data_quality"] = {
+        "permissions": [{"group_name": "maven_engineers", "level": "CAN_READ"}]
+    }
     for number, key in enumerate(KEYS, 1):
         source = sources[number]
         dashboard = json.loads(source.read_text(encoding="utf-8-sig"))
         if key == "data_quality":
-            dashboard = build_data_quality_dashboard(dashboard["uiSettings"])
+            # Use the supplied R4 operational dashboard. Its incident detail
+            # query is restricted to the Maven engineers group.
+            dashboard = json.loads(
+                (ROOT / "resources/data_quality_r4.json").read_text(encoding="utf-8-sig")
+            )
         dashboard = bind(dashboard)
         serialized = json.dumps(dashboard, ensure_ascii=False)
         settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
