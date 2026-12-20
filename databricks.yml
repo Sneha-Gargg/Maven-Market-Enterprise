@@ -25,7 +25,7 @@ variables:
     default: true
   sql_warehouse_id:
     description: "Serverless SQL Warehouse ID for AI/BI Dashboards"
-    default: "5dc209e74f91e35e"
+    default: "<PASTE_YOUR_WAREHOUSE_ID_HERE>"
   local_tz:
     description: "Business SLA timezone (Section 7)"
     default: "Asia/Kolkata"
@@ -34,10 +34,12 @@ variables:
     default: "dhruv.manchanda0307@gmail.com"
 
 permissions:
+  - user_name: "${workspace.current_user.userName}"
+    level: CAN_MANAGE
   - group_name: "maven_admins"
     level: CAN_MANAGE
   - group_name: "maven_engineers"
-    level: CAN_MANAGE_RUN
+    level: CAN_RUN
   - group_name: "maven_analysts"
     level: CAN_VIEW
 
@@ -64,6 +66,7 @@ targets:
       landing_volume_path: "/Volumes/maven_test/landing/synthetic_files"
       checkpoint_volume_path: "/Volumes/maven_test/landing/_checkpoints"
       raw_files_volume_path: "/Volumes/maven_test/landing/raw_files"
+      # sql_warehouse_id: "<TEST_WAREHOUSE_ID>"
 
   prod:
     mode: production
@@ -75,3 +78,4 @@ targets:
       landing_volume_path: "/Volumes/maven_prod/landing/synthetic_files"
       checkpoint_volume_path: "/Volumes/maven_prod/landing/_checkpoints"
       raw_files_volume_path: "/Volumes/maven_prod/landing/raw_files"
+      # sql_warehouse_id: "<PROD_WAREHOUSE_ID>"

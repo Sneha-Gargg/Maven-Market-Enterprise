@@ -5,7 +5,6 @@ resources:
       catalog: "${var.catalog}"
       target: "default"
       serverless: ${var.serverless_enabled}
-      development: false
       continuous: false
       photon: true
       channel: "CURRENT"
@@ -21,12 +20,10 @@ resources:
         raw_files_path: "${var.raw_files_volume_path}"
         repo_root: "${workspace.file_path}"
       libraries:
-        # Bronze DLT
         - notebook:
             path: ../src/bronze/01_bronze_autoloader.ipynb
         - notebook:
             path: ../src/bronze/02_bronze_kafka.ipynb
-        # Silver DLT
         - notebook:
             path: ../src/silver/01_silver_dimensions.ipynb
         - notebook:
@@ -35,7 +32,6 @@ resources:
             path: ../src/silver/03_silver_batch_facts.ipynb
         - notebook:
             path: ../src/silver/04_silver_streaming_json.ipynb
-        # Gold DLT
         - notebook:
             path: ../src/gold/01_gold_dimensions.ipynb
         - notebook:
