@@ -131,13 +131,3 @@ Maven-Lakehouse/
 ├── docs/                                    # (Planned) Architecture diagrams, metric glossary, runbook
 └── .github/workflows/                       # (Planned) CI/CD workflows
 ```
-
-## Bundle deployments
-
-The bundle lives on `newupdated.feature`. DEV is deployed manually with `databricks bundle deploy -t dev`. The three targets reuse their deployed job, pipeline and dashboard IDs. All recurring Databricks schedules stay paused. GitHub deployment runs execute the master once and use compute credits.
-
-To enable CI/CD, a repository administrator must configure the `test` and `production` environments with their respective `DATABRICKS_CLIENT_ID` variables. Configure Databricks workload identity federation for the repository and the matching environment on each deployment principal. The principals need access to manage their existing bundle deployments. In GitHub, allow the feature branch and release tags for TEST and only release tags for production. Require an independent production reviewer, prevent self-review, and disable administrator bypass.
-
-Enable `MM_ENABLE_TEST_CI` to deploy TEST on branch pushes. With `MM_ENABLE_PROD_DEPLOYMENTS` enabled, publishing a Git tag of the form `maven-market-v1.2.3` validates and runs TEST at that commit. PROD can deploy after TEST passes and a reviewer approves the production environment. The workflow refuses plans that would create or delete existing bundle resources. To roll back bundle definitions, publish a new release tag pointing to a known-good, reviewed commit that includes these workflows. The promotion runs TEST again. Bundle rollback does not roll back table contents or remove catalog policies.
-
-The deployment smoke check verifies the six schemas, three landing volumes, runtime grants and paused master using metadata calls. The master runs the unit, integration, smoke and system tests. A catalog administrator can generate the TEST or PROD Gold policy SQL with `python resources/gold_governance.py <catalog> <runtime-application-id>`. Apply it to the existing Gold objects before the corresponding master run, which verifies the bindings and runtime reads.

@@ -1,3 +1,8 @@
+# Enable MM_ENABLE_TEST_CI for deployment on feature-branch pushes.
+# Enable MM_ENABLE_PROD_DEPLOYMENTS for reviewed maven-market-v* release tags.
+# Configure the test and production environments with DATABRICKS_CLIENT_ID
+# and matching Databricks OIDC policies. Require independent production
+# reviewers, prevent self-review, and disable administrator bypass.
 name: Verify TEST and promote a release to PROD
 
 on:
