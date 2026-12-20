@@ -1,11 +1,10 @@
-# Bundle entry point; definitions and support files are under resources/.
+# Bundle entry point; all resource definitions are under resources/.
 bundle:
   name: maven_market_updated
   databricks_cli_version: '>= 1.32.0, < 2.0.0'
   engine: direct
 include:
 - resources/*.yml
-- resources/.generated/dashboard-resources.yml
 workspace:
   host: https://adb-7405611654917779.19.azuredatabricks.net
   root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
@@ -19,7 +18,6 @@ permissions:
 sync:
   exclude:
   - .github/**
-  - resources/.generated/**
   - resources/tools/**
   - resources/source_manifest.json
   - resources/dashboard_settings.json
@@ -28,6 +26,7 @@ sync:
   - governance/**
   - src/setup/bootstrap/**
   - src/setup/seeding_scripts/00_drop_data_from_adls.ipynb
+  - resources/*.yml
 variables:
   catalog:
     description: Existing Unity Catalog project catalog.

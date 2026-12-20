@@ -1,5 +1,4 @@
 .databricks/
-resources/.generated/
 reports/
 .venv*/
 __pycache__/

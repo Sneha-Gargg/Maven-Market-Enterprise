@@ -34,7 +34,7 @@ def main():
     settings = json.loads((ROOT / "resources/dashboard_settings.json").read_text(encoding="utf-8"))
     for key, source in zip(KEYS, sources):
         settings["resources"]["dashboards"][key]["serialized_dashboard"] = json.dumps(bind(json.loads(source.read_text(encoding="utf-8-sig"))), ensure_ascii=False)
-    output = ROOT / "resources/.generated/dashboard-resources.yml"
+    output = ROOT / "resources/dashboards.yml"
     output.parent.mkdir(parents=True, exist_ok=True)
     # JSON is valid YAML; no bundle-only Python dependencies are needed.
     output.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

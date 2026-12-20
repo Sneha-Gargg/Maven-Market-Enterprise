@@ -45,5 +45,5 @@ if catalog == "maven_test":
     duplicates = spark.sql(f"SELECT event_id FROM {catalog}.bronze.json_order_amendments WHERE get_json_object(raw_payload,'$.order_id')='O1001' GROUP BY event_id HAVING COUNT(*)>1").collect()
     assert duplicates, "Duplicate TEST event was not ingested"
     assert spark.sql(f"SELECT COUNT(*) AS n FROM {catalog}.bronze.json_order_amendments WHERE raw_payload LIKE '%dabs_optional_field%'").first().n > 0
-print(json.dumps({"result": "PASS", "test_type": "integration", "catalog": catalog,
+dbutils.notebook.exit(json.dumps({"result": "PASS", "test_type": "integration", "catalog": catalog,
                   "financial_reconciliations": len(recon), "o1001_grains": [1, 2, 3], "o1001_gross": 320.0}))

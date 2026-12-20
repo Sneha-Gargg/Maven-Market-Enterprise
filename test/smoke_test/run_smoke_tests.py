@@ -21,4 +21,6 @@ print(f"PASS smoke: {catalog}; {len(tables)} expected objects and four nonempty 
 # System testing shares this final task/compute; it has no separate Databricks Job.
 sys.path.insert(0, str(root / "test/system_test"))
 from system_checks import run_system_checks
-run_system_checks(spark, catalog, root, *(dbutils.widgets.get(key) for key in ("workspace_id", "job_id", "job_run_id")))
+system_result = run_system_checks(spark, catalog, root, *(dbutils.widgets.get(key) for key in ("workspace_id", "job_id", "job_run_id")))
+dbutils.notebook.exit(json.dumps({"catalog": catalog, "smoke": "PASS", "system": system_result,
+                                 "expected_objects": len(tables), "nonempty_core_tables": 4}))

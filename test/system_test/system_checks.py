@@ -53,3 +53,7 @@ def run_system_checks(spark, catalog, root, workspace_id, job_id, job_run_id):
     assert update is not None and update.state == "COMPLETED", "Pipeline telemetry does not show completion"
     assert spark.table(f"{catalog}.ops.dabs_list_price_snapshot").limit(1).count() == 1, "Cost-monitoring price snapshot is missing"
     print(f"PASS system: {catalog}; correct runtime/workspace; one paused master; completed pipeline; integration and cost tasks succeeded; operations telemetry readable")
+    return {"status": "PASS", "workspace_id": workspace_id, "job_id": job_id,
+            "job_run_id": job_run_id, "pipeline_id": pipeline_id,
+            "pipeline_update_id": pipeline["latest_updates"][0]["update_id"],
+            "reused_unit_evidence": states.get("unit_tests") != "SUCCESS"}
