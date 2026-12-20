@@ -19,6 +19,7 @@ FOLDERS = (
 )
 SOURCE = "/Volumes/maven_dev/landing/synthetic_files"
 TARGET = "/Volumes/maven_test/landing/synthetic_files"
+DEMO_FILES = ("transactions_schema_evo.csv", "kafka_rescued_data_demo.json")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -43,6 +44,30 @@ def main():
         items = cli("api", "get", "/api/2.0/fs/directories" + path, "-o", "json", optional_missing=optional)
         assert not items.get("next_page_token"), "Paginated directories require review before copying"
         return items.get("contents", [])
+
+    def stage_demos():
+        # Keep demonstrations outside watched folders until TEST's first update
+        # has established a baseline schema. The TEST-only job releases them.
+        cli("fs", "mkdir", "dbfs:" + TARGET + "/test_drops")
+        records = []
+        existing = {x["name"] for x in listing(TARGET + "/test_drops")}
+        for name in DEMO_FILES:
+            local = out / "captured/test_drops" / name
+            local.parent.mkdir(parents=True, exist_ok=True)
+            source = SOURCE + "/test_drops/" + name
+            target = TARGET + "/test_drops/" + name
+            cli("fs", "cp", "dbfs:" + source, str(local), "--overwrite")
+            digest = hashlib.sha256(local.read_bytes()).hexdigest()
+            if name in existing:
+                previous = out / "existing_test/test_drops" / name
+                previous.parent.mkdir(parents=True, exist_ok=True)
+                cli("fs", "cp", "dbfs:" + target, str(previous), "--overwrite")
+                assert hashlib.sha256(previous.read_bytes()).hexdigest() == digest, "Existing TEST demo differs: " + name
+            else:
+                cli("fs", "cp", str(local), "dbfs:" + target)
+            records.append({"source": source, "target": target, "sha256": digest, "bytes": local.stat().st_size})
+        (out / "demo_manifest.json").write_text(json.dumps({"mode": "inactive_source_generated_demos", "files": records}, indent=2), encoding="utf-8")
+        print("Staged/verified two source-generated demos in TEST's inactive test_drops folder.")
 
     def stage_cases():
         base = None
@@ -111,12 +136,13 @@ def main():
             local = out / "captured" / item["relative_path"]
             assert hashlib.sha256(local.read_bytes()).hexdigest() == item["sha256"], "Captured fixture changed"
         stage_cases()
+        stage_demos()
         return
 
     files = []
     for folder in FOLDERS:
         source_items = listing(SOURCE + "/" + folder)
-        target_items = {x["name"]: x for x in listing(TARGET + "/" + folder, True)}
+        target_items = {x["name"]: x for x in listing(TARGET + "/" + folder, True) if not x["name"].startswith((".", "_"))}
         assert source_items, "Missing source fixture folder: " + folder
         for item in source_items:
             if item["name"].startswith((".", "_")):
@@ -127,7 +153,11 @@ def main():
             files.append({"relative_path": relative, "source": item["path"], "target": TARGET + "/" + relative,
                           "target_exists": item["name"] in target_items})
         expected_names = {x["name"] for x in source_items if not x["name"].startswith((".", "_"))}
-        extras = {"order_amendments": {"dabs_test_edge_cases_v1.json"}, "transactions": {"dabs_test_bad_quantity_v1.csv"}}
+        extras = {
+            "order_amendments": {"dabs_test_edge_cases_v1.json"},
+            "transactions": {"dabs_test_bad_quantity_v1.csv", "dabs_test_schema_evolution_v1.csv"},
+            "kafka_online_orders": {"dabs_test_rescued_data_v1.json"},
+        }
         require_names = expected_names | extras.get(folder, set())
         assert set(target_items) <= require_names, "TEST has unrelated input files; refusing to mix fixtures"
     (out / "plan.json").write_text(json.dumps(files, indent=2), encoding="utf-8")
@@ -162,6 +192,7 @@ def main():
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"Staged/verified {len(result)} files, {sum(x['bytes'] for x in result):,} bytes; no overwrites or source changes.")
     stage_cases()
+    stage_demos()
 
 if __name__ == "__main__":
     main()

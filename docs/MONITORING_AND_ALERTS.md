@@ -22,7 +22,7 @@ The dashboard freshness alert monitors the data and its quality snapshot. It doe
 
 The quarantine threshold is a review threshold. Intentional TEST defects are expected to produce quarantined rows; this is different from a critical rule failure or an overall pass-rate breach. SQL alerts notify the configured owner and notify again on recovery. The default recipient is `anshmittal1323@gmail.com`; override `notification_emails` and `alert_subscriptions` in environment-specific bundle variables for other recipients.
 
-Cost uses signed billing usage quantities, effective list prices, current workspace, `project=maven_market` and the selected environment tag. It excludes separately billed Azure VMs/storage/network and contracted discounts. Zero available billing rows mean **NO_USAGE_OR_DELAYED_TELEMETRY**, not proof of zero spend. USD 5 is an editable demonstration threshold, not the Azure trial balance or a hard spending cap. Storage and other Azure services can incur costs even when Databricks compute is stopped.
+Cost uses signed billing usage quantities from `system.billing_by_principal.usage`, a deployment snapshot of public Azure USD list prices, current workspace, `project=maven_market` and the selected environment tag. It excludes separately billed Azure VMs/storage/network and contracted discounts. Zero available billing rows mean **NO_USAGE_OR_DELAYED_TELEMETRY**, not proof of zero spend. USD 5 is an editable demonstration threshold, not the Azure trial balance or a hard spending cap. Storage and other Azure services can incur costs even when Databricks compute is stopped.
 
 ## Telemetry and cadence
 
@@ -34,10 +34,14 @@ Current runs are recorded as running until an authoritative terminal result exis
 
 The unchanged source's daily-status view is a simplified 07:00 comparison and does not model every paused trigger or a resource-specific missed-run grace period. Do not treat its `MISSED_OR_NOT_STARTED` label as an incident while trial schedules are intentionally paused. Full missed-schedule/persona/incident-recovery demonstrations require separate evidence.
 
-Runtime principals need SELECT on their own operations/event-log and Silver/Gold inputs, CAN_USE on the existing warehouse for SQL alerts, and access to permitted system tables for billing/Jobs telemetry. A system-table restriction must be reported as unavailable telemetry, never replaced with a fabricated successful result. SQL alert query execution and notification delivery are distinct checks.
+Runtime principals need SELECT on their own operations/event-log and Silver/Gold inputs, CAN_USE on the existing warehouse, and the default access to permission-filtered system views. Jobs API and the published event log avoid a requirement for broad `system.lakeflow` grants. A SQL task on the warehouse joins the filtered usage view to `ops.dabs_list_price_snapshot`; the unchanged source collector can skip inaccessible direct system tables. Refresh `dabs/data/azure_list_prices.json` from public list-price metadata before it is 30 days old; the cost alert reports stale/missing price coverage. The optional administrator grant script is only needed to enable the source collector's direct unfiltered-system-table path, not the DAB fallback. A system-table restriction must be reported as unavailable telemetry, never replaced with a fabricated successful result. SQL alert query execution and notification delivery are distinct checks.
 
 ## Attribution tags
 
 Jobs, pipeline and compute carry `cost_center=retail_analytics`, `dev=anshmittal1323`, `environment=<target>`, `managed_by=dab`, `owner=data_engineers`, `project=maven_market`, `branch=newupdated.feature`, and a workload-specific `workflow_role`.
 
 The `dev` tag identifies the developer, as in the supplied screenshot; `environment` identifies DEV/TEST/PROD. `workflow_role` distinguishes master orchestration, pipeline, source seeding/ingestion, unit/integration/smoke tests and observability. `owner` is an attribution label; it does not create a Databricks group or grant permissions. Unsupported tag fields are not added to dashboard/SQL-alert resources; those resources are identified by target names and bundle folders.
+
+The permission-filtered views require a compatible SQL warehouse/runtime. The bundle uses the existing serverless SQL warehouse for that task rather than querying these views on DBR 17.3 Jobs compute. Actual task execution must verify access; metadata existence alone is not a functional pass. Billing days are UTC.
+
+Refresh the public price snapshot with `python tools/refresh_price_snapshot.py` using an authorized metadata-reader profile and the CLI on PATH. `--check` is offline. Commit the refreshed snapshot before deployment; offline bundle checks reject snapshots older than 30 days. This operation may start the SQL warehouse but does not retrieve/export account IDs or billing usage.

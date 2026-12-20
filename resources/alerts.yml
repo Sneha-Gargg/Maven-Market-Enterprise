@@ -1,4 +1,4 @@
-# SQL alerts are deployed PAUSED: no recurring warehouse starts. Native job/pipeline failures remain enabled.
+# All SQL alert schedules PAUSED. Scoped billing view avoids broad account telemetry grants.
 resources:
   alerts:
     maven_runtime_failure:
@@ -150,16 +150,19 @@ resources:
       display_name: Maven Market - ${bundle.target} - Daily estimated Databricks cost budget
       parent_path: ${workspace.resource_path}
       warehouse_id: ${var.warehouse_id}
-      query_text: "WITH priced_usage AS (\n SELECT u.record_id,u.usage_quantity,p.pricing.default AS unit_price\n\
-        \ FROM system.billing.usage u LEFT JOIN system.billing.list_prices p\n   ON u.sku_name=p.sku_name AND u.cloud=p.cloud\
-        \ AND u.usage_unit=p.usage_unit\n   AND u.usage_start_time>=p.price_start_time\n   AND (p.price_end_time\
-        \ IS NULL OR u.usage_start_time<p.price_end_time)\n WHERE CAST(u.workspace_id AS STRING)='${var.workspace_id}'\
-        \ AND u.usage_date=current_date()\n   AND u.custom_tags['project']='${var.project}' AND u.custom_tags['environment']='${bundle.target}'\n\
-        )\nSELECT COUNT(*) AS billing_records,SUM(usage_quantity*unit_price) AS estimated_databricks_usd,\n SUM(CASE\
-        \ WHEN unit_price IS NULL THEN 1 ELSE 0 END) AS unpriced_records,\n CASE WHEN COUNT(*)=0 THEN 'NO_USAGE_OR_DELAYED_TELEMETRY'\n\
-        \      WHEN SUM(CASE WHEN unit_price IS NULL THEN 1 ELSE 0 END)>0 THEN 'MISSING_PRICE' ELSE 'LIST_PRICE_ESTIMATE'\
-        \ END AS telemetry_status,\n CASE WHEN SUM(usage_quantity*unit_price)>${var.daily_cost_budget_usd}\n   \
-        \   OR SUM(CASE WHEN unit_price IS NULL THEN 1 ELSE 0 END)>0 THEN 1 ELSE 0 END AS breach_flag\nFROM priced_usage"
+      query_text: "WITH priced_usage AS (\n SELECT u.record_id,u.usage_quantity,p.price_usd AS unit_price\n FROM\
+        \ system.billing_by_principal.usage u LEFT JOIN ${var.catalog}.ops.dabs_list_price_snapshot p\n   ON u.sku_name=p.sku_name\
+        \ AND u.cloud=p.cloud AND u.usage_unit=p.usage_unit\n   AND p.currency_code='USD' AND u.usage_start_time>=p.price_start_time\n\
+        \   AND (p.price_end_time IS NULL OR u.usage_start_time<p.price_end_time)\n WHERE CAST(u.workspace_id AS\
+        \ STRING)='${var.workspace_id}' AND u.usage_date=current_date()\n   AND u.custom_tags['project']='${var.project}'\
+        \ AND u.custom_tags['environment']='${bundle.target}'\n)\nSELECT COUNT(*) AS billing_records,SUM(usage_quantity*unit_price)\
+        \ AS estimated_databricks_usd,\n SUM(CASE WHEN unit_price IS NULL THEN 1 ELSE 0 END) AS unpriced_records,\n\
+        \ CASE WHEN COUNT(*)=0 THEN 'NO_USAGE_OR_DELAYED_TELEMETRY'\n      WHEN SUM(CASE WHEN unit_price IS NULL\
+        \ THEN 1 ELSE 0 END)>0 THEN 'MISSING_PRICE' WHEN (SELECT MAX(captured_at) FROM ${var.catalog}.ops.dabs_list_price_snapshot)<current_timestamp()-INTERVAL\
+        \ 30 DAYS THEN 'STALE_PRICE_SNAPSHOT' ELSE 'LIST_PRICE_ESTIMATE' END AS telemetry_status,\n CASE WHEN SUM(usage_quantity*unit_price)>${var.daily_cost_budget_usd}\n\
+        \      OR SUM(CASE WHEN unit_price IS NULL THEN 1 ELSE 0 END)>0\n      OR (SELECT MAX(captured_at) FROM\
+        \ ${var.catalog}.ops.dabs_list_price_snapshot)<current_timestamp()-INTERVAL 30 DAYS THEN 1 ELSE 0 END AS\
+        \ breach_flag\nFROM priced_usage"
       run_as:
         service_principal_name: ${var.runtime_sp}
       evaluation:

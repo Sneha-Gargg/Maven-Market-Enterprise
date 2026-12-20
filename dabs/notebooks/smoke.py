@@ -51,4 +51,16 @@ if dbutils.widgets.get("integration") == "YES":
         WHERE raw_payload LIKE '%dabs_optional_field%'
     """).first().n
     assert additive > 0, "Bronze did not preserve the unknown optional JSON field"
+    evolved = spark.sql(f"""
+        SELECT COUNT(DISTINCT transaction_id) AS n FROM {catalog}.bronze.csv_transactions
+        WHERE transaction_id IN ('TXN-2026-999001', 'TXN-2026-999002') AND loyalty_tier IS NOT NULL
+    """).first().n
+    assert evolved == 2, "Both schema-evolution rows must be present with the new column"
+    rescued = spark.sql(f"""
+        SELECT COUNT(*) AS n FROM {catalog}.bronze.kafka_online_orders
+        WHERE event_key='ORD-RESCUE-DEMO' AND _rescued_data IS NOT NULL
+    """).first().n
+    assert rescued >= 1, "Malformed Kafka envelope was not rescued"
+    baseline = json.loads(Path(f"/Volumes/{catalog}/landing/_checkpoints/dabs_test_demos/v1.json").read_text(encoding="utf-8"))
+    assert baseline["baseline_has_loyalty_tier"] is False, "Schema evolution requires a captured pre-change baseline"
 print(f"PASS: {catalog}: {len(contract['tables'])} medallion objects; integration={dbutils.widgets.get('integration')}")

@@ -1,4 +1,4 @@
-# Bound DEV identity/table association is preserved; triggered pipeline compute uses its own bounded policy.
+# Triggered, bounded pipeline compute; no idle shutdown delay after updates.
 resources:
   pipelines:
     maven_medallion:
@@ -19,6 +19,7 @@ resources:
         batch_id: updated_${bundle.target}
         spark.sql.session.timeZone: UTC
         spark.sql.legacy.timeParserPolicy: CORRECTED
+        pipelines.clusterShutdown.delay: 0s
       event_log:
         catalog: ${var.catalog}
         schema: ops

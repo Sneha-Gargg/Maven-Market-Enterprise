@@ -36,7 +36,7 @@ def bind(value, catalog, workspace_id):
         for previous in OLD_WORKSPACES:
             result = result.replace(previous, workspace_id)
         result = result.replace(OLD_PIPELINE, PIPELINE_REF)
-        env = "${bundle.target}" if catalog == "${var.catalog}" else catalog.removeprefix("maven_").upper()
+        env = "${var.environment_label}" if catalog == "${var.catalog}" else catalog.removeprefix("maven_").upper()
         result = result.replace("'DEV' AS environment", "'" + env + "' AS environment")
         return result
     return value

@@ -5,15 +5,19 @@ Runs after the unchanged source collector. No Bronze/Silver/Gold data is changed
 Published event-log states are selected by event time (MAX(state) is not temporal).
 """
 import json
+from pathlib import Path
+from itertools import islice
 from databricks.sdk import WorkspaceClient
+from pyspark.sql import functions as F
 
 for key, default in {
     "catalog": "maven_dev", "workspace_id": "7405611654917779", "pipeline_id": "",
     "event_log_name": "event_log_maven_medallion_pipeline", "job_id": "", "job_run_id": "",
+    "repo_root": "",
 }.items():
     dbutils.widgets.text(key, default)
 p = {key: dbutils.widgets.get(key).strip() for key in (
-    "catalog", "workspace_id", "pipeline_id", "event_log_name", "job_id", "job_run_id",
+    "catalog", "workspace_id", "pipeline_id", "event_log_name", "job_id", "job_run_id", "repo_root",
 )}
 catalog = p["catalog"]
 assert catalog in ("maven_dev", "maven_test", "maven_prod")
@@ -59,21 +63,31 @@ VALUES (s.env,s.update_id,s.pipeline_name,s.state,s.start_ts,s.end_ts,s.duration
 # Native notebook authentication; no tokens or secret values are read or logged.
 w = WorkspaceClient()
 snapshot = []
+task_snapshot = []
 for job in w.jobs.list():
     tags = job.settings.tags or {}
     if tags.get("project") != "maven_market" or tags.get("environment") != env:
         continue
-    for run in w.jobs.list_runs(job_id=job.job_id, limit=10, expand_tasks=True):
+    for run in islice(w.jobs.list_runs(job_id=job.job_id, limit=10, expand_tasks=True), 10):
         state = run.state
         terminal = state.result_state.value if state and state.result_state else None
         lifecycle = state.life_cycle_state.value if state and state.life_cycle_state else "UNKNOWN"
-        status = "SUCCESS" if terminal == "SUCCESS" else ("FAILED" if terminal else lifecycle)
+        status = "SUCCESS" if terminal == "SUCCESS" else ("FAILED" if terminal in ("FAILED", "TIMEDOUT") else (terminal or lifecycle))
         snapshot.append({
             "workspace_id": p["workspace_id"], "env": env, "job_id": str(job.job_id),
             "run_id": str(run.run_id), "start_ms": run.start_time or None,
             "end_ms": run.end_time or None, "result_state": terminal,
             "termination_code": None, "status": status,
         })
+        for task in run.tasks or []:
+            result = task.state.result_state.value if task.state and task.state.result_state else None
+            life = task.state.life_cycle_state.value if task.state and task.state.life_cycle_state else "UNKNOWN"
+            task_status = "SUCCESS" if result == "SUCCESS" else ("FAILED" if result in ("FAILED", "TIMEDOUT") else (result or life))
+            task_snapshot.append({
+                "workspace_id": p["workspace_id"], "env": env, "job_id": str(job.job_id),
+                "run_id": str(run.run_id), "task_run_id": str(task.run_id), "task_key": task.task_key,
+                "start_ms": task.start_time or None, "end_ms": task.end_time or None, "status": task_status,
+            })
 if snapshot:
     from pyspark.sql.types import StructType, StructField, StringType, LongType
     schema = StructType([StructField(k, LongType() if k in ("start_ms", "end_ms") else StringType(), True)
@@ -90,7 +104,38 @@ if snapshot:
     ON t.workspace_id=s.workspace_id AND t.job_id=s.job_id AND t.run_id=s.run_id
     WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *
     """).collect()
+if task_snapshot:
+    from pyspark.sql.types import StructType, StructField, StringType, LongType
+    schema = StructType([StructField(k, LongType() if k in ("start_ms", "end_ms") else StringType(), True)
+                         for k in task_snapshot[0]])
+    spark.createDataFrame(task_snapshot, schema).createOrReplaceTempView("_dab_task_api_snapshot")
+    spark.sql(f"""
+    MERGE INTO {catalog}.ops.job_task_run_metrics t
+    USING (
+      SELECT workspace_id,env,job_id,run_id,task_run_id,task_key,
+             timestamp_millis(start_ms) AS task_start,timestamp_millis(end_ms) AS task_end,
+             CAST((end_ms-start_ms)/1000 AS BIGINT) AS duration_sec,status
+      FROM _dab_task_api_snapshot
+    ) s
+    ON t.workspace_id=s.workspace_id AND t.job_id=s.job_id AND t.task_run_id=s.task_run_id
+    WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *
+    """).collect()
 latest = spark.sql(f"SELECT update_id,state FROM {catalog}.ops.pipeline_update_metrics WHERE env='{env}' ORDER BY start_ts DESC LIMIT 1").first()
 assert latest is not None, "Pipeline telemetry is missing"
+
+# Public list prices are deployment data, not privileged account telemetry.
+# SQL monitoring reads the platform's permission-filtered usage view and joins
+# this snapshot, so runtime principals need no broad system-table SELECT grant.
+prices = json.loads((Path(p["repo_root"]) / "dabs/data/azure_list_prices.json").read_text(encoding="utf-8"))
+columns = ("sku_name", "cloud", "usage_unit", "currency_code", "price_start_time", "price_end_time", "price_usd")
+rows = [tuple(row.get(k) for k in columns) + (prices["captured_at"],) for row in prices["prices"]]
+assert rows and all(row[3] == "USD" for row in rows)
+schema = ", ".join(k + " STRING" for k in columns) + ", captured_at STRING"
+price_df = spark.createDataFrame(rows, schema)
+for key in ("price_start_time", "price_end_time", "captured_at"):
+    price_df = price_df.withColumn(key, F.to_timestamp(key))
+price_df = price_df.withColumn("price_usd", F.col("price_usd").cast("decimal(38,18)"))
+price_df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.ops.dabs_list_price_snapshot")
 print(json.dumps({"catalog": catalog, "pipeline_id": pipeline_id, "latest_update": latest.asDict(),
-                  "job_runs_captured": len(snapshot), "telemetry_source": "published event log + Jobs API"}))
+                  "job_runs_captured": len(snapshot), "task_runs_captured": len(task_snapshot), "public_price_rows": len(rows),
+                  "telemetry_source": "published event log + Jobs API; scoped usage collected by SQL task"}))

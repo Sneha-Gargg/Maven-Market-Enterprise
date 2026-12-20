@@ -1,8 +1,58 @@
-# TEST-only integration against isolated tables; deterministic assertions are never suppressed.
+# Paused schedules; scoped cost uses SQL warehouse and permission-filtered usage instead of broad system-table grants.
 targets:
   test:
     resources:
       jobs:
+        maven_refresh:
+          job_clusters:
+          - job_cluster_key: fixture_compute
+            new_cluster:
+              policy_id: ${resources.cluster_policies.maven_job_compute.id}
+              apply_policy_default_values: true
+              spark_version: ${var.job_runtime}
+              node_type_id: ${var.job_node_type}
+              data_security_mode: SINGLE_USER
+              num_workers: 0
+              azure_attributes:
+                availability: ON_DEMAND_AZURE
+              spark_conf:
+                spark.databricks.cluster.profile: singleNode
+                spark.master: local[*]
+                spark.sql.session.timeZone: UTC
+                spark.sql.legacy.timeParserPolicy: CORRECTED
+              custom_tags:
+                ResourceClass: SingleNode
+                cost_center: ${var.cost_center}
+                dev: ${var.developer}
+                environment: ${bundle.target}
+                managed_by: dab
+                owner: ${var.owner_team}
+                project: ${var.project}
+                branch: newupdated.feature
+                workflow_role: test_demo_staging
+          tasks:
+          - task_key: stage_test_demos
+            job_cluster_key: fixture_compute
+            timeout_seconds: 600
+            max_retries: 0
+            depends_on:
+            - task_key: medallion
+            notebook_task:
+              notebook_path: ../dabs/notebooks/stage_test_demos.py
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+          - task_key: medallion_demo_update
+            timeout_seconds: 3000
+            max_retries: 0
+            depends_on:
+            - task_key: stage_test_demos
+            pipeline_task:
+              pipeline_id: ${resources.pipelines.maven_medallion.id}
+              full_refresh: false
+          - task_key: bootstrap_ops
+            depends_on:
+            - task_key: medallion_demo_update
         maven_integration_tests:
           name: job_maven_integration_tests_${bundle.target}
           max_concurrent_runs: 1
@@ -27,7 +77,7 @@ targets:
               apply_policy_default_values: true
               spark_version: ${var.job_runtime}
               node_type_id: ${var.job_node_type}
-              data_security_mode: SINGLE_USER
+              data_security_mode: USER_ISOLATION
               num_workers: 0
               azure_attributes:
                 availability: ON_DEMAND_AZURE
@@ -88,8 +138,8 @@ targets:
               source: WORKSPACE
               base_parameters:
                 catalog: ${var.catalog}
-                check_schema_evolution: 'YES'
-                check_rescued_data: 'YES'
+                check_schema_evolution: ${var.bronze_demo_checks}
+                check_rescued_data: ${var.bronze_demo_checks}
           - task_key: verify_silver
             job_cluster_key: task_compute
             timeout_seconds: 1200
@@ -152,12 +202,27 @@ targets:
                 event_log_name: ${var.pipeline_event_log_name}
                 job_id: '{{job.id}}'
                 job_run_id: '{{job.run_id}}'
+                repo_root: ${workspace.file_path}
+          - task_key: collect_scoped_cost
+            depends_on:
+            - task_key: runtime_evidence
+            timeout_seconds: 600
+            max_retries: 0
+            sql_task:
+              warehouse_id: ${var.warehouse_id}
+              file:
+                path: ../dabs/sql/collect_scoped_cost.sql
+                source: WORKSPACE
+              parameters:
+                catalog: ${var.catalog}
+                environment: ${bundle.target}
+                workspace_id: ${var.workspace_id}
           - task_key: integration_gate
             job_cluster_key: task_compute
             timeout_seconds: 1200
             max_retries: 0
             depends_on:
-            - task_key: runtime_evidence
+            - task_key: collect_scoped_cost
             notebook_task:
               notebook_path: ../dabs/notebooks/smoke.py
               source: WORKSPACE

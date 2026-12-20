@@ -1,4 +1,4 @@
-# Existing DEV pipeline owner is preserved; runtime identities are environment service principals.
+# Preserves the native DEV owner and environment runtime identities; recurring triggers paused.
 bundle:
   name: maven_market_updated
   databricks_cli_version: '>= 1.32.0, < 2.0.0'
@@ -91,6 +91,11 @@ variables:
   integration_checks:
     description: Enable deterministic TEST acceptance and quarantine assertions in the orchestrator smoke task.
     default: 'NO'
+  bronze_demo_checks:
+    description: Enable the source verifier's optional schema-evolution and rescued-data demo gates after TEST fixtures are staged.
+    default: 'NO'
+  environment_label:
+    description: Display label matching the supplied dashboards environment filters.
 targets:
   dev:
     default: true
@@ -113,6 +118,7 @@ targets:
       mongo_db: maven_market
       topic_orders: online-orders
       topic_inventory: inventory-events
+      environment_label: DEV
     git:
       branch: newupdated.feature
     resources:
@@ -138,6 +144,8 @@ targets:
       topic_orders: online-orders-test
       topic_inventory: inventory-events-test
       integration_checks: 'YES'
+      bronze_demo_checks: 'YES'
+      environment_label: TEST
     git:
       branch: newupdated.feature
   prod:
@@ -156,5 +164,6 @@ targets:
       mongo_db: maven_market_prod
       topic_orders: online-orders-prod
       topic_inventory: inventory-events-prod
+      environment_label: PROD
     git:
       branch: newupdated.feature

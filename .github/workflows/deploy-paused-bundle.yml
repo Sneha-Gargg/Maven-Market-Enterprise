@@ -21,12 +21,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-updated-${{ inputs.target || 'test' }}
+  group: deploy-maven-market-7405611654917779
   cancel-in-progress: false
 
 jobs:
   deploy:
-    if: (github.event_name == 'workflow_dispatch' && vars.MM_ENABLE_DEPLOYMENTS == 'true') || (github.event_name == 'push' && vars.MM_ENABLE_TEST_CI == 'true')
+    if: github.ref == 'refs/heads/newupdated.feature' && ((github.event_name == 'workflow_dispatch' && vars.MM_ENABLE_DEPLOYMENTS == 'true' && (inputs.target != 'prod' || vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true')) || (github.event_name == 'push' && vars.MM_ENABLE_TEST_CI == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: ${{ inputs.target == 'prod' && 'production' || inputs.target || 'test' }}
@@ -54,12 +54,17 @@ jobs:
           /tmp/databricks-cli/databricks bundle schema > reports/bundle-schema.json
       - run: python tools/check_bundle.py --schema reports/bundle-schema.json
       - run: databricks bundle validate -t "$TARGET"
-      - run: databricks bundle plan -t "$TARGET"
+      - name: Save the reviewed deployment plan
+        run: |
+          set -o pipefail
+          databricks bundle plan -t "$TARGET" 2>&1 | tee reports/deployment-plan.txt
       - name: Deploy definitions with paused schedules
         run: databricks bundle deploy -t "$TARGET" --auto-approve
       - name: Execute unchanged source tests, pipeline and smoke/integration checks once
         if: (inputs.execute_once || github.event_name == 'push') && inputs.target != 'prod'
-        run: databricks bundle run -t "$TARGET" maven_refresh --timeout 100m
+        run: |
+          set -o pipefail
+          databricks bundle run -t "$TARGET" maven_refresh 2>&1 | tee reports/verification-run.log
       - name: Save deployment resource identities and release commit
         if: always()
         run: |

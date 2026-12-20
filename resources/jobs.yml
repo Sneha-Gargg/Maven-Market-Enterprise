@@ -1,4 +1,4 @@
-# Schedules paused; one manual run validates source units, updates the pipeline and verifies tables.
+# Precheck and validation compute are separate; scheduled Jobs and SQL alerts stay paused.
 resources:
   jobs:
     maven_refresh:
@@ -19,7 +19,7 @@ resources:
         branch: newupdated.feature
         workflow_role: master_orchestrator
       job_clusters:
-      - job_cluster_key: task_compute
+      - job_cluster_key: preflight_compute
         new_cluster:
           policy_id: ${resources.cluster_policies.maven_job_compute.id}
           apply_policy_default_values: true
@@ -45,10 +45,37 @@ resources:
             owner: ${var.owner_team}
             project: ${var.project}
             branch: newupdated.feature
+            workflow_role: master_prechecks
+      - job_cluster_key: task_compute
+        new_cluster:
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: USER_ISOLATION
+          num_workers: 0
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+          spark_env_vars:
+            PYTHONDONTWRITEBYTECODE: '1'
+          custom_tags:
+            ResourceClass: SingleNode
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
+            environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
+            branch: newupdated.feature
             workflow_role: master_orchestrator
       tasks:
       - task_key: preflight
-        job_cluster_key: task_compute
+        job_cluster_key: preflight_compute
         timeout_seconds: 600
         max_retries: 0
         notebook_task:
@@ -64,7 +91,7 @@ resources:
             workspace_id: ${var.workspace_id}
             purpose: refresh
       - task_key: unit_tests
-        job_cluster_key: task_compute
+        job_cluster_key: preflight_compute
         timeout_seconds: 1800
         max_retries: 0
         notebook_task:
@@ -105,8 +132,8 @@ resources:
           source: WORKSPACE
           base_parameters:
             catalog: ${var.catalog}
-            check_schema_evolution: 'YES'
-            check_rescued_data: 'YES'
+            check_schema_evolution: ${var.bronze_demo_checks}
+            check_rescued_data: ${var.bronze_demo_checks}
       - task_key: verify_silver
         job_cluster_key: task_compute
         timeout_seconds: 1200
@@ -169,12 +196,27 @@ resources:
             event_log_name: ${var.pipeline_event_log_name}
             job_id: '{{job.id}}'
             job_run_id: '{{job.run_id}}'
+            repo_root: ${workspace.file_path}
+      - task_key: collect_scoped_cost
+        depends_on:
+        - task_key: runtime_evidence
+        timeout_seconds: 600
+        max_retries: 0
+        sql_task:
+          warehouse_id: ${var.warehouse_id}
+          file:
+            path: ../dabs/sql/collect_scoped_cost.sql
+            source: WORKSPACE
+          parameters:
+            catalog: ${var.catalog}
+            environment: ${bundle.target}
+            workspace_id: ${var.workspace_id}
       - task_key: smoke
         job_cluster_key: task_compute
         timeout_seconds: 1200
         max_retries: 0
         depends_on:
-        - task_key: runtime_evidence
+        - task_key: collect_scoped_cost
         notebook_task:
           notebook_path: ../dabs/notebooks/smoke.py
           source: WORKSPACE
@@ -606,6 +648,17 @@ resources:
             branch: newupdated.feature
             workflow_role: observability
       tasks:
+      - task_key: monitoring_access
+        timeout_seconds: 600
+        max_retries: 0
+        sql_task:
+          warehouse_id: ${var.warehouse_id}
+          file:
+            path: ../dabs/sql/monitoring_access.sql
+            source: WORKSPACE
+          parameters:
+            workspace_id: ${var.workspace_id}
+            environment: ${bundle.target}
       - task_key: bootstrap_ops
         job_cluster_key: task_compute
         timeout_seconds: 1200
@@ -616,6 +669,8 @@ resources:
           base_parameters:
             catalog: ${var.catalog}
             local_tz: Asia/Kolkata
+        depends_on:
+        - task_key: monitoring_access
       - task_key: collect_metrics
         job_cluster_key: task_compute
         timeout_seconds: 1200
@@ -645,6 +700,21 @@ resources:
             event_log_name: ${var.pipeline_event_log_name}
             job_id: '{{job.id}}'
             job_run_id: '{{job.run_id}}'
+            repo_root: ${workspace.file_path}
+      - task_key: collect_scoped_cost
+        depends_on:
+        - task_key: runtime_evidence
+        timeout_seconds: 600
+        max_retries: 0
+        sql_task:
+          warehouse_id: ${var.warehouse_id}
+          file:
+            path: ../dabs/sql/collect_scoped_cost.sql
+            source: WORKSPACE
+          parameters:
+            catalog: ${var.catalog}
+            environment: ${bundle.target}
+            workspace_id: ${var.workspace_id}
       schedule:
         quartz_cron_expression: 0 0/15 * * * ?
         timezone_id: Asia/Kolkata

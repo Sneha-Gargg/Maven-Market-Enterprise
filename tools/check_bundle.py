@@ -8,6 +8,7 @@ from pathlib import Path
 
 import yaml
 from prepare_bundle import ROOT, prepare
+from refresh_price_snapshot import validate as validate_prices
 
 
 class UniqueKeys(yaml.SafeLoader):
@@ -32,6 +33,14 @@ def merge(left, right):
     for key, value in right.items():
         if isinstance(value, dict) and isinstance(result.get(key), dict):
             result[key] = merge(result[key], value)
+        elif key in ("tasks", "job_clusters", "depends_on") and isinstance(value, list) and isinstance(result.get(key), list):
+            # DAB target overrides join these lists by their declared identity.
+            identity = "job_cluster_key" if key == "job_clusters" else "task_key"
+            by_id = {item[identity]: item for item in result[key]}
+            for item in value:
+                name = item[identity]
+                by_id[name] = merge(by_id[name], item) if name in by_id else copy.deepcopy(item)
+            result[key] = list(by_id.values())
         else:
             result[key] = copy.deepcopy(value)
     return result
@@ -82,6 +91,7 @@ def validate_schema(documents, schema_path):
 
 def main(schema_path=None):
     prepare(check=True)
+    validate_prices(json.loads((ROOT / "dabs/data/azure_list_prices.json").read_text(encoding="utf-8")))
     root = yaml.load((ROOT / "databricks.yml").read_text(encoding="utf-8"), Loader=UniqueKeys)
     paths = [ROOT / "databricks.yml"]
     for pattern in root["include"]:
@@ -126,6 +136,7 @@ def main(schema_path=None):
         require(pipeline_policy["max_clusters_per_user"] == 1 and pipeline_policy["definition"]["num_workers"]["value"] == 0, "One-node pipeline policy")
         require(resources["pipelines"]["maven_medallion"]["clusters"][0]["policy_id"] == "${resources.cluster_policies.maven_pipeline_compute.id}", "Runtime principal must use the authorized pipeline policy")
         jobs = resources["jobs"]
+        require(values.get("bronze_demo_checks", combined["variables"]["bronze_demo_checks"]["default"]) == ("YES" if env == "test" else "NO"), "Optional Bronze demonstrations must use staged TEST inputs")
         require(len(jobs) == (7 if env == "test" else 6), "TEST-only integration job plus common observability job")
         for key, job in jobs.items():
             require(job["max_concurrent_runs"] == 1 and job["queue"]["enabled"] is False, f"{key}: manual one-off execution and no backlog")
@@ -155,6 +166,15 @@ def main(schema_path=None):
             for cluster in job["job_clusters"]:
                 spec = cluster["new_cluster"]
                 require(spec["num_workers"] == 0 and "existing_cluster_id" not in spec, "Bounded ephemeral Jobs compute")
+        refresh = jobs["maven_refresh"]
+        refresh_tasks = {t["task_key"]: t for t in refresh["tasks"]}
+        validation = next(c["new_cluster"] for c in refresh["job_clusters"] if c["job_cluster_key"] == "task_compute")
+        require(validation["data_security_mode"] == "USER_ISOLATION", "Streaming-table history verification requires Standard access mode")
+        if env == "test":
+            require(refresh_tasks["stage_test_demos"]["depends_on"] == [{"task_key": "medallion"}], "Establish TEST schema before staging demonstrations")
+            require({d["task_key"] for d in refresh_tasks["bootstrap_ops"]["depends_on"]} == {"medallion", "medallion_demo_update"}, "Verify only after TEST demonstration update")
+        else:
+            require("stage_test_demos" not in refresh_tasks, "No DEV/PROD demo writes")
         if "maven_seed_sources" in jobs:
             tasks = {t["task_key"]: t for t in jobs["maven_seed_sources"]["tasks"]}
             require(tasks["produce_kafka"]["notebook_task"]["base_parameters"]["duration_sec"] == "15", "Kafka producer must be bounded")

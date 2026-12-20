@@ -24,8 +24,11 @@ resources:
           value: 0
           hidden: true
         data_security_mode:
-          type: fixed
-          value: SINGLE_USER
+          type: allowlist
+          values:
+          - SINGLE_USER
+          - USER_ISOLATION
+          defaultValue: SINGLE_USER
           hidden: true
         spark_conf.spark.databricks.cluster.profile:
           type: fixed
