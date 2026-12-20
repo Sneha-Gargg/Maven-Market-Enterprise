@@ -12,7 +12,7 @@ workspace:
 run_as:
   service_principal_name: ${var.runtime_sp}
 permissions:
-- user_name: ${workspace.current_user.userName}
+- user_name: anshmittal1323@gmail.com
   level: CAN_MANAGE
 - service_principal_name: ${var.runtime_sp}
   level: CAN_MANAGE
@@ -124,6 +124,12 @@ targets:
       environment_label: TEST
     git:
       branch: newupdated.feature
+    resources:
+      pipelines:
+        maven_medallion:
+          permissions:
+          - user_name: anshmittal1323@gmail.com
+            level: IS_OWNER
   prod:
     mode: production
     workspace:
@@ -140,3 +146,9 @@ targets:
       environment_label: PROD
     git:
       branch: newupdated.feature
+    resources:
+      pipelines:
+        maven_medallion:
+          permissions:
+          - user_name: anshmittal1323@gmail.com
+            level: IS_OWNER

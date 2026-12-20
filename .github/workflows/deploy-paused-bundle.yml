@@ -12,7 +12,7 @@ on:
         default: dev
         options: [dev, test, prod]
       execute_once:
-        description: Run the selected selected orchestrator once after deployment (uses credits)
+        description: Run the selected orchestrator once after deployment (uses credits)
         type: boolean
         default: false
         required: true
@@ -58,7 +58,7 @@ jobs:
           databricks bundle plan -t "$TARGET" 2>&1 | tee reports/deployment-plan.txt
       - name: Deploy definitions with paused schedules
         run: databricks bundle deploy -t "$TARGET" --auto-approve
-      - name: Execute unit tests, pipeline, integration and smoke checks once
+      - name: Execute unit, pipeline, integration, smoke and system checks once
         if: (inputs.execute_once || github.event_name == 'push')
         run: |
           set -o pipefail

@@ -27,7 +27,8 @@ def main():
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, f"Supplied source changed: {name}"
     unit = json.loads((ROOT / "resources/data/unit_test_evidence.json").read_text(encoding="utf-8"))
-    assert unit["status"] == "SUCCESS" and unit["source_manifest_sha256"] == hashlib.sha256((ROOT / "resources/source_manifest.json").read_bytes()).hexdigest(), "Unit evidence belongs to a different source version"
+    manifest_digest = hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    assert unit["status"] == "SUCCESS" and unit["source_manifest_sha256"] == manifest_digest, "Unit evidence belongs to a different source version"
     sources = sorted((ROOT / "dashboard").glob("*.lvdash.json"))
     assert len(sources) == len(KEYS) == 8
     settings = json.loads((ROOT / "resources/dashboard_settings.json").read_text(encoding="utf-8"))

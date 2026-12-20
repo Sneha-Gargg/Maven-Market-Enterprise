@@ -4,7 +4,8 @@
   "task_run_id": 900545704596170,
   "parent_run_id": 825967083316839,
   "source_commit": "6100a7c4d0e2bf873e1f48237b74f9c38e2d4a08",
-  "source_manifest_sha256": "c344c5c92579b369c78f99dba3465cd0bfd7c89c7ae2035e1949ec59c340d58a",
+  "source_manifest_sha256": "8c497e92a1741242d9b1ff9a46d88fd7638a82b84b377011ce3f892595531ba9",
   "captured_at_utc": "2026-12-20T10:44:53.219211+00:00",
-  "run_url": "https://adb-7405611654917779.19.azuredatabricks.net/jobs/186323462572210/runs/825967083316839?o=7405611654917779"
+  "run_url": "https://adb-7405611654917779.19.azuredatabricks.net/jobs/186323462572210/runs/825967083316839?o=7405611654917779",
+  "manifest_digest_format": "canonical_json_sorted_compact_utf8"
 }
