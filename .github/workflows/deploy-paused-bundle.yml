@@ -1,78 +1,51 @@
-name: Deploy paused bundle and optional one-off verification
+name: Verify TEST and promote a release to PROD
 
 on:
   push:
     branches: [newupdated.feature]
-  workflow_dispatch:
-    inputs:
-      target:
-        description: Target; all recurring job and alert schedules stay paused
-        type: choice
-        required: true
-        default: dev
-        options: [dev, test, prod]
-      execute_once:
-        description: Run the selected orchestrator once after deployment (uses credits)
-        type: boolean
-        default: false
-        required: true
+    tags: ['maven-market-v*']
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-maven-market-7405611654917779
+  group: maven-market-deployment
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/newupdated.feature' && ((github.event_name == 'workflow_dispatch' && vars.MM_ENABLE_DEPLOYMENTS == 'true' && (inputs.target != 'prod' || vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true')) || (github.event_name == 'push' && vars.MM_ENABLE_TEST_CI == 'true'))
+  validate:
+    if: >-
+      (startsWith(github.ref, 'refs/tags/maven-market-v') && vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true') ||
+      (github.ref == 'refs/heads/newupdated.feature' && vars.MM_ENABLE_TEST_CI == 'true')
+    uses: ./.github/workflows/validate-bundle.yml
+
+  test:
+    needs: validate
+    uses: ./.github/workflows/deploy-target.yml
+    with:
+      target: test
+    permissions:
+      contents: read
+      id-token: write
+
+  verify-production-protection:
+    if: startsWith(github.ref, 'refs/tags/maven-market-v') && vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true'
+    needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    environment: ${{ inputs.target == 'prod' && 'production' || inputs.target || 'test' }}
     env:
-      DATABRICKS_HOST: https://adb-7405611654917779.19.azuredatabricks.net
-      DATABRICKS_AUTH_TYPE: oauth-m2m
-      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
-      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
-      TARGET: ${{ inputs.target || 'test' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: python resources/prepare_bundle.py
-      - name: Download pinned CLI
-        env:
-          CLI_VERSION: '1.32.0'
+      - name: Verify independent production reviewers are configured
+        shell: bash
         run: |
-          curl --fail --location --retry 3 "https://github.com/databricks/cli/releases/download/v${CLI_VERSION}/databricks_cli_${CLI_VERSION}_linux_amd64.zip" -o /tmp/databricks.zip
-          unzip -q /tmp/databricks.zip -d /tmp/databricks-cli
-          echo /tmp/databricks-cli >> "$GITHUB_PATH"
-          mkdir -p reports
-          /tmp/databricks-cli/databricks bundle schema > reports/bundle-schema.json
-      - run: databricks bundle validate -t "$TARGET"
-      - name: Save the reviewed deployment plan
-        run: |
-          set -o pipefail
-          databricks bundle plan -t "$TARGET" 2>&1 | tee reports/deployment-plan.txt
-      - name: Deploy definitions with paused schedules
-        run: databricks bundle deploy -t "$TARGET" --auto-approve
-      - name: Execute unit, pipeline, integration, smoke and system checks once
-        if: (inputs.execute_once || github.event_name == 'push')
-        run: |
-          set -o pipefail
-          databricks bundle run -t "$TARGET" maven_refresh 2>&1 | tee reports/verification-run.log
-      - name: Record completed master status for monitoring
-        if: (inputs.execute_once || github.event_name == 'push') && success()
-        run: python resources/finalize_run.py --target "$TARGET" --run-log reports/verification-run.log
-      - name: Save deployment resource identities and release commit
-        if: always()
-        run: |
-          databricks bundle summary -t "$TARGET" -o json > reports/bundle-summary.json
-          git rev-parse HEAD > reports/release-commit.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: bundle-${{ inputs.target || 'test' }}-${{ github.run_id }}
-          path: reports/
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" |
+            jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length) > 0) and .can_admins_bypass == false'
+
+  prod:
+    needs: verify-production-protection
+    uses: ./.github/workflows/deploy-target.yml
+    with:
+      target: prod
+    permissions:
+      contents: read
+      id-token: write

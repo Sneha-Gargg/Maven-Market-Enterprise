@@ -116,12 +116,24 @@ resources:
             catalog: ${var.catalog}
             local_tz: Asia/Kolkata
             repo_root: ${workspace.file_path}
+      - task_key: verify_gold_governance
+        job_cluster_key: task_compute
+        timeout_seconds: 900
+        max_retries: 0
+        depends_on:
+        - task_key: bootstrap_ops
+        notebook_task:
+          notebook_path: ../resources/notebooks/verify_gold_governance.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            repo_root: ${workspace.file_path}
       - task_key: integration_tests
         job_cluster_key: task_compute
         timeout_seconds: 1800
         max_retries: 0
         depends_on:
-        - task_key: bootstrap_ops
+        - task_key: verify_gold_governance
         notebook_task:
           notebook_path: ../test/integration_test/run_integration_tests.py
           source: WORKSPACE

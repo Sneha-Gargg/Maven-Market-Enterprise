@@ -72,9 +72,12 @@ def main():
     settings = json.loads((ROOT / "resources/dashboard_settings.json").read_text(encoding="utf-8"))
     for key, source in zip(KEYS, sources):
         dashboard = bind(json.loads(source.read_text(encoding="utf-8-sig")))
+        settings["resources"]["dashboards"][key]["serialized_dashboard"] = json.dumps(dashboard, ensure_ascii=False)
         if key == "real_time_orders":
             add_live_page(dashboard)
-        settings["resources"]["dashboards"][key]["serialized_dashboard"] = json.dumps(dashboard, ensure_ascii=False)
+            settings["targets"] = {"dev": {"resources": {"dashboards": {
+                key: {"serialized_dashboard": json.dumps(dashboard, ensure_ascii=False)},
+            }}}}
     output = ROOT / "resources/dashboards.yml"
     output.parent.mkdir(parents=True, exist_ok=True)
     # JSON is valid YAML; no bundle-only Python dependencies are needed.
