@@ -184,6 +184,9 @@ resources:
           base_parameters:
             catalog: ${var.catalog}
             repo_root: ${workspace.file_path}
+            workspace_id: '{{workspace.id}}'
+            job_id: '{{job.id}}'
+            job_run_id: '{{job.run_id}}'
       schedule:
         quartz_cron_expression: 0 30 5 * * ?
         timezone_id: Asia/Kolkata

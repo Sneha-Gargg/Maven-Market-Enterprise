@@ -10,19 +10,23 @@ RUNTIME_PRINCIPALS = {
 }
 
 
-def run_system_checks(spark, catalog, root):
+def run_system_checks(spark, catalog, root, workspace_id, job_id, job_run_id):
     env = catalog.removeprefix("maven_")
     assert env in RUNTIME_PRINCIPALS
     assert spark.sql("SELECT current_user() AS principal").first().principal == RUNTIME_PRINCIPALS[env], "Wrong runtime principal"
     client = WorkspaceClient()
-    assert "adb-7405611654917779.19.azuredatabricks.net" in client.config.host, "Wrong workspace"
+    # Native SDK authentication can route through an internal proxy URL.
+    # These IDs come from Databricks' resolved runtime references, not a host alias.
+    assert workspace_id == "7405611654917779", "Wrong workspace"
+    assert job_id.isdecimal() and job_run_id.isdecimal(), "Unresolved runtime identifiers"
     masters = [job for job in client.jobs.list()
                if (job.settings.tags or {}).get("project") == "maven_market"
                and (job.settings.tags or {}).get("environment") == env
                and (job.settings.tags or {}).get("branch") == "newupdated.feature"
                and (job.settings.tags or {}).get("workflow_role") == "master_orchestrator"]
     assert len(masters) == 1, f"Expected one {env} master job, got {len(masters)}"
-    job = client.jobs.get(masters[0].job_id).as_dict()
+    assert str(masters[0].job_id) == job_id, "Wrong master job"
+    job = client.jobs.get(int(job_id)).as_dict()
     settings = job["settings"]
     assert settings["max_concurrent_runs"] == 1 and settings.get("queue", {}).get("enabled") is False
     assert settings["schedule"]["pause_status"] == "PAUSED", "Recurring execution must remain paused"
@@ -32,8 +36,7 @@ def run_system_checks(spark, catalog, root):
     pipeline = client.pipelines.get(pipeline_id).as_dict()
     assert pipeline["spec"]["catalog"] == catalog and pipeline["spec"].get("continuous", False) is False
     assert pipeline["latest_updates"][0]["state"] == "COMPLETED", "Latest pipeline update did not complete"
-    latest_run = next(iter(client.jobs.list_runs(job_id=masters[0].job_id, limit=1)))
-    run = client.api_client.do("GET", "/api/2.2/jobs/runs/get", query={"run_id": latest_run.run_id})
+    run = client.api_client.do("GET", "/api/2.2/jobs/runs/get", query={"run_id": int(job_run_id)})
     states = {task["task_key"]: task.get("state", {}).get("result_state")
               for task in sorted(run.get("tasks", []), key=lambda task: (task.get("start_time", 0), task.get("attempt_number", 0)))}
     for key in ("integration_tests", "collect_scoped_cost"):

@@ -63,6 +63,9 @@ jobs:
         run: |
           set -o pipefail
           databricks bundle run -t "$TARGET" maven_refresh 2>&1 | tee reports/verification-run.log
+      - name: Record completed master status for monitoring
+        if: (inputs.execute_once || github.event_name == 'push') && success()
+        run: python resources/tools/finalize_run.py --target "$TARGET" --run-log reports/verification-run.log
       - name: Save deployment resource identities and release commit
         if: always()
         run: |
