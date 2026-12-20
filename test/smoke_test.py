@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 dbutils.widgets.text("catalog", "maven_dev")
 catalog = dbutils.widgets.get("catalog").strip()
 
