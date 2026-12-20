@@ -1,133 +1,160 @@
-# Maven Market — Enterprise Secure Real-Time Retail Lakehouse
+# Maven Market Enterprise Lakehouse
 
-> **Current Phase:** Phase 3 — End-to-End Medallion Pipeline Built (`Bronze` → `Silver` → `Gold`); Governance, AI/BI & DABs Up Next
+An Azure Databricks retail analytics project built around Unity Catalog, Delta Lake, Lakeflow Declarative Pipelines, Databricks Asset Bundles, and AI/BI dashboards. It brings historical point-of-sale data, MongoDB customer/product records, batch JSON, and Kafka order and inventory events into a governed Bronze, Silver, and Gold model.
 
-## 1. Problem Statement
+The active bundle branch is **newupdated.feature**. The root README is project-maintained documentation. Databricks deployment resources are declared in **databricks.yml** and the YAML files under **resources/**.
 
-Maven Market is a multinational grocery and retail enterprise with transactional, operational, and real-time data fragmented across multiple systems and formats:
+## Architecture
 
-* **POS Exports (CSV):** Historical sales transactions, returns, stores, regions, promotions, product family mappings, and calendar data.
+~~~mermaid
+flowchart LR
+    POS[POS CSV and batch JSON] --> Landing[Unity Catalog landing volumes]
+    Mongo[MongoDB Atlas] -->|extract only| Landing
+    Kafka[Confluent Kafka] -->|available now drain| Landing
+    Landing --> Bronze[Bronze: source-faithful Delta]
+    Bronze --> Silver[Silver: typed, deduplicated, quality checked]
+    Silver --> Gold[Gold: dimensions, facts and aggregates]
+    Gold --> Reconcile[Reconciliation and data quality gate]
+    Reconcile -->|pass| Snapshot[Atomic approved Gold snapshot]
+    Reconcile -->|fail| Hold[Keep previous approved snapshot]
+    Snapshot --> Views[Governed approved Gold views]
+    Views --> Dashboards[AI/BI dashboards]
+~~~
 
-* **Master Data (MongoDB Atlas):** Customer and product master records with nested attributes (`loyalty`, `address`, `pricing`, `attributes`).
+### Data layers
 
-* **Streaming & Semi-Structured Events (Confluent Cloud Kafka & Batch JSON):** Real-time online order events (`online-orders`), store inventory/restock updates (`inventory-events`), and batch order amendments (`order_amendments`) containing nested JSON objects, arrays of line items, and arrays of arrays for promotion groups.
+- **Landing** holds governed raw and synthetic inputs in Unity Catalog volumes. The bundle parameterizes catalogs and paths by environment.
+- **Bronze** uses Auto Loader for landed files and Lakeflow streaming tables for Kafka-derived data. It retains source metadata and rescued data for investigation.
+- **Silver** standardizes dimensions and facts, parses nested order JSON, deduplicates events, tracks customer history with SCD Type 2, and records rejected records in the silver.quarantine_bad_records table.
+- **Gold** contains conformed dimensions, sales/returns/order/inventory facts, KPI aggregates, customer RFM segments, and product affinity results.
+- **Operations** captures pipeline events, reconciliation outcomes, data quality results, job/task run metrics, and scoped cost estimates.
 
-This fragmentation causes data silos, delayed reporting, inconsistent business metrics, weak protection of PII/financial data, and manual compliance tracking. Our goal is to build a unified, governed, secure, and observable **Medallion Lakehouse on Azure Databricks**.
+### Approved dashboard publication
 
-## 2. Architecture & Approach
+The DEV master job evaluates the current run and current Lakeflow update before publishing. The release gate requires:
 
-We are building a single, cohesive data platform using **Lakeflow Declarative Pipelines (DLT)** and **Unity Catalog Managed Tables**:
+1. A complete, non-stale set of current-run metrics.
+2. At least a 99% data-quality pass rate.
+3. Zero critical rule failures.
+4. All four required source-to-Gold reconciliations to pass, with absolute unexplained variance below 0.01.
 
-* **Medallion Architecture (`Bronze` → `Silver` → `Gold`):**
+On a pass, the job writes the 16 dashboard source datasets together to maven_dev.ops.master_dashboard_snapshot in one Delta overwrite. Dashboard-facing gold.v_approved_* views read from that snapshot and retain the configured row filters and financial masks. On a failed or missing gate, the hold path fails the run and leaves the prior approved snapshot in place.
 
-  * **Bronze (12 Tables):** Append-only raw Delta tables preserving source fidelity with technical metadata (`_ingest_ts`, `_source_file`, `_source_system`, `_batch_id`, Kafka offsets, and `_rescued_data`).
+This keeps dashboards from reading an unapproved new Gold update. The regular medallion pipeline may update its working Gold tables before the gate; dashboard queries use the approved views for release-controlled results.
 
-  * **Silver (15 Tables):** Cleansed, typed, deduplicated tables with enforceable DLT Data Quality expectations (`@dlt.expect_all_or_drop`), a centralized quarantine table (`silver.quarantine_bad_records`), nested JSON parsing (`from_json`, `posexplode_outer`, `explode_outer(flatten(...))`), watermarked streaming deduplication (`inventory_events`), and declarative SCD Type 2 tracking (`silver.customers_scd2` via `dlt.apply_changes`).
+## Workflows
 
-  * **Gold (21 Tables):** Business-ready Star Schema (6 conformed dimensions, 5 fact tables + `bridge_order_promotions` to prevent revenue fan-out), 7 pre-aggregated KPI tables (`agg_*`), and 2 innovation tables (`agg_product_affinity` Market Basket Analysis and `agg_customer_rfm_segments` RFM Segmentation).
+### Master refresh
 
-* **Environment Parameterization:**
+The existing maven_refresh bundle job is the daily batch and quality workflow. In DEV its dependency order is:
 
-  * All environment seeding and verification notebooks accept a `catalog` widget (defaulting to `maven_dev`), and DLT pipelines read `landing_path` and `batch_id` from pipeline configuration—enabling zero-code-change promotion across `maven_dev`, `maven_test`, and `maven_prod`.
+1. Preflight checks the workspace, target catalog, required landing inputs, and live source settings.
+2. Unit tests run.
+3. MongoDB extraction runs in extract_only mode.
+4. Kafka is drained to ADLS using available_now.
+5. The medallion Lakeflow pipeline updates Bronze, Silver, and Gold.
+6. Operations tables and governed Gold objects are refreshed and verified.
+7. Integration tests and source-to-Gold reconciliation run.
+8. Metrics and run evidence are collected, including the current update's quality gate inputs.
+9. Scoped cost collection and smoke/system checks run.
+10. The 99% condition chooses approved publication or the hold-and-fail path.
 
-* **Compute & Orchestration Strategy:**
+Synthetic data generation stays in the manual setup/seeding notebooks. The master refresh does not reseed source systems.
 
-  * **All-Purpose Cluster:** Used for interactive development, data profiling, synthetic data generation, and ad-hoc verification (with auto-termination enabled).
+### Independent live streaming workflow
 
-  * **Lakeflow & SQL:** Lakeflow Declarative Pipelines (DLT), Lakeflow Jobs (`DLT` → `04_gold_verify_and_reconcile.py`), and SQL Warehouses for scheduled workflows, streaming, and AI/BI dashboards.
+DEV also defines a separate maven_live_streaming workflow and maven_live_kafka Lakeflow pipeline. The job drains Kafka, updates its streaming pipeline, checks quality and freshness, then publishes or retains the prior approved live snapshot. Its five-minute schedule is **paused**. The streaming pipeline and daily master are separate workflows; the master does not automatically start the five-minute job.
 
-* **Governance, Security & Observability:**
+## Environments and current configuration
 
-  * Unity Catalog with isolated environment catalogs (`maven_dev`, `maven_test`, `maven_prod`), Managed Tables, least-privilege RBAC, dynamic Row-Level Security (RLS) on `sales_region`, dynamic Column Masking on customer PII (`first_name`, `last_name`, `email`), `FINANCIAL` tagging on `dim_product.cost`, Access Connector Managed Identity for ADLS Gen2, Azure Key Vault-backed secret scope (`kv-pysparksurvivors`), published DLT Event Logs (`ops.dlt_event_log`), and automated reconciliation logging (`ops.reconciliation_results`).
+| Target | Catalog | Runtime identity | Current source behavior |
+| --- | --- | --- | --- |
+| DEV | maven_dev | DEV deployer service principal | MongoDB extraction and Kafka drain are configured with the existing DEV database and topics. Live landings are written under the DEV landing volume. |
+| TEST | maven_test | TEST deployer service principal | Bundle target is defined. It currently uses available landed inputs; environment-specific MongoDB and Kafka live-source names have not been provisioned in the bundle. |
+| PROD | maven_prod | PROD deployer service principal | Bundle target is defined. It currently uses available landed inputs; environment-specific MongoDB and Kafka live-source names have not been provisioned in the bundle. |
 
-* **DevOps:** Trunk-based Git workflow (short-lived feature branches + PR reviews into `main`), Databricks Asset Bundles (DABs) for `DEV`/`TEST`/`PROD`, and automated CI/CD.
+The DEV bundle values are in databricks.yml. The MongoDB notebook writes extracted records below maven_dev.landing.synthetic_files/mongo_customers and mongo_products. The Kafka-to-ADLS notebook writes order and inventory files below kafka_online_orders and kafka_inventory_events, with checkpoints below maven_dev.landing._checkpoints/kafka_to_adls/. The medallion pipeline reads the catalog's configured landing volume.
 
-## 3. Progress & Completed Milestones
+TEST and PROD must receive their own Mongo database, Kafka topics, Key Vault-backed scope bindings, landing paths, and checkpoint locations before the same live-source behavior is enabled there. Do not point those targets at the DEV database or topics.
 
-### Platform, Environment & Seeding (`env/`) — Completed
+All bundle-managed schedules are configured as paused, including the master schedule, five-minute streaming schedule, and SQL alert schedules. Manual runs still start compute and can consume Azure credits. The one-node compute policy and immediate pipeline shutdown setting limit idle compute; they do not make an active run free. The configured daily cost alert is an estimate and notification, not a hard spending cap.
 
-* **ADLS Gen2 (`pysparksurvivors1`):** Provisioned Hierarchical Namespace storage with `capstone/landing/{dev, test, prod}` (human-readable raw & synthetic volumes) and `capstone/uc-{dev, test, prod}` (Unity Catalog managed storage roots).
+## Tests and verification
 
-* **Unity Catalog (`env/bootstrap/00-bootstrap.py`):** Provisioned `maven_dev`, `maven_test`, and `maven_prod` catalogs with `landing`, `bronze`, `silver`, `gold`, `ops`, and `governance` schemas plus External/Managed Volumes.
+Tests live under test/:
 
-* **Parameterized Data Generators & External Feeds (`env/seeding_scripts/`):**
+- test/unit_test/ checks transformation, parsing, seeding utility, and release-gate logic.
+- test/integration_test/ checks data contracts and source-to-Gold reconciliation.
+- test/smoke_test/ checks the deployed workspace and dashboard-facing outputs. It invokes test/system_test/system_checks.py for system-level checks.
+- test/system_test/ contains the reusable system assertions called by the smoke task.
 
-  * `generate_adls_synthetic.py`: Deterministic 2024–2026 POS transactions, aligned returns, calendar, promotions, product family mappings, batch JSON order amendments (including Section T acceptance test `E1001` and edge-case defects), and `test_drops/transactions_schema_evo.csv`.
+The DEV master job runs unit, integration, smoke, and system checks as part of its DAG. TEST/PROD execution and live-source integration should be recorded separately; a target's presence in databricks.yml does not by itself prove that the target has been deployed or passed its tests.
 
-  * `seed_and_extract_mongo.py` & `mongo_incremental_demo.py`: MongoDB Atlas (`maven_market`) seeding with ~3% DQ defect injection and watermark-based incremental `.jsonl` extraction.
+The South West TEST persona was previously checked by the user: the Regional Manager dashboard showed South West rows only and hid profit. This is a viewer-level TEST observation; the DEV run's governance task is not a substitute for repeating persona checks in every target.
 
-  * `generate_kafka_events.py`: Continuous Confluent Cloud producer (`online-orders`, `inventory-events`) synced with MongoDB keys and ~4% injected DQ defects.
+## Latest DEV run
 
-### Bronze Layer (`src/bronze/`) — Completed
+The latest full DEV master run recorded for this README is [run 512603683390401](https://adb-7405611654917779.19.azuredatabricks.net/?o=7405611654917779#job/186323462572210/run/512603683390401), on 20 December 2026 UTC. It ended with SUCCESS. All 14 required final task outcomes passed: preflight, unit tests, Mongo extraction, Kafka drain, the medallion update, operations bootstrap, governance verification, integration tests, metrics collection, runtime evidence, scoped cost collection, smoke/system checks, the quality gate, and approved Gold publication. The false gate branch was excluded.
 
-* `01_bronze_autoloader.py`: Config-driven Auto Loader (`cloudFiles`) ingestion for all 10 batch/extract sources with schema evolution and `_rescued_data`.
+That run followed a preflight repair after the DEV service principal lacked the needed landing/checkpoint volume privileges. The permissions were applied and the same run was repaired; no second run was started for the repair.
 
-* `02_bronze_kafka.py`: Direct Structured Streaming ingestion from Confluent Cloud topics into `bronze.kafka_online_orders` and `bronze.kafka_inventory_events`.
+The Kafka drain task succeeded, but no new Kafka records were available to land during that run. The job therefore proves that the configured drain, pipeline, tests, gate, and dashboard publication completed. It does **not** prove that a newly produced Kafka event became visible on a dashboard. To capture that evidence, produce a known event, run the workflow, and verify its event time through to the approved dashboard dataset.
 
-* **Observability:** Enabled Unity Catalog-published DLT Event Logs (`ops.dlt_event_log`).
+## Repository map
 
-### Silver Layer (`src/silver/`) — Built (Finalizing Code Review Fixes)
-
-* `01_silver_dimensions.py`: Cleansed `calendar`, `product_family_map`, `regions`, `stores` (enriched with `sales_region`), and `promotions`.
-
-* `02_silver_mongo_master.py`: `customers_scd2` (SCD Type 2 via `dlt.apply_changes`) and `products` (department enrichment + negative-price quarantine).
-
-* `03_silver_batch_facts.py`: Deduplicated `sales_transactions` and `returns`.
-
-* `04_silver_streaming_json.py`: Unified Kafka + Batch JSON orders split into `order_events`, `order_headers`, `order_lines`, and `order_promos`, watermarked `inventory_events`, and centralized `quarantine_bad_records`.
-
-* `05_silver_dq_verification.py`: Standalone SQL verification for row counts, quarantine breakdown, and `O1001` anti-fan-out reconciliation.
-
-### Gold Layer (`src/gold/`) — Built (Finalizing Code Review Fixes)
-
-* `01_gold_dimensions.py`: `dim_date`, `dim_region`, `dim_store`, `dim_product`, `dim_promotion`, and `dim_customer` (SCD Type 2 + seeded `customer_sk = -1` Unknown row).
-
-* `02_gold_facts.py`: `fact_sales` (point-in-time SCD2 join), `fact_returns`, `fact_online_orders` (anti-fan-out discount math), `fact_online_order_lines`, `bridge_order_promotions`, and `fact_inventory_events`.
-
-* `03_gold_aggregates.py`: 7 pre-aggregated KPI tables (`agg_revenue_region_month`, `agg_profit_department_month`, `agg_returns_rate_month`, `agg_top_stores`, `agg_top_products`, `agg_customer_loyalty`, `agg_orders_per_minute`).
-
-* `04_gold_verify_and_reconcile.py`: Standalone parameterized reconciliation notebook logging `PASS`/`FAIL` into `ops.reconciliation_results`.
-
-* `05_gold_innovation.py`: `agg_product_affinity` (Support, Confidence, Lift) and `agg_customer_rfm_segments` (non-PII RFM scoring).
-
-### Up Next
-
-* **Unity Catalog Governance:** RBAC grants, dynamic Row-Level Security (`sales_region`), dynamic Column Masking (customer PII), and `FINANCIAL` column tags.
-
-* **Orchestration, BI & DevOps:** Lakeflow Job (`DLT` → `04_gold_verify_and_reconcile.py`), AI/BI Executive/Operations/Observability dashboards, DABs (`databricks.yml`), and CI/CD promotion to `maven_test` and `maven_prod`.
-
-## 4. Repository Structure
-
-```text
-Maven-Lakehouse/
-├── README.md
-├── databricks.yml                           # (Planned) DABs configuration (dev / test / prod targets)
-├── env/
-│   ├── bootstrap/
-│   │   └── 00-bootstrap.py                  # One-time UC catalogs, schemas, and volumes DDL
-│   └── seeding_scripts/
-│       ├── generate_adls_synthetic.py       # Parameterized synthetic CSV/JSON landing generator
-│       ├── seed_and_extract_mongo.py        # Parameterized MongoDB Atlas seeder & initial extract
-│       ├── mongo_incremental_demo.py        # Parameterized watermark-based MongoDB CDC demo
-│       └── generate_kafka_events.py         # Interactive Confluent Cloud Kafka producer
+~~~
+.
+├── databricks.yml                 # Bundle entry point and DEV/TEST/PROD targets
+├── resources/                     # Jobs, pipelines, dashboards, alerts, compute policies,
+│   ├── jobs.yml                   # and operational/gate notebooks and SQL
+│   ├── pipelines.yml
+│   ├── live_streaming.yml
+│   └── notebooks/ and sql/
 ├── src/
-│   ├── bronze/
-│   │   ├── 01_bronze_autoloader.py          # DLT: 10 Auto Loader Bronze tables
-│   │   └── 02_bronze_kafka.py               # DLT: 2 Confluent Kafka Bronze streaming tables
-│   ├── silver/
-│   │   ├── 01_silver_dimensions.py          # DLT: Cleansed reference dimensions
-│   │   ├── 02_silver_mongo_master.py        # DLT: customers_scd2 (AUTO CDC) & products
-│   │   ├── 03_silver_batch_facts.py         # DLT: sales_transactions & returns
-│   │   ├── 04_silver_streaming_json.py      # DLT: Unified orders, inventory_events & quarantine
-│   │   └── 05_silver_dq_verification.py     # Standalone Silver DQ & O1001 verification SQL
-│   └── gold/
-│       ├── 01_gold_dimensions.py            # DLT: 6 conformed Gold dimensions
-│       ├── 02_gold_facts.py                 # DLT: 5 Gold facts + bridge_order_promotions
-│       ├── 03_gold_aggregates.py            # DLT: 7 KPI summary Materialized Views
-│       ├── 04_gold_verify_and_reconcile.py  # Standalone Source-to-Gold reconciliation task
-│       └── 05_gold_innovation.py            # DLT: Market Basket Affinity & RFM Segmentation
-├── sql/                                     # (Planned) UC RBAC grants, RLS & Column Masking UDFs
-├── resources/                               # (Planned) Lakeflow Pipeline, Job & Dashboard YAML
-├── docs/                                    # (Planned) Architecture diagrams, metric glossary, runbook
-└── .github/workflows/                       # (Planned) CI/CD workflows
-```
+│   ├── bronze/                    # Auto Loader and Kafka ingestion
+│   ├── silver/                    # Standardization, CDC, JSON parsing and quarantine
+│   ├── gold/                      # Star schema, aggregates and reconciliation
+│   ├── ops/                       # Operational metrics collection
+│   └── setup/                     # Bootstrap and manual source seeding/extraction
+├── dashboard/                     # Source AI/BI dashboard definitions
+├── governance/                    # Unity Catalog policy and persona examples
+└── test/
+    ├── unit_test/
+    ├── integration_test/
+    ├── smoke_test/
+    └── system_test/
+~~~
+
+resources/source_manifest.json fingerprints the supplied project archive and its source files. The maintained root README is deliberately treated as a documentation overlay by resources/prepare_bundle.py; this lets the project README evolve without changing the archived src or invalidating the recorded unit-test source version. The README is excluded from workspace file sync.
+
+## Validate, deploy, and run
+
+Prerequisites are a configured Databricks CLI profile for the workspace, access to the selected target's service principal and Unity Catalog objects, and the existing project catalogs, schemas, volumes, secret scope, and warehouse.
+
+From the repository root:
+
+~~~powershell
+databricks bundle validate -t dev
+databricks bundle deploy -t dev
+databricks bundle summary -t dev
+databricks bundle run maven_refresh -t dev
+~~~
+
+Use -t test or -t prod only after confirming that target's access grants and landed inputs. Deploying a bundle updates Databricks resources; running a job starts compute. Review the target and schedules before deploying so a paused schedule stays paused.
+
+## Operations and recovery
+
+- Job and pipeline failure notifications are configured in the bundle.
+- SQL alerts are defined for job/pipeline health, data quality, quarantine, freshness, and estimated daily cost. Their schedules are paused, so they need to be deliberately enabled before periodic alert evaluation is expected.
+- Resource tags include project, environment, owner, cost center, developer, branch, management source, and workflow role.
+- A failed quality gate preserves the previous approved dashboard snapshot. Inspect the failed task and current pipeline event log, fix the cause, and use Repair Run where possible so successful upstream tasks are not needlessly repeated.
+- To roll back job or pipeline definitions, redeploy the known-good Git revision for the same bundle target. Data recovery is separate: use Delta history/restore for managed Delta tables where appropriate, and replay or refresh pipeline state only after assessing checkpoint and downstream effects.
+
+## Known limitations and follow-up
+
+1. TEST and PROD live MongoDB/Kafka connections remain unconfigured. Their landed snapshots do not demonstrate isolated live ingestion.
+2. The latest DEV run had no new Kafka event to trace through Gold to a dashboard.
+3. Master, five-minute streaming, and SQL-alert schedules are paused. No periodic refresh or alert evaluation should be expected until they are enabled.
+4. A five-minute trigger interval is not proof of five-minute event-to-dashboard freshness. Measure event time through to queryable approved output during a live demo.
+5. The cost threshold is based on captured public list prices and scoped Databricks usage. It excludes separate Azure charges and cannot stop spend.
+6. The current successful full run is DEV evidence. TEST and PROD release evidence must be captured after those targets are deployed and executed.\n

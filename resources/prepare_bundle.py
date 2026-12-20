@@ -89,6 +89,11 @@ def main():
     # A new standalone dashboard must not shift any deployed dashboard IDs.
     sources = {}
     for name, digest in manifest["files"].items():
+        # The archive README is replaced by the maintained project README.
+        # Keep validating the immutable source archive fingerprint and all
+        # shipped code/data files while allowing this documentation overlay.
+        if name == "README.md":
+            continue
         path = ROOT / name
         if name.startswith("dashboard/"):
             number = path.name.split("_", 1)[0]
@@ -131,7 +136,7 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     # JSON is valid YAML; no bundle-only Python dependencies are needed.
     output.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"PASS: {len(manifest['files'])} source hashes verified; eight dashboard definitions prepared")
+    print(f"PASS: {len(manifest['files']) - 1} archived source hashes verified; eight dashboard definitions prepared")
 
 
 if __name__ == "__main__":
