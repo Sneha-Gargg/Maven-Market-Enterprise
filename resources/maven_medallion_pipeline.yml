@@ -4,7 +4,7 @@ resources:
       name: "maven_medallion_pipeline_${var.env_name}"
       catalog: "${var.catalog}"
       target: "default"
-      serverless: true
+      serverless: ${var.serverless_enabled}
       development: false
       continuous: false
       photon: true
@@ -15,7 +15,10 @@ resources:
         name: "event_log_maven_medallion_pipeline"
       configuration:
         catalog: "${var.catalog}"
-        landing_path: "/Volumes/${var.catalog}/landing/synthetic_files"
+        env: "${var.env_name}"
+        landing_path: "${var.landing_volume_path}"
+        checkpoint_path: "${var.checkpoint_volume_path}"
+        raw_files_path: "${var.raw_files_volume_path}"
         repo_root: "${workspace.file_path}"
       libraries:
         # Bronze DLT

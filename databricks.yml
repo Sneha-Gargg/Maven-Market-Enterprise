@@ -6,38 +6,72 @@ include:
 
 variables:
   catalog:
-    description: "Target Unity Catalog for the environment"
+    description: "Unity Catalog name per environment (M133)"
     default: "maven_dev"
   env_name:
-    description: "Short environment name (dev, test, prod)"
+    description: "Short environment identifier (dev, test, prod)"
     default: "dev"
+  landing_volume_path:
+    description: "Parameterized governed landing volume path per environment (M133)"
+    default: "/Volumes/maven_dev/landing/synthetic_files"
+  checkpoint_volume_path:
+    description: "Unique streaming/Auto Loader checkpoint path per environment (M133)"
+    default: "/Volumes/maven_dev/landing/_checkpoints"
+  raw_files_volume_path:
+    description: "Governed raw seed CSV volume path per environment (M133)"
+    default: "/Volumes/maven_dev/landing/raw_files"
+  serverless_enabled:
+    description: "Parameterized compute toggle for DLT pipeline (M5, M133)"
+    default: true
+  sql_warehouse_id:
+    description: "Serverless SQL Warehouse ID for AI/BI Dashboards"
+    default: "5dc209e74f91e35e"
   local_tz:
-    description: "Business SLA timezone"
+    description: "Business SLA timezone (Section 7)"
     default: "Asia/Kolkata"
   alert_email:
-    description: "Email for failure notifications"
+    description: "Notification email for job/SLO failures (M84, A87, M141)"
     default: "dhruv.manchanda0307@gmail.com"
+
+permissions:
+  - group_name: "maven_admins"
+    level: CAN_MANAGE
+  - group_name: "maven_engineers"
+    level: CAN_MANAGE_RUN
+  - group_name: "maven_analysts"
+    level: CAN_VIEW
 
 targets:
   dev:
     mode: development
     default: true
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/dev
     variables:
       catalog: "maven_dev"
       env_name: "dev"
+      landing_volume_path: "/Volumes/maven_dev/landing/synthetic_files"
+      checkpoint_volume_path: "/Volumes/maven_dev/landing/_checkpoints"
+      raw_files_volume_path: "/Volumes/maven_dev/landing/raw_files"
 
   test:
     mode: production
     workspace:
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/test
     variables:
       catalog: "maven_test"
       env_name: "test"
+      landing_volume_path: "/Volumes/maven_test/landing/synthetic_files"
+      checkpoint_volume_path: "/Volumes/maven_test/landing/_checkpoints"
+      raw_files_volume_path: "/Volumes/maven_test/landing/raw_files"
 
   prod:
     mode: production
     workspace:
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/prod
     variables:
       catalog: "maven_prod"
       env_name: "prod"
+      landing_volume_path: "/Volumes/maven_prod/landing/synthetic_files"
+      checkpoint_volume_path: "/Volumes/maven_prod/landing/_checkpoints"
+      raw_files_volume_path: "/Volumes/maven_prod/landing/raw_files"

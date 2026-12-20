@@ -1,0 +1,49 @@
+resources:
+  dashboards:
+    commercial_performance_dashboard:
+      display_name: "01 - Maven Commercial Performance (${var.env_name})"
+      file_path: ../dashboard/01_Commercial_Performance.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
+
+    customers_and_products_dashboard:
+      display_name: "02 - Maven Customers & Products (${var.env_name})"
+      file_path: ../dashboard/02_Customers_and_Products.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
+
+    real_time_orders_dashboard:
+      display_name: "03 - Maven Real-Time Orders (${var.env_name})"
+      file_path: ../dashboard/03_Real_Time_Orders.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
+
+    regional_manager_dashboard:
+      display_name: "04 - Maven Regional Manager RLS (${var.env_name})"
+      file_path: ../dashboard/04_Regional_Manager_v3.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
+
+    data_quality_dashboard:
+      display_name: "05 - Maven Data Quality & Quarantine (${var.env_name})"
+      file_path: ../dashboard/05_Data_Quality.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
+
+    platform_operations_dashboard:
+      display_name: "06 - Maven Platform Operations (${var.env_name})"
+      file_path: ../dashboard/06_Platform_Operations.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
+
+    governance_and_security_dashboard:
+      display_name: "07 - Maven Governance & Security (${var.env_name})"
+      file_path: ../dashboard/07_Governance_and_Security.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
+
+    cost_monitoring_dashboard:
+      display_name: "08 - Maven Cost Monitoring (${var.env_name})"
+      file_path: ../dashboard/08_Maven_Cost_Monitoring.lvdash.json
+      warehouse_id: "${var.sql_warehouse_id}"
+      embed_credentials: false
