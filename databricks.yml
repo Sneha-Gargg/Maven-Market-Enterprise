@@ -18,7 +18,7 @@ permissions:
 sync:
   exclude:
   - .github/**
-  - resources/tools/**
+  - resources/finalize_run.py
   - resources/source_manifest.json
   - resources/dashboard_settings.json
   - README.md

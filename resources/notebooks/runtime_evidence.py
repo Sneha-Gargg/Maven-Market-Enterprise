@@ -126,7 +126,7 @@ assert latest is not None, "Pipeline telemetry is missing"
 # Public list prices are deployment data, not privileged account telemetry.
 # SQL monitoring reads the platform's permission-filtered usage view and joins
 # this snapshot, so runtime principals need no broad system-table SELECT grant.
-prices = json.loads((Path(p["repo_root"]) / "resources/data/azure_list_prices.json").read_text(encoding="utf-8"))
+prices = json.loads((Path(p["repo_root"]) / "resources/azure_list_prices.json").read_text(encoding="utf-8"))
 columns = ("sku_name", "cloud", "usage_unit", "currency_code", "price_start_time", "price_end_time", "price_usd")
 rows = [tuple(row.get(k) for k in columns) + (prices["captured_at"],) for row in prices["prices"]]
 assert rows and all(row[3] == "USD" for row in rows)

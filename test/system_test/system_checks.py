@@ -43,7 +43,7 @@ def run_system_checks(spark, catalog, root, workspace_id, job_id, job_run_id):
         assert states.get(key) == "SUCCESS", f"System prerequisite {key} has state {states.get(key)}"
     if states.get("unit_tests") != "SUCCESS":
         assert states.get("unit_tests") in ("DISABLED", "EXCLUDED", "SKIPPED"), "Unit tests failed"
-        evidence = json.loads((Path(root) / "resources/data/unit_test_evidence.json").read_text(encoding="utf-8"))
+        evidence = json.loads((Path(root) / "resources/unit_test_evidence.json").read_text(encoding="utf-8"))
         assert evidence["status"] == "SUCCESS", "Prior unchanged-source unit evidence is missing"
         print(f"Reused unchanged-source unit PASS: task run {evidence['task_run_id']}")
     if states.get("medallion") != "SUCCESS":

@@ -64,7 +64,7 @@ def main():
     manifest = json.loads((ROOT / "resources/source_manifest.json").read_text(encoding="utf-8"))
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, f"Supplied source changed: {name}"
-    unit = json.loads((ROOT / "resources/data/unit_test_evidence.json").read_text(encoding="utf-8"))
+    unit = json.loads((ROOT / "resources/unit_test_evidence.json").read_text(encoding="utf-8"))
     manifest_digest = hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     assert unit["status"] == "SUCCESS" and unit["source_manifest_sha256"] == manifest_digest, "Unit evidence belongs to a different source version"
     sources = sorted((ROOT / "dashboard").glob("*.lvdash.json"))
