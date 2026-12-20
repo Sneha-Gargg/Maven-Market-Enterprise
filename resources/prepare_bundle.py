@@ -7,6 +7,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KEYS = ("commercial_performance", "customers_products", "real_time_orders", "regional_manager",
         "data_quality", "platform_operations", "governance_security", "cost_monitoring")
+REGIONAL_GOLD_TABLES = re.compile(
+    r"\$\{var\.catalog\}\.gold\.(dim_(?:customer|product|store)|"
+    r"fact_(?:inventory_events|online_orders|returns|sales))\b"
+)
 
 
 def bind(value):
@@ -70,13 +74,22 @@ def main():
     sources = sorted((ROOT / "dashboard").glob("*.lvdash.json"))
     assert len(sources) == len(KEYS) == 8
     settings = json.loads((ROOT / "resources/dashboard_settings.json").read_text(encoding="utf-8"))
+    dashboard_overrides = settings["targets"] = {}
     for key, source in zip(KEYS, sources):
         dashboard = bind(json.loads(source.read_text(encoding="utf-8-sig")))
-        settings["resources"]["dashboards"][key]["serialized_dashboard"] = json.dumps(dashboard, ensure_ascii=False)
+        serialized = json.dumps(dashboard, ensure_ascii=False)
+        settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
         if key == "real_time_orders":
             add_live_page(dashboard)
-            settings["targets"] = {"dev": {"resources": {"dashboards": {
+            dashboard_overrides["dev"] = {"resources": {"dashboards": {
                 key: {"serialized_dashboard": json.dumps(dashboard, ensure_ascii=False)},
+            }}}
+        if key == "regional_manager":
+            dashboard_overrides["test"] = {"resources": {"dashboards": {key: {
+                "serialized_dashboard": REGIONAL_GOLD_TABLES.sub(
+                    lambda match: "${var.catalog}.gold.v_regional_" + match[1], serialized
+                ),
+                "permissions": [{"group_name": "maven_region_south_west", "level": "CAN_READ"}],
             }}}}
     output = ROOT / "resources/dashboards.yml"
     output.parent.mkdir(parents=True, exist_ok=True)
