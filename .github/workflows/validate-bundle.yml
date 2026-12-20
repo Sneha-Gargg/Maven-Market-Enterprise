@@ -1,4 +1,4 @@
-name: Validate paused bundle only
+name: Validate source integrity and DAB configuration
 
 on:
   push:
@@ -35,3 +35,8 @@ jobs:
           /tmp/databricks-cli/databricks bundle schema > reports/bundle-schema.json
       - name: Check schema, isolation, task graph and paused state without workspace access
         run: python tools/check_bundle.py --schema reports/bundle-schema.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-bundle-validation
+          path: reports/

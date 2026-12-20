@@ -1,0 +1,44 @@
+# Serialized content comes from prepare_bundle.py; original dashboard exports are unchanged.
+resources:
+  dashboards:
+    commercial_performance:
+      display_name: Maven Market - ${bundle.target} - Sales & Profit
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    customers_products:
+      display_name: Maven Market - ${bundle.target} - Customer Analytics
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    real_time_orders:
+      display_name: Maven Market - ${bundle.target} - Real-Time Orders
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    regional_manager:
+      display_name: Maven Market - ${bundle.target} - Regional Manager
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    data_quality:
+      display_name: Maven Market - ${bundle.target} - Data Quality
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    platform_operations:
+      display_name: Maven Market - ${bundle.target} - Jobs & Declarative Pipelines
+        Monitoring
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    governance_security:
+      display_name: Maven Market - ${bundle.target} - Governance & Security
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false
+    cost_monitoring:
+      display_name: Maven Market - ${bundle.target} - Cost & Operations
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      embed_credentials: false

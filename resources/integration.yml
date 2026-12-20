@@ -1,20 +1,25 @@
-# TEST-only: verify already-populated data; never inject fixtures or refresh a pipeline.
+# TEST-only integration against isolated tables; deterministic assertions are never suppressed.
 targets:
   test:
     resources:
       jobs:
         maven_integration_tests:
-          name: Maven Market Updated - ${bundle.target} - TEST integration verification
-          max_concurrent_runs: 0
+          name: job_maven_integration_tests_${bundle.target}
+          max_concurrent_runs: 1
           timeout_seconds: 5400
           queue:
             enabled: false
           email_notifications:
             on_failure: ${var.notification_emails}
           tags:
-            project: MavenMarket
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
             environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
             branch: newupdated.feature
+            workflow_role: integration_test
           job_clusters:
           - job_cluster_key: task_compute
             new_cluster:
@@ -35,9 +40,14 @@ targets:
                 PYTHONDONTWRITEBYTECODE: '1'
               custom_tags:
                 ResourceClass: SingleNode
-                project: MavenMarket
+                cost_center: ${var.cost_center}
+                dev: ${var.developer}
                 environment: ${bundle.target}
+                managed_by: dab
+                owner: ${var.owner_team}
+                project: ${var.project}
                 branch: newupdated.feature
+                workflow_role: integration_test
           tasks:
           - task_key: preflight
             job_cluster_key: task_compute
@@ -113,25 +123,12 @@ targets:
               notebook_path: ../test/unit_test/Row count verification.ipynb
               source: WORKSPACE
               base_parameters: *id001
-          - task_key: integration_gate
-            job_cluster_key: task_compute
-            timeout_seconds: 1200
-            max_retries: 0
-            depends_on:
-            - task_key: row_counts
-            notebook_task:
-              notebook_path: ../dabs/notebooks/smoke.py
-              source: WORKSPACE
-              base_parameters:
-                catalog: ${var.catalog}
-                repo_root: ${workspace.file_path}
-                integration: 'YES'
           - task_key: collect_metrics
             job_cluster_key: task_compute
             timeout_seconds: 1200
             max_retries: 0
             depends_on:
-            - task_key: integration_gate
+            - task_key: row_counts
             notebook_task:
               notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
               source: WORKSPACE
@@ -139,3 +136,35 @@ targets:
                 catalog: ${var.catalog}
                 workspace_id_override: ${var.workspace_id}
                 fallback_dbu_rate_usd: '0.40'
+          - task_key: runtime_evidence
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: collect_metrics
+            notebook_task:
+              notebook_path: ../dabs/notebooks/runtime_evidence.py
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                workspace_id: ${var.workspace_id}
+                pipeline_id: ${resources.pipelines.maven_medallion.id}
+                event_log_name: ${var.pipeline_event_log_name}
+                job_id: '{{job.id}}'
+                job_run_id: '{{job.run_id}}'
+          - task_key: integration_gate
+            job_cluster_key: task_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            depends_on:
+            - task_key: runtime_evidence
+            notebook_task:
+              notebook_path: ../dabs/notebooks/smoke.py
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                repo_root: ${workspace.file_path}
+                integration: 'YES'
+          notification_settings:
+            no_alert_for_skipped_runs: true
+            no_alert_for_canceled_runs: true

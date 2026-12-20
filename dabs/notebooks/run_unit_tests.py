@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 dbutils.widgets.text("repo_root", "")
 root = Path(dbutils.widgets.get("repo_root")).resolve()
 assert (root / "test/unit_test/conftest.py").is_file(), "Invalid deployed repo_root"
-for relative in ("", "src/silver", "src/gold", "src/setup", "src/setup/seeding_scripts"):
+for relative in ("", "src/bronze", "src/silver", "src/gold", "src/setup", "src/setup/seeding_scripts"):
     sys.path.insert(0, str(root / relative))
 os.chdir(root)
 # Execute the supplied tests without relying on the original runner's '..' CWD.

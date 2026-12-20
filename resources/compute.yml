@@ -1,3 +1,4 @@
+# Separate bounded Jobs and Lakeflow policies; no unrestricted cluster creation entitlement required.
 resources:
   cluster_policies:
     maven_job_compute:
@@ -5,20 +6,169 @@ resources:
       description: One on-demand four-core Jobs node, DBR 17.3, no autoscaling or instance pool.
       max_clusters_per_user: 1
       definition:
-        cluster_type: {type: fixed, value: job}
-        spark_version: {type: fixed, value: "${var.job_runtime}"}
-        node_type_id: {type: fixed, value: "${var.job_node_type}"}
-        driver_node_type_id: {type: fixed, value: "${var.job_node_type}", hidden: true}
-        num_workers: {type: fixed, value: 0, hidden: true}
-        data_security_mode: {type: fixed, value: SINGLE_USER, hidden: true}
-        spark_conf.spark.databricks.cluster.profile: {type: fixed, value: singleNode, hidden: true}
-        spark_conf.spark.master: {type: fixed, value: "local[*]", hidden: true}
-        custom_tags.ResourceClass: {type: fixed, value: SingleNode, hidden: true}
-        azure_attributes.availability: {type: fixed, value: ON_DEMAND_AZURE, hidden: true}
-        instance_pool_id: {type: forbidden, hidden: true}
-        driver_instance_pool_id: {type: forbidden, hidden: true}
-        autoscale.min_workers: {type: forbidden, hidden: true}
-        autoscale.max_workers: {type: forbidden, hidden: true}
+        cluster_type:
+          type: fixed
+          value: job
+        spark_version:
+          type: fixed
+          value: ${var.job_runtime}
+        node_type_id:
+          type: fixed
+          value: ${var.job_node_type}
+        driver_node_type_id:
+          type: fixed
+          value: ${var.job_node_type}
+          hidden: true
+        num_workers:
+          type: fixed
+          value: 0
+          hidden: true
+        data_security_mode:
+          type: fixed
+          value: SINGLE_USER
+          hidden: true
+        spark_conf.spark.databricks.cluster.profile:
+          type: fixed
+          value: singleNode
+          hidden: true
+        spark_conf.spark.master:
+          type: fixed
+          value: local[*]
+          hidden: true
+        custom_tags.ResourceClass:
+          type: fixed
+          value: SingleNode
+          hidden: true
+        azure_attributes.availability:
+          type: fixed
+          value: ON_DEMAND_AZURE
+          hidden: true
+        instance_pool_id:
+          type: forbidden
+          hidden: true
+        driver_instance_pool_id:
+          type: forbidden
+          hidden: true
+        autoscale.min_workers:
+          type: forbidden
+          hidden: true
+        autoscale.max_workers:
+          type: forbidden
+          hidden: true
+        custom_tags.cost_center:
+          type: fixed
+          value: ${var.cost_center}
+          hidden: true
+        custom_tags.dev:
+          type: fixed
+          value: ${var.developer}
+          hidden: true
+        custom_tags.environment:
+          type: fixed
+          value: ${bundle.target}
+          hidden: true
+        custom_tags.managed_by:
+          type: fixed
+          value: dab
+          hidden: true
+        custom_tags.owner:
+          type: fixed
+          value: ${var.owner_team}
+          hidden: true
+        custom_tags.project:
+          type: fixed
+          value: ${var.project}
+          hidden: true
+        custom_tags.branch:
+          type: fixed
+          value: newupdated.feature
+          hidden: true
       permissions:
-        - service_principal_name: ${var.runtime_sp}
-          level: CAN_USE
+      - service_principal_name: ${var.runtime_sp}
+        level: CAN_USE
+    maven_pipeline_compute:
+      name: Maven Market Updated - ${bundle.target} - Single node Pipeline
+      description: Bounded Lakeflow-only compute policy; allows runtime principal to create pipeline compute without
+        unrestricted cluster creation.
+      max_clusters_per_user: 1
+      definition:
+        cluster_type:
+          type: fixed
+          value: dlt
+        spark_version:
+          type: unlimited
+          hidden: true
+        node_type_id:
+          type: fixed
+          value: ${var.job_node_type}
+        driver_node_type_id:
+          type: fixed
+          value: ${var.job_node_type}
+          hidden: true
+        num_workers:
+          type: fixed
+          value: 0
+          hidden: true
+        spark_conf.spark.databricks.cluster.profile:
+          type: fixed
+          value: singleNode
+          hidden: true
+        spark_conf.spark.master:
+          type: fixed
+          value: local[*]
+          hidden: true
+        custom_tags.ResourceClass:
+          type: fixed
+          value: SingleNode
+          hidden: true
+        azure_attributes.availability:
+          type: fixed
+          value: ON_DEMAND_AZURE
+          hidden: true
+        instance_pool_id:
+          type: forbidden
+          hidden: true
+        driver_instance_pool_id:
+          type: forbidden
+          hidden: true
+        autoscale.min_workers:
+          type: forbidden
+          hidden: true
+        autoscale.max_workers:
+          type: forbidden
+          hidden: true
+        custom_tags.cost_center:
+          type: fixed
+          value: ${var.cost_center}
+          hidden: true
+        custom_tags.dev:
+          type: fixed
+          value: ${var.developer}
+          hidden: true
+        custom_tags.environment:
+          type: fixed
+          value: ${bundle.target}
+          hidden: true
+        custom_tags.managed_by:
+          type: fixed
+          value: dab
+          hidden: true
+        custom_tags.owner:
+          type: fixed
+          value: ${var.owner_team}
+          hidden: true
+        custom_tags.project:
+          type: fixed
+          value: ${var.project}
+          hidden: true
+        custom_tags.branch:
+          type: fixed
+          value: newupdated.feature
+          hidden: true
+        custom_tags.workflow_role:
+          type: fixed
+          value: medallion_pipeline
+          hidden: true
+      permissions:
+      - service_principal_name: ${var.runtime_sp}
+        level: CAN_USE

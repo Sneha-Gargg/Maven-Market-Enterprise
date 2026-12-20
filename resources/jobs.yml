@@ -1,21 +1,26 @@
-# Every job skips new runs until a separately approved activation. No retries or queues.
+# Schedules paused; one manual run validates source units, updates the pipeline and verifies tables.
 resources:
   jobs:
     maven_refresh:
-      name: Maven Market Updated - ${bundle.target} - Refresh landed data and verify
-      max_concurrent_runs: 0
+      name: job_maven_refresh_${bundle.target}
+      max_concurrent_runs: 1
       timeout_seconds: 5400
       queue:
         enabled: false
       email_notifications:
         on_failure: ${var.notification_emails}
       tags:
-        project: MavenMarket
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
         environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
         branch: newupdated.feature
+        workflow_role: master_orchestrator
       job_clusters:
       - job_cluster_key: task_compute
-        new_cluster: &id002
+        new_cluster:
           policy_id: ${resources.cluster_policies.maven_job_compute.id}
           apply_policy_default_values: true
           spark_version: ${var.job_runtime}
@@ -33,9 +38,14 @@ resources:
             PYTHONDONTWRITEBYTECODE: '1'
           custom_tags:
             ResourceClass: SingleNode
-            project: MavenMarket
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
             environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
             branch: newupdated.feature
+            workflow_role: master_orchestrator
       tasks:
       - task_key: preflight
         job_cluster_key: task_compute
@@ -53,9 +63,20 @@ resources:
             target_env: ${bundle.target}
             workspace_id: ${var.workspace_id}
             purpose: refresh
-      - task_key: medallion
+      - task_key: unit_tests
+        job_cluster_key: task_compute
+        timeout_seconds: 1800
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../dabs/notebooks/run_unit_tests.py
+          source: WORKSPACE
+          base_parameters:
+            repo_root: ${workspace.file_path}
         depends_on:
         - task_key: preflight
+      - task_key: medallion
+        depends_on:
+        - task_key: unit_tests
         timeout_seconds: 3000
         max_retries: 0
         pipeline_task:
@@ -119,25 +140,12 @@ resources:
           notebook_path: ../test/unit_test/Row count verification.ipynb
           source: WORKSPACE
           base_parameters: *id001
-      - task_key: smoke
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        depends_on:
-        - task_key: row_counts
-        notebook_task:
-          notebook_path: ../dabs/notebooks/smoke.py
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            repo_root: ${workspace.file_path}
-            integration: 'NO'
       - task_key: collect_metrics
         job_cluster_key: task_compute
         timeout_seconds: 1200
         max_retries: 0
         depends_on:
-        - task_key: smoke
+        - task_key: row_counts
         notebook_task:
           notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
           source: WORKSPACE
@@ -145,25 +153,87 @@ resources:
             catalog: ${var.catalog}
             workspace_id_override: ${var.workspace_id}
             fallback_dbu_rate_usd: '0.40'
+      - task_key: runtime_evidence
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: collect_metrics
+        notebook_task:
+          notebook_path: ../dabs/notebooks/runtime_evidence.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            workspace_id: ${var.workspace_id}
+            pipeline_id: ${resources.pipelines.maven_medallion.id}
+            event_log_name: ${var.pipeline_event_log_name}
+            job_id: '{{job.id}}'
+            job_run_id: '{{job.run_id}}'
+      - task_key: smoke
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: runtime_evidence
+        notebook_task:
+          notebook_path: ../dabs/notebooks/smoke.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            repo_root: ${workspace.file_path}
+            integration: ${var.integration_checks}
       schedule:
-        quartz_cron_expression: 0 30 6 * * ?
+        quartz_cron_expression: 0 30 5 * * ?
         timezone_id: Asia/Kolkata
         pause_status: PAUSED
+      notification_settings:
+        no_alert_for_skipped_runs: true
+        no_alert_for_canceled_runs: true
     maven_ingest_once:
-      name: Maven Market Updated - ${bundle.target} - Extract Mongo and drain Kafka once
-      max_concurrent_runs: 0
+      name: job_maven_ingest_once_${bundle.target}
+      max_concurrent_runs: 1
       timeout_seconds: 5400
       queue:
         enabled: false
       email_notifications:
         on_failure: ${var.notification_emails}
       tags:
-        project: MavenMarket
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
         environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
         branch: newupdated.feature
+        workflow_role: source_ingestion
       job_clusters:
       - job_cluster_key: task_compute
-        new_cluster: *id002
+        new_cluster:
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: SINGLE_USER
+          num_workers: 0
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+          spark_env_vars:
+            PYTHONDONTWRITEBYTECODE: '1'
+          custom_tags:
+            ResourceClass: SingleNode
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
+            environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
+            branch: newupdated.feature
+            workflow_role: source_ingestion
       tasks:
       - task_key: preflight
         job_cluster_key: task_compute
@@ -185,7 +255,7 @@ resources:
       - task_key: extract_mongo
         job_cluster_key: task_compute
         timeout_seconds: 1800
-        max_retries: 0
+        max_retries: 1
         depends_on:
         - task_key: preflight
         notebook_task:
@@ -200,10 +270,12 @@ resources:
             append_collections: none
             force_full_extract: 'NO'
             inject_pii_quarantine_demo_docs: 'NO'
+        min_retry_interval_millis: 60000
+        retry_on_timeout: false
       - task_key: drain_kafka
         job_cluster_key: task_compute
         timeout_seconds: 1800
-        max_retries: 0
+        max_retries: 1
         depends_on:
         - task_key: extract_mongo
         notebook_task:
@@ -218,6 +290,8 @@ resources:
             starting_offsets: earliest
             trigger_interval: 10 seconds
             stop_active_streams: 'NO'
+        min_retry_interval_millis: 60000
+        retry_on_timeout: false
       parameters:
       - name: confirm_source_writes
         default: 'NO'
@@ -225,21 +299,54 @@ resources:
         quartz_cron_expression: 0 0/15 * * * ?
         timezone_id: Asia/Kolkata
         pause_status: PAUSED
+      notification_settings:
+        no_alert_for_skipped_runs: true
+        no_alert_for_canceled_runs: true
     maven_seed_sources:
-      name: Maven Market Updated - ${bundle.target} - Seed sources once - explicit approval required
-      max_concurrent_runs: 0
+      name: job_maven_seed_sources_${bundle.target}
+      max_concurrent_runs: 1
       timeout_seconds: 7200
       queue:
         enabled: false
       email_notifications:
         on_failure: ${var.notification_emails}
       tags:
-        project: MavenMarket
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
         environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
         branch: newupdated.feature
+        workflow_role: source_seeding
       job_clusters:
       - job_cluster_key: task_compute
-        new_cluster: *id002
+        new_cluster:
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: SINGLE_USER
+          num_workers: 0
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+          spark_env_vars:
+            PYTHONDONTWRITEBYTECODE: '1'
+          custom_tags:
+            ResourceClass: SingleNode
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
+            environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
+            branch: newupdated.feature
+            workflow_role: source_seeding
       tasks:
       - task_key: preflight
         job_cluster_key: task_compute
@@ -332,21 +439,54 @@ resources:
       parameters:
       - name: confirm_source_writes
         default: 'NO'
+      notification_settings:
+        no_alert_for_skipped_runs: true
+        no_alert_for_canceled_runs: true
     maven_unit_tests:
-      name: Maven Market Updated - ${bundle.target} - Unchanged source unit tests
-      max_concurrent_runs: 0
+      name: job_maven_unit_tests_${bundle.target}
+      max_concurrent_runs: 1
       timeout_seconds: 2400
       queue:
         enabled: false
       email_notifications:
         on_failure: ${var.notification_emails}
       tags:
-        project: MavenMarket
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
         environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
         branch: newupdated.feature
+        workflow_role: unit_tests
       job_clusters:
       - job_cluster_key: task_compute
-        new_cluster: *id002
+        new_cluster:
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: SINGLE_USER
+          num_workers: 0
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+          spark_env_vars:
+            PYTHONDONTWRITEBYTECODE: '1'
+          custom_tags:
+            ResourceClass: SingleNode
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
+            environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
+            branch: newupdated.feature
+            workflow_role: unit_tests
       tasks:
       - task_key: unit_tests
         job_cluster_key: task_compute
@@ -357,21 +497,54 @@ resources:
           source: WORKSPACE
           base_parameters:
             repo_root: ${workspace.file_path}
+      notification_settings:
+        no_alert_for_skipped_runs: true
+        no_alert_for_canceled_runs: true
     maven_smoke_test:
-      name: Maven Market Updated - ${bundle.target} - Read-only smoke checks
-      max_concurrent_runs: 0
+      name: job_maven_smoke_test_${bundle.target}
+      max_concurrent_runs: 1
       timeout_seconds: 1800
       queue:
         enabled: false
       email_notifications:
         on_failure: ${var.notification_emails}
       tags:
-        project: MavenMarket
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
         environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
         branch: newupdated.feature
+        workflow_role: smoke_test
       job_clusters:
       - job_cluster_key: task_compute
-        new_cluster: *id002
+        new_cluster:
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: SINGLE_USER
+          num_workers: 0
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+          spark_env_vars:
+            PYTHONDONTWRITEBYTECODE: '1'
+          custom_tags:
+            ResourceClass: SingleNode
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
+            environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
+            branch: newupdated.feature
+            workflow_role: smoke_test
       tasks:
       - task_key: smoke
         job_cluster_key: task_compute
@@ -384,3 +557,98 @@ resources:
             catalog: ${var.catalog}
             repo_root: ${workspace.file_path}
             integration: 'NO'
+      notification_settings:
+        no_alert_for_skipped_runs: true
+        no_alert_for_canceled_runs: true
+    maven_observability:
+      name: job_maven_observability_${bundle.target}
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      queue:
+        enabled: false
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tags:
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
+        environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
+        branch: newupdated.feature
+        workflow_role: observability
+      job_clusters:
+      - job_cluster_key: task_compute
+        new_cluster:
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          data_security_mode: SINGLE_USER
+          num_workers: 0
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+            spark.sql.legacy.timeParserPolicy: CORRECTED
+          spark_env_vars:
+            PYTHONDONTWRITEBYTECODE: '1'
+          custom_tags:
+            ResourceClass: SingleNode
+            cost_center: ${var.cost_center}
+            dev: ${var.developer}
+            environment: ${bundle.target}
+            managed_by: dab
+            owner: ${var.owner_team}
+            project: ${var.project}
+            branch: newupdated.feature
+            workflow_role: observability
+      tasks:
+      - task_key: bootstrap_ops
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        notebook_task:
+          notebook_path: ../src/ops/01_ops_bootstrap.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            local_tz: Asia/Kolkata
+      - task_key: collect_metrics
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: bootstrap_ops
+        notebook_task:
+          notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            workspace_id_override: ${var.workspace_id}
+            fallback_dbu_rate_usd: '0.40'
+      - task_key: runtime_evidence
+        job_cluster_key: task_compute
+        timeout_seconds: 1200
+        max_retries: 0
+        depends_on:
+        - task_key: collect_metrics
+        notebook_task:
+          notebook_path: ../dabs/notebooks/runtime_evidence.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            workspace_id: ${var.workspace_id}
+            pipeline_id: ${resources.pipelines.maven_medallion.id}
+            event_log_name: ${var.pipeline_event_log_name}
+            job_id: '{{job.id}}'
+            job_run_id: '{{job.run_id}}'
+      schedule:
+        quartz_cron_expression: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+      notification_settings:
+        no_alert_for_skipped_runs: true
+        no_alert_for_canceled_runs: true

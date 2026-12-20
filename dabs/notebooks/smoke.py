@@ -33,4 +33,22 @@ if dbutils.widgets.get("integration") == "YES":
     qty = spark.sql(f"SELECT total_qty FROM {catalog}.silver.order_headers WHERE order_id='O1001'").first()
     assert qty.total_qty == 3
     assert spark.table(f"{catalog}.silver.quarantine_bad_records").limit(1).count() == 1, "Expected intentional bad-data fixture to reach quarantine"
+    # Exercise the full pipeline with adversarial TEST inputs, not just local
+    # predicates. The original source and assertions remain unchanged.
+    rejected = spark.sql(f"""
+        SELECT COUNT(*) AS n FROM {catalog}.silver.quarantine_bad_records
+        WHERE raw_payload LIKE '%DAB-TEST-%'
+    """).first().n
+    assert rejected >= 6, f"Expected all six TEST invalid-input cases in quarantine, got {rejected}"
+    duplicates = spark.sql(f"""
+        SELECT event_id FROM {catalog}.bronze.json_order_amendments
+        WHERE get_json_object(raw_payload,'$.order_id')='O1001'
+        GROUP BY event_id HAVING COUNT(*)>1
+    """).collect()
+    assert duplicates, "Duplicate event fixture was not ingested into Bronze"
+    additive = spark.sql(f"""
+        SELECT COUNT(*) AS n FROM {catalog}.bronze.json_order_amendments
+        WHERE raw_payload LIKE '%dabs_optional_field%'
+    """).first().n
+    assert additive > 0, "Bronze did not preserve the unknown optional JSON field"
 print(f"PASS: {catalog}: {len(contract['tables'])} medallion objects; integration={dbutils.widgets.get('integration')}")

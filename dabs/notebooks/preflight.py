@@ -28,7 +28,7 @@ if p["target_env"] != "dev":
 assert spark.sql("SELECT try_to_date('12/01/2026', 'MM/dd/yyyy') AS d").first()["d"] is not None
 catalog = p["catalog"]
 for volume in ("raw_files", "synthetic_files", "_checkpoints"):
-    dbutils.fs.ls(f"/Volumes/{catalog}/landing/{volume}/")
+    spark.sql(f"DESCRIBE VOLUME {catalog}.landing.{volume}").collect()
 
 if p["purpose"] in ("seed", "ingest"):
     assert p["confirm_source_writes"] == "YES", "Source writes require explicit confirm_source_writes=YES"

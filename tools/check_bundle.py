@@ -1,4 +1,4 @@
-"""Check paused bundle configuration offline; never deploy or start compute."""
+"""Check source integrity, manual execution and paused recurring triggers offline."""
 import argparse
 import ast
 import copy
@@ -82,13 +82,13 @@ def validate_schema(documents, schema_path):
 
 def main(schema_path=None):
     prepare(check=True)
-    root = yaml.load((ROOT / "databricks.yml").read_text(), Loader=UniqueKeys)
+    root = yaml.load((ROOT / "databricks.yml").read_text(encoding="utf-8"), Loader=UniqueKeys)
     paths = [ROOT / "databricks.yml"]
     for pattern in root["include"]:
         matches = sorted(ROOT.glob(pattern))
         require(matches, f"Empty include: {pattern}")
         paths.extend(matches)
-    documents = [(path, yaml.load(path.read_text(), Loader=UniqueKeys)) for path in paths]
+    documents = [(path, yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueKeys)) for path in paths]
     if schema_path:
         validate_schema(documents, schema_path)
     combined = {}
@@ -99,7 +99,7 @@ def main(schema_path=None):
     for env, target in combined["targets"].items():
         require(target.get("mode") != "development", "Development mode can override zero run concurrency")
         presets = target["presets"]
-        require(presets["jobs_max_concurrent_runs"] == 0 and presets["trigger_pause_status"] == "PAUSED", "Target must stay paused")
+        require(presets["jobs_max_concurrent_runs"] == 1 and presets["trigger_pause_status"] == "PAUSED", "Manual runs must work while recurring triggers stay paused")
         require(presets["pipelines_development"] is False, "Pipeline must stop after a triggered update")
         values = target["variables"]
         require(values["catalog"] == f"maven_{env}", "Catalog isolation")
@@ -108,10 +108,12 @@ def main(schema_path=None):
             require(values["topic_orders"] == f"online-orders-{env}", "Order-topic isolation")
             require(values["topic_inventory"] == f"inventory-events-{env}", "Inventory-topic isolation")
         resources = merge(combined["resources"], target.get("resources", {}))
-        require(set(resources) == {"jobs", "pipelines", "dashboards", "cluster_policies"}, "Storage/bootstrap resources must stay outside this bundle")
+        require(set(resources) == {"jobs", "pipelines", "dashboards", "cluster_policies", "alerts"}, "Storage/bootstrap resources must stay outside this bundle")
         require(len(resources["pipelines"]) == 1 and len(resources["dashboards"]) == 8, "Resource contract")
         for pipeline in resources["pipelines"].values():
             require(pipeline["continuous"] is False, "Continuous compute is disabled")
+            require(pipeline.get("development") is not True and pipeline["clusters"][0]["num_workers"] == 0, "Bounded triggered pipeline compute")
+            require(pipeline["notifications"][0]["email_recipients"] == "${var.notification_emails}", "Native pipeline failure notifications")
             require(len(pipeline["libraries"]) == 10, "Exactly ten medallion notebooks are pipeline libraries")
             for library in pipeline["libraries"]:
                 path = (ROOT / "resources" / library["notebook"]["path"]).resolve()
@@ -119,10 +121,15 @@ def main(schema_path=None):
                 require("setup" not in path.parts and "ops" not in path.parts, "Pipeline must contain declarative definitions only")
         policy = resources["cluster_policies"]["maven_job_compute"]
         require(policy["max_clusters_per_user"] == 1 and policy["definition"]["num_workers"]["value"] == 0, "One-node Jobs policy")
+        pipeline_policy = resources["cluster_policies"]["maven_pipeline_compute"]
+        require(pipeline_policy["definition"]["cluster_type"]["value"] == "dlt", "Lakeflow requires a pipeline-specific compute policy")
+        require(pipeline_policy["max_clusters_per_user"] == 1 and pipeline_policy["definition"]["num_workers"]["value"] == 0, "One-node pipeline policy")
+        require(resources["pipelines"]["maven_medallion"]["clusters"][0]["policy_id"] == "${resources.cluster_policies.maven_pipeline_compute.id}", "Runtime principal must use the authorized pipeline policy")
         jobs = resources["jobs"]
-        require(len(jobs) == (6 if env == "test" else 5), "TEST-only integration job")
+        require(len(jobs) == (7 if env == "test" else 6), "TEST-only integration job plus common observability job")
         for key, job in jobs.items():
-            require(job["max_concurrent_runs"] == 0 and job["queue"]["enabled"] is False, f"{key}: jobs must skip runs")
+            require(job["max_concurrent_runs"] == 1 and job["queue"]["enabled"] is False, f"{key}: manual one-off execution and no backlog")
+            require({"cost_center", "dev", "environment", "managed_by", "owner", "project", "workflow_role"} <= job["tags"].keys(), f"{key}: required attribution tags")
             require(0 < job["timeout_seconds"] <= 7200, f"{key}: finite job timeout")
             if "schedule" in job:
                 require(job["schedule"]["pause_status"] == "PAUSED", f"{key}: unpaused schedule")
@@ -131,7 +138,8 @@ def main(schema_path=None):
             require(all(deps <= tasks.keys() for deps in graph.values()), f"{key}: unknown task dependency")
             list(TopologicalSorter(graph).static_order())
             for task in tasks.values():
-                require(task["timeout_seconds"] > 0 and task.get("max_retries") == 0, f"{key}: finite task/no automatic retries")
+                allowed_retries = 1 if key == "maven_ingest_once" and task["task_key"] in ("extract_mongo", "drain_kafka") else 0
+                require(task["timeout_seconds"] > 0 and task.get("max_retries") == allowed_retries, f"{key}: bounded timeout and intentional retry policy")
                 require(task.get("run_if", "ALL_SUCCESS") == "ALL_SUCCESS", f"{key}: quality tasks fail closed")
                 if "notebook_task" not in task:
                     continue
@@ -155,7 +163,13 @@ def main(schema_path=None):
             require(drain["notebook_task"]["base_parameters"]["trigger_mode"] == "available_now", "Kafka drain must terminate")
         for dash in resources["dashboards"].values():
             require(dash["embed_credentials"] is False, "Dashboards use viewer credentials")
-        print(f"PASS {env}: {len(jobs)} disabled jobs, 1 triggered pipeline, 1 bounded policy, 8 dashboard copies")
+            require("serialized_dashboard" in dash and "file_path" not in dash, "Resolve resource references in generated serialized dashboards")
+        require(len(resources["alerts"]) == 6, "Six monitoring alert categories")
+        for alert in resources["alerts"].values():
+            require(alert["schedule"]["pause_status"] == "PAUSED", "No automatic SQL warehouse starts")
+            require(alert["evaluation"]["empty_result_state"] == "TRIGGERED", "Missing telemetry must not report healthy")
+            require(alert["run_as"]["service_principal_name"] == "${var.runtime_sp}", "Environment runtime identity for SQL alerts")
+        print(f"PASS {env}: {len(jobs)} manually runnable jobs, 1 triggered pipeline, 2 bounded policies, 8 dashboards, 6 paused alerts")
 
 
 if __name__ == "__main__":
