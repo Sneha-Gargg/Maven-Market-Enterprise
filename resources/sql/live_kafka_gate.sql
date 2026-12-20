@@ -35,7 +35,8 @@ WITH last_publish AS (
 ), gold AS (
   SELECT coalesce(sum(CASE WHEN feed = 'Orders' THEN record_count END), 0) AS orders,
          coalesce(sum(CASE WHEN feed = 'Inventory' THEN record_count END), 0) AS inventory,
-         coalesce(sum(gross_order_value), 0) AS gross, coalesce(sum(quantity_delta), 0) AS quantity
+         coalesce(sum(gross_order_value), 0) AS gross, coalesce(sum(quantity_delta), 0) AS quantity,
+         max(CASE WHEN feed = 'Orders' THEN latest_event_ts END) AS newest_order_event
   FROM IDENTIFIER(:catalog || '.gold.live_kafka_candidate')
 ), decision AS (
   SELECT CASE
@@ -50,10 +51,15 @@ WITH last_publish AS (
     WHEN g.orders + g.inventory = 0 THEN 'EMPTY_GOLD_CANDIDATE'
     ELSE 'APPROVED' END AS reason,
     coalesce(u.update_id, 'missing') AS update_id, p.checked, p.passed, p.critical,
-    CAST(p.high_watermark AS STRING) AS accepted_landed_at, abs(o.gross - g.gross) AS gross_variance
+    CAST(p.high_watermark AS STRING) AS accepted_landed_at, abs(o.gross - g.gross) AS gross_variance,
+    timestampdiff(SECOND, g.newest_order_event, current_timestamp()) AS newest_order_lag_seconds
   FROM pending p CROSS JOIN silver_orders o CROSS JOIN silver_inventory i CROSS JOIN gold g
   LEFT JOIN latest_terminal_update u ON true
 )
 SELECT reason, CASE WHEN reason = 'APPROVED' THEN 'PUBLISH' WHEN reason = 'NO_NEW_RECORDS' THEN 'NO_CHANGE' ELSE 'REJECT' END AS action,
-       update_id, checked, passed, critical, accepted_landed_at, gross_variance
+       update_id, checked, passed, critical, accepted_landed_at, gross_variance, newest_order_lag_seconds,
+       CASE WHEN newest_order_lag_seconds IS NULL THEN 'NO_ORDER_DATA'
+            WHEN newest_order_lag_seconds BETWEEN 0 AND 300 THEN 'WITHIN_FIVE_MINUTE_SLO'
+            WHEN newest_order_lag_seconds < 0 THEN 'FUTURE_EVENT_TIME'
+            ELSE 'OVER_FIVE_MINUTE_SLO' END AS freshness_status
 FROM decision;
