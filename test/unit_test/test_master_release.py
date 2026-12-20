@@ -1,0 +1,93 @@
+"""Publication boundaries for the existing master. No workspace calls."""
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+from types import ModuleType
+import unittest
+from unittest.mock import patch
+
+RESOURCES = Path(__file__).resolve().parents[2] / "resources"
+spec = importlib.util.spec_from_file_location("master_release", RESOURCES / "master_release.py")
+release = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release)
+
+
+def report(**changes):
+    values = dict(reason="APPROVED", collector_rate=0.99, checked=100, passed=99,
+                  critical=0, comparisons=4, gap=0, update_id="current")
+    values.update(changes)
+    return values
+
+
+class TestMasterRelease(unittest.TestCase):
+    def test_boundary(self):
+        self.assertEqual(release.decision(report(), 0.99), ("APPROVED", 0.99))
+        for row in (report(passed=98), report(critical=1), report(gap=0.01), report(gap=-0.01),
+                    report(comparisons=3), report(checked=0), report(reason="MISSING_OR_STALE_UPDATE")):
+            self.assertEqual(release.decision(row, 0.99)[1], 0)
+        for missing in (None, -1, 0.98):
+            self.assertEqual(release.decision(report(), missing)[1], 0)
+
+    def test_reject_partial_or_out_of_order_run(self):
+        keys = ["preflight", "unit_tests", "extract_mongodb", "drain_kafka", "medallion",
+                "bootstrap_ops", "verify_gold_governance", "integration_tests", "collect_metrics"]
+        run = dict(start_time=0, tasks=[dict(task_key=k, start_time=i*2, end_time=i*2+1,
+                                             state=dict(result_state="SUCCESS")) for i, k in enumerate(keys)])
+        self.assertEqual(len(release.task_windows(run)), len(keys))
+        run["tasks"][2]["state"]["result_state"] = "EXCLUDED"
+        with self.assertRaises(ValueError):
+            release.task_windows(run)
+        run["tasks"][2]["state"]["result_state"] = "SUCCESS"
+        run["tasks"][4]["start_time"] = 1
+        with self.assertRaises(ValueError):
+            release.task_windows(run)
+
+    def test_dashboard_projections(self):
+        setup = list(release.provision_sql("maven_dev"))
+        self.assertEqual(len(setup), len(release.COLUMNS) + 1)
+        for (name, columns), ddl in zip(release.COLUMNS.items(), setup[1:]):
+            self.assertIn("v_approved_" + name, ddl)
+            self.assertIn("ops.master_dashboard_snapshot", ddl)
+            self.assertEqual("rls_sales_region(" in ddl, "sales_region" in columns)
+            self.assertEqual("mask_fin(" in ddl, "gross_profit" in columns)
+        self.assertEqual(set(release.COLUMNS["dim_customer"].split()), {"customer_sk", "customer_id", "loyalty_tier"})
+
+    def test_publish_notebook_writes_only_after_current_approval(self):
+        code = (RESOURCES / "notebooks/publish_master.py").read_text(encoding="utf8")
+        tasks = [dict(task_key=k, state={"result_state": "SUCCESS"}) for k in
+                 ("runtime_evidence", "collect_scoped_cost", "smoke_tests", "check_dq_pass_rate_gate")]
+        for action, reason, latest, allowed in [
+            ("hold", "PASS_RATE_BELOW_99_PERCENT", "current", False),
+            ("publish", "MISSING_GATE", "current", False),
+            ("publish", "APPROVED", "newer", False),
+            ("publish", "APPROVED", "current", True),
+        ]:
+            calls = []
+            def sql(query):
+                calls.append(query)
+                return SimpleNamespace(first=lambda: SimpleNamespace(asDict=report), collect=lambda: [])
+            values = {"decision": reason, "pass_rate": 0.99, "release_update": "current"}
+            params = {"action": action, "repo_root": str(RESOURCES.parent), "job_run_id": "7",
+                      "catalog": "maven_dev", "pipeline_id": "pipeline"}
+            utils = SimpleNamespace(
+                widgets=SimpleNamespace(text=lambda *a: None, get=params.get),
+                jobs=SimpleNamespace(taskValues=SimpleNamespace(get=lambda **kw: values[kw["key"]])),
+                notebook=SimpleNamespace(exit=lambda result: None))
+            sdk = ModuleType("databricks.sdk")
+            sdk.WorkspaceClient = lambda: SimpleNamespace(
+                api_client=SimpleNamespace(do=lambda *a, **kw: {"tasks": tasks}),
+                pipelines=SimpleNamespace(get=lambda pid: SimpleNamespace(
+                    latest_updates=[SimpleNamespace(update_id=latest)])))
+            with patch.dict(sys.modules, {"databricks.sdk": sdk, "master_release": release}), \
+                    patch.object(sys, "path", sys.path.copy()), \
+                    patch.object(release, "gate_sql", return_value="gate"), \
+                    patch.object(release, "publish_sql", return_value="write"):
+                def execute():
+                    exec(code, {"spark": SimpleNamespace(sql=sql), "dbutils": utils})
+                if allowed:
+                    execute()
+                else:
+                    with self.assertRaises(RuntimeError):
+                        execute()
+            self.assertEqual(calls.count("write"), int(allowed))

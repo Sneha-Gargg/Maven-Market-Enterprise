@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from data_quality_dashboard import build_data_quality_dashboard
+from master_release import COLUMNS
 
 ROOT = Path(__file__).resolve().parents[1]
 KEYS = ("commercial_performance", "customers_products", "real_time_orders", "regional_manager",
@@ -21,6 +22,14 @@ REGIONAL_GOLD_TABLES = re.compile(
     r"\$\{var\.catalog\}\.gold\.(dim_(?:customer|product|store)|"
     r"fact_(?:inventory_events|online_orders|returns|sales))\b"
 )
+GOLD_SOURCE = re.compile(r"\$\{var\.catalog\}\.gold\.([a-zA-Z_0-9]+)\b")
+
+
+def approved_source(match):
+    name = match[1]
+    if name not in COLUMNS:
+        raise ValueError(f"Add a governed reporting projection before publishing {name}")
+    return "${var.catalog}.gold.v_approved_" + name
 
 
 def bind(value):
@@ -94,6 +103,8 @@ def main():
     assert len(sources) == len(KEYS) == 8
     settings = json.loads((ROOT / "resources/dashboard_settings.json").read_text(encoding="utf-8"))
     dashboard_overrides = settings["targets"] = {}
+    dev = {}
+    dashboard_overrides["dev"] = {"resources": {"dashboards": dev}}
     for number, key in enumerate(KEYS, 1):
         source = sources[number]
         dashboard = json.loads(source.read_text(encoding="utf-8-sig"))
@@ -102,11 +113,13 @@ def main():
         dashboard = bind(dashboard)
         serialized = json.dumps(dashboard, ensure_ascii=False)
         settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
-        if key == "real_time_orders":
-            add_live_page(dashboard)
-            dashboard_overrides["dev"] = {"resources": {"dashboards": {
-                key: {"serialized_dashboard": json.dumps(dashboard, ensure_ascii=False)},
-            }}}
+        # Route both SQL datasets and metric-view config.source through the
+        # approved snapshot. Monitoring must still show rejected updates.
+        if key in ("commercial_performance", "customers_products", "real_time_orders", "regional_manager"):
+            approved = json.loads(GOLD_SOURCE.sub(approved_source, serialized))
+            if key == "real_time_orders":
+                add_live_page(approved)  # independently gated five-minute workflow
+            dev[key] = {"serialized_dashboard": json.dumps(approved, ensure_ascii=False)}
         if key == "regional_manager":
             dashboard_overrides["test"] = {"resources": {"dashboards": {key: {
                 "serialized_dashboard": REGIONAL_GOLD_TABLES.sub(

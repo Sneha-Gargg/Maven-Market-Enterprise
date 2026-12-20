@@ -206,3 +206,89 @@ resources:
       notification_settings:
         no_alert_for_skipped_runs: true
         no_alert_for_canceled_runs: true
+
+# DEV has verified source bindings and a provisioned reporting snapshot.
+# Keep TEST/PROD on their isolated inputs until their own sources are available.
+targets:
+  dev:
+    resources:
+      jobs:
+        maven_refresh:
+          tasks:
+          - task_key: preflight
+            notebook_task:
+              base_parameters:
+                live_sources: 'true'
+                secret_scope: ${var.live_kafka_scope}
+                mongo_db: ${var.live_mongo_database}
+                topic_orders: ${var.live_orders_topic}
+                topic_inventory: ${var.live_inventory_topic}
+          - task_key: extract_mongodb
+            depends_on: [{task_key: unit_tests}]
+            job_cluster_key: preflight_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            notebook_task:
+              notebook_path: ../src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                secret_scope: ${var.live_kafka_scope}
+                mongo_db: ${var.live_mongo_database}
+                run_mode: extract_only
+                overwrite_collections: none
+                append_collections: none
+                force_full_extract: 'NO'
+                inject_pii_quarantine_demo_docs: 'NO'
+          - task_key: drain_kafka
+            depends_on: [{task_key: extract_mongodb}]
+            job_cluster_key: preflight_compute
+            timeout_seconds: 1200
+            max_retries: 0
+            notebook_task:
+              notebook_path: ../src/setup/seeding_scripts/04_kafka_to_adls.ipynb
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                secret_scope: ${var.live_kafka_scope}
+                topic_orders: ${var.live_orders_topic}
+                topic_inventory: ${var.live_inventory_topic}
+                trigger_mode: available_now
+                starting_offsets: earliest
+                stop_active_streams: 'NO'
+          - task_key: medallion
+            depends_on: [{task_key: drain_kafka}]
+          - task_key: runtime_evidence
+            notebook_task:
+              base_parameters:
+                evaluate_master_gate: 'true'
+          - task_key: check_dq_pass_rate_gate
+            depends_on: [{task_key: smoke_tests}, {task_key: runtime_evidence}]
+            condition_task:
+              op: GREATER_THAN_OR_EQUAL
+              left: '{{tasks.runtime_evidence.values.pass_rate}}'
+              right: '0.99'
+          - task_key: publish_approved_gold
+            depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'true'}]
+            job_cluster_key: task_compute
+            timeout_seconds: 900
+            max_retries: 0
+            notebook_task:
+              notebook_path: notebooks/publish_master.py
+              source: WORKSPACE
+              base_parameters:
+                catalog: ${var.catalog}
+                repo_root: ${workspace.file_path}
+                pipeline_id: ${resources.pipelines.maven_medallion.id}
+                job_run_id: '{{job.run_id}}'
+                action: publish
+          - task_key: hold_previous_gold
+            depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'false'}]
+            job_cluster_key: task_compute
+            timeout_seconds: 300
+            max_retries: 0
+            notebook_task:
+              notebook_path: notebooks/publish_master.py
+              source: WORKSPACE
+              base_parameters:
+                action: hold

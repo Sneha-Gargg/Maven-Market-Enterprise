@@ -78,6 +78,9 @@ variables:
   live_kafka_scope:
     description: Key Vault-backed secret scope for this target's live Kafka consumer.
     default: ''
+  live_mongo_database:
+    description: MongoDB database for extraction only. Do not reuse DEV for another environment.
+    default: ''
   live_orders_topic:
     description: Environment-specific live orders topic. Empty until live access is provisioned.
     default: ''
@@ -110,6 +113,7 @@ targets:
       runtime_sp: e231da3c-411f-4e1a-81e7-21eb07daddf2
       environment_label: DEV
       live_kafka_scope: kv-pysparksurvivors3
+      live_mongo_database: maven_market
       live_orders_topic: online-orders
       live_inventory_topic: inventory-events
     git:

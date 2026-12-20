@@ -139,3 +139,29 @@ price_df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f
 print(json.dumps({"catalog": catalog, "pipeline_id": pipeline_id, "latest_update": latest.asDict(),
                   "job_runs_captured": len(snapshot), "task_runs_captured": len(task_snapshot), "public_price_rows": len(rows),
                   "telemetry_source": "published event log + Jobs API; scoped usage collected by SQL task"}))
+
+# Derive a task value from this master update, independent of which event log
+# the supplied collector happened to discover. No missing task can authorize a release.
+dbutils.widgets.text("evaluate_master_gate", "")
+if dbutils.widgets.get("evaluate_master_gate") == "true":
+    import sys
+    sys.path.insert(0, str(Path(p["repo_root"]) / "resources"))
+    from master_release import gate_sql, decision, missing_expectations
+
+    run = w.api_client.do("GET", "/api/2.2/jobs/runs/get", query={"run_id": int(p["job_run_id"])})
+    report = spark.sql(gate_sql(catalog, pipeline_id, run)).first().asDict()
+    emitted = dbutils.jobs.taskValues.get(taskKey="collect_metrics", key="pass_rate", default=-1)
+    reason, pass_rate = decision(report, emitted)
+    if reason in ("APPROVED", "PASS_RATE_BELOW_99_PERCENT", "CRITICAL_RULE_FAILURE", "RECONCILIATION_FAILED"):
+        spark.sql(missing_expectations(catalog, pipeline_id, run, report)).collect()
+        kpi = spark.sql(f"SELECT * FROM {catalog}.ops.vw_dq_kpis WHERE env='{env}'").first()
+        if reason == "APPROVED" and (
+            not kpi or kpi.total_evaluations != report["checked"] or kpi.passed_evaluations != report["passed"]
+            or kpi.critical_failures != 0 or kpi.pass_rate is None or kpi.pass_rate < 0.99
+            or kpi.unexplained_variance is None or abs(kpi.unexplained_variance) >= 0.01
+        ):
+            reason, pass_rate = "INCONSISTENT_PUBLISHED_METRICS", 0.0
+    print(json.dumps({"quality": report, "decision": reason, "gate_value": pass_rate}, default=str))
+    dbutils.jobs.taskValues.set(key="decision", value=reason)
+    dbutils.jobs.taskValues.set(key="release_update", value=report["update_id"] or "missing")
+    dbutils.jobs.taskValues.set(key="pass_rate", value=pass_rate)
