@@ -22,6 +22,44 @@ def bind(value):
     return value
 
 
+def add_live_page(dashboard):
+    dataset = "approved_live_kafka"
+    columns = {
+        "feed": "Feed",
+        "minute_utc": "Event minute (UTC)",
+        "record_count": "Records",
+        "gross_order_value": "Gross order value",
+        "quantity_delta": "Inventory change",
+        "published_at": "Approved at",
+        "latest_event_to_dashboard_seconds": "Event lag at approval (seconds)",
+    }
+    dashboard["datasets"].append({
+        "name": dataset, "displayName": "Approved Live Kafka",
+        "queryLines": [f"SELECT {', '.join(columns)}\n",
+                       "FROM ${var.catalog}.gold.live_kafka_approved\n",
+                       "ORDER BY minute_utc DESC, feed LIMIT 200"],
+    })
+    dashboard["pages"].append({
+        "name": "approved_live_kafka_page", "displayName": "Live Kafka (Approved)",
+        "layout": [{
+            "position": {"x": 0, "y": 0, "width": 6, "height": 10},
+            "widget": {
+                "name": "approved_live_kafka_table",
+                "queries": [{"name": "main_query", "query": {
+                    "datasetName": dataset, "disaggregated": True,
+                    "fields": [{"name": key, "expression": f"`{key}`"} for key in columns],
+                }}],
+                "spec": {
+                    "version": 2, "widgetType": "table", "rowsPerPage": 15,
+                    "frame": {"showTitle": True, "title": {"value": "Approved live Kafka results", "fields": []}},
+                    "encodings": {"columns": [{"fieldName": k, "displayName": v} for k, v in columns.items()]},
+                    "data": {"queryName": "main_query"},
+                },
+            },
+        }],
+    })
+
+
 def main():
     manifest = json.loads((ROOT / "resources/source_manifest.json").read_text(encoding="utf-8"))
     for name, digest in manifest["files"].items():
@@ -33,7 +71,10 @@ def main():
     assert len(sources) == len(KEYS) == 8
     settings = json.loads((ROOT / "resources/dashboard_settings.json").read_text(encoding="utf-8"))
     for key, source in zip(KEYS, sources):
-        settings["resources"]["dashboards"][key]["serialized_dashboard"] = json.dumps(bind(json.loads(source.read_text(encoding="utf-8-sig"))), ensure_ascii=False)
+        dashboard = bind(json.loads(source.read_text(encoding="utf-8-sig")))
+        if key == "real_time_orders":
+            add_live_page(dashboard)
+        settings["resources"]["dashboards"][key]["serialized_dashboard"] = json.dumps(dashboard, ensure_ascii=False)
     output = ROOT / "resources/dashboards.yml"
     output.parent.mkdir(parents=True, exist_ok=True)
     # JSON is valid YAML; no bundle-only Python dependencies are needed.

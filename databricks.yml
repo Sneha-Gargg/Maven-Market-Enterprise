@@ -75,6 +75,15 @@ variables:
     default: '0'
   stream_freshness_seconds:
     default: '300'
+  live_kafka_scope:
+    description: Key Vault-backed secret scope for this target's live Kafka consumer.
+    default: ''
+  live_orders_topic:
+    description: Environment-specific live orders topic. Empty until live access is provisioned.
+    default: ''
+  live_inventory_topic:
+    description: Environment-specific live inventory topic. Empty until live access is provisioned.
+    default: ''
   dashboard_freshness_seconds:
     default: '900'
   environment_label:
@@ -99,6 +108,9 @@ targets:
       catalog: maven_dev
       runtime_sp: e231da3c-411f-4e1a-81e7-21eb07daddf2
       environment_label: DEV
+      live_kafka_scope: kv-pysparksurvivors3
+      live_orders_topic: online-orders
+      live_inventory_topic: inventory-events
     git:
       branch: newupdated.feature
     resources:

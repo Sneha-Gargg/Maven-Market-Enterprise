@@ -1,0 +1,140 @@
+resources:
+  pipelines:
+    maven_live_kafka:
+      name: ldp_maven_live_kafka_${bundle.target}
+      catalog: ${var.catalog}
+      schema: bronze
+      continuous: false
+      serverless: false
+      photon: false
+      edition: ADVANCED
+      channel: ${var.pipeline_channel}
+      root_path: ${workspace.file_path}/resources
+      configuration:
+        repo_root: ${workspace.file_path}
+        landing_path: /Volumes/${var.catalog}/landing/live_kafka/data
+        spark.sql.session.timeZone: UTC
+        pipelines.clusterShutdown.delay: 0s
+      event_log:
+        catalog: ${var.catalog}
+        schema: ops
+        name: event_log_maven_live_kafka
+      libraries:
+      - notebook:
+          path: notebooks/live_kafka_pipeline.py
+      clusters:
+      - label: default
+        policy_id: ${resources.cluster_policies.maven_pipeline_compute.id}
+        apply_policy_default_values: true
+        node_type_id: ${var.job_node_type}
+        driver_node_type_id: ${var.job_node_type}
+        num_workers: 0
+        azure_attributes:
+          availability: ON_DEMAND_AZURE
+        spark_conf:
+          spark.databricks.cluster.profile: singleNode
+          spark.master: local[*]
+        custom_tags:
+          ResourceClass: SingleNode
+      tags:
+        workflow_role: live_streaming
+      notifications:
+      - alerts: [on-update-failure, on-update-fatal-failure, on-flow-failure]
+        email_recipients: ${var.notification_emails}
+  jobs:
+    maven_live_streaming:
+      name: job_maven_live_streaming_${bundle.target}
+      description: Drain live Kafka, update isolated streaming tables and publish approved dashboard aggregates.
+      max_concurrent_runs: 1
+      timeout_seconds: 2400
+      queue:
+        enabled: false
+      schedule:
+        quartz_cron_expression: '0 0/5 * * * ?'
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+      tags:
+        workflow_role: live_streaming
+      email_notifications:
+        on_failure: ${var.notification_emails}
+      tasks:
+      - task_key: drain_kafka
+        timeout_seconds: 1200
+        max_retries: 0
+        new_cluster:
+          policy_id: ${resources.cluster_policies.maven_job_compute.id}
+          apply_policy_default_values: true
+          spark_version: ${var.job_runtime}
+          node_type_id: ${var.job_node_type}
+          num_workers: 0
+          data_security_mode: SINGLE_USER
+          spark_conf:
+            spark.databricks.cluster.profile: singleNode
+            spark.master: local[*]
+            spark.sql.session.timeZone: UTC
+          custom_tags:
+            ResourceClass: SingleNode
+            workflow_role: live_streaming
+          azure_attributes:
+            availability: ON_DEMAND_AZURE
+        notebook_task:
+          notebook_path: notebooks/drain_live_kafka.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            target_env: ${bundle.target}
+            repo_root: ${workspace.file_path}
+            secret_scope: ${var.live_kafka_scope}
+            topic_orders: ${var.live_orders_topic}
+            topic_inventory: ${var.live_inventory_topic}
+      - task_key: stream_medallion
+        depends_on: [{task_key: drain_kafka}]
+        max_retries: 0
+        timeout_seconds: 1800
+        pipeline_task:
+          pipeline_id: ${resources.pipelines.maven_live_kafka.id}
+          full_refresh: false
+      - task_key: check_quality_and_freshness
+        depends_on: [{task_key: stream_medallion}]
+        max_retries: 0
+        timeout_seconds: 300
+        sql_task:
+          warehouse_id: ${var.warehouse_id}
+          file:
+            source: WORKSPACE
+            path: sql/live_kafka_gate.sql
+          parameters:
+            catalog: ${var.catalog}
+            pipeline_id: ${resources.pipelines.maven_live_kafka.id}
+            run_started_at: '{{job.start_time.timestamp_ms}}'
+      - task_key: can_publish
+        depends_on: [{task_key: check_quality_and_freshness}]
+        condition_task:
+          op: EQUAL_TO
+          left: '{{tasks.check_quality_and_freshness.output.first_row.action}}'
+          right: PUBLISH
+      - task_key: publish_approved
+        depends_on: [{task_key: can_publish, outcome: 'true'}]
+        max_retries: 0
+        timeout_seconds: 300
+        sql_task:
+          warehouse_id: ${var.warehouse_id}
+          file:
+            source: WORKSPACE
+            path: sql/live_kafka_publish.sql
+          parameters:
+            catalog: ${var.catalog}
+            accepted_landed_at: '{{tasks.check_quality_and_freshness.output.first_row.accepted_landed_at}}'
+            update_id: '{{tasks.check_quality_and_freshness.output.first_row.update_id}}'
+      - task_key: hold_previous_snapshot
+        depends_on: [{task_key: can_publish, outcome: 'false'}]
+        max_retries: 0
+        timeout_seconds: 300
+        sql_task:
+          warehouse_id: ${var.warehouse_id}
+          file:
+            source: WORKSPACE
+            path: sql/live_kafka_hold.sql
+          parameters:
+            action: '{{tasks.check_quality_and_freshness.output.first_row.action}}'
+            reason: '{{tasks.check_quality_and_freshness.output.first_row.reason}}'
