@@ -67,8 +67,8 @@ variables:
     default:
     - user_email: anshmittal1323@gmail.com
   daily_cost_budget_usd:
-    description: Estimated Databricks list-price daily budget per environment; excludes separate Azure charges.
-      Notification only, not a spending cap.
+    description: Daily list-price alert threshold for the target project and, separately in DEV, the shared warehouse.
+      Excludes separate Azure charges. Notification only.
     default: '5'
   quarantine_record_threshold:
     description: Alert when active distinct quarantine records exceed this review threshold.

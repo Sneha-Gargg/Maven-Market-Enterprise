@@ -5,15 +5,52 @@ resources:
       display_name: Maven Market - ${bundle.target} - Job or pipeline failure
       parent_path: ${workspace.resource_path}
       warehouse_id: ${var.warehouse_id}
-      query_text: "WITH job_failures AS (\n SELECT COUNT(*) AS n FROM ${var.catalog}.ops.job_run_metrics\n WHERE\
-        \ workspace_id='${var.workspace_id}' AND env='${bundle.target}'\n   AND status='FAILED' AND run_start >=\
-        \ current_timestamp()-INTERVAL 1 DAY\n), states AS (\n SELECT origin.update_id, CAST(details:update_progress.state\
-        \ AS STRING) AS state,\n   timestamp, row_number() OVER (PARTITION BY origin.update_id ORDER BY timestamp\
-        \ DESC,id DESC) AS rn\n FROM ${var.catalog}.ops.${var.pipeline_event_log_name}\n WHERE event_type='update_progress'\
-        \ AND CAST(origin.pipeline_id AS STRING)='${resources.pipelines.maven_medallion.id}'\n), pipeline_failures\
-        \ AS (\n SELECT COUNT(*) AS n FROM states WHERE rn=1 AND state='FAILED'\n   AND timestamp >= current_timestamp()-INTERVAL\
-        \ 1 DAY\n)\nSELECT j.n+p.n AS failure_count, CASE WHEN j.n+p.n>0 THEN 1 ELSE 0 END AS breach_flag\nFROM\
-        \ job_failures j CROSS JOIN pipeline_failures p"
+      query_text: |
+        WITH job_definitions AS (
+          SELECT job_id, tags FROM system.lakeflow_by_principal.jobs
+          WHERE workspace_id = '${var.workspace_id}'
+          QUALIFY row_number() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1
+        ), job_runs AS (
+          SELECT t.result_state AS outcome
+          FROM system.lakeflow_by_principal.job_run_timeline t LEFT JOIN job_definitions j ON t.job_id = j.job_id
+          WHERE t.workspace_id = '${var.workspace_id}' AND t.period_end_time >= current_timestamp() - INTERVAL 1 DAY
+            AND t.result_state IS NOT NULL
+            AND (cast(t.job_id AS STRING) = '${resources.jobs.maven_refresh.id}' OR
+                 (j.tags['project'] = '${var.project}' AND j.tags['environment'] = '${bundle.target}'))
+          QUALIFY row_number() OVER (PARTITION BY t.job_id, t.run_id ORDER BY t.period_end_time DESC) = 1
+        ), pipeline_definitions AS (
+          SELECT pipeline_id, tags FROM system.lakeflow_by_principal.pipelines
+          WHERE workspace_id = '${var.workspace_id}'
+          QUALIFY row_number() OVER (PARTITION BY pipeline_id ORDER BY change_time DESC) = 1
+        ), pipeline_runs AS (
+          SELECT t.pipeline_id, t.update_id, t.result_state AS outcome
+          FROM system.lakeflow_by_principal.pipeline_update_timeline t
+          LEFT JOIN pipeline_definitions p ON t.pipeline_id = p.pipeline_id
+          WHERE t.workspace_id = '${var.workspace_id}' AND t.period_end_time >= current_timestamp() - INTERVAL 1 DAY
+            AND t.result_state IS NOT NULL
+            AND (t.pipeline_id = '${resources.pipelines.maven_medallion.id}' OR
+                 (p.tags['project'] = '${var.project}' AND p.tags['environment'] = '${bundle.target}'))
+          QUALIFY row_number() OVER (PARTITION BY t.pipeline_id, t.update_id ORDER BY t.period_end_time DESC) = 1
+        ), medallion_updates AS (
+          SELECT cast(origin.pipeline_id AS STRING) AS pipeline_id, cast(origin.update_id AS STRING) AS update_id,
+                 cast(details:update_progress.state AS STRING) AS outcome
+          FROM ${var.catalog}.ops.${var.pipeline_event_log_name}
+          WHERE event_type = 'update_progress' AND cast(origin.pipeline_id AS STRING) = '${resources.pipelines.maven_medallion.id}'
+            AND timestamp >= current_timestamp() - INTERVAL 1 DAY
+          QUALIFY row_number() OVER (PARTITION BY origin.update_id ORDER BY timestamp DESC, id DESC) = 1
+        ), terminal AS (
+          SELECT 'Job' AS resource_type, outcome FROM job_runs
+          UNION ALL SELECT 'Pipeline', outcome FROM pipeline_runs
+          UNION ALL
+          SELECT 'Pipeline', m.outcome FROM medallion_updates m
+          LEFT ANTI JOIN pipeline_runs p ON m.pipeline_id = p.pipeline_id AND m.update_id = p.update_id
+        ), failures AS (
+          SELECT * FROM terminal WHERE upper(outcome) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')
+        )
+        SELECT count_if(resource_type = 'Job') AS failed_jobs,
+               count_if(resource_type = 'Pipeline') AS failed_pipeline_updates,
+               CASE WHEN count(*) > 0 THEN 1 ELSE 0 END AS breach_flag
+        FROM failures
       run_as:
         service_principal_name: ${var.runtime_sp}
       evaluation:
@@ -150,19 +187,48 @@ resources:
       display_name: Maven Market - ${bundle.target} - Daily estimated Databricks cost budget
       parent_path: ${workspace.resource_path}
       warehouse_id: ${var.warehouse_id}
-      query_text: "WITH priced_usage AS (\n SELECT u.record_id,u.usage_quantity,p.price_usd AS unit_price\n FROM\
-        \ system.billing_by_principal.usage u LEFT JOIN ${var.catalog}.ops.dabs_list_price_snapshot p\n   ON u.sku_name=p.sku_name\
-        \ AND u.cloud=p.cloud AND u.usage_unit=p.usage_unit\n   AND p.currency_code='USD' AND u.usage_start_time>=p.price_start_time\n\
-        \   AND (p.price_end_time IS NULL OR u.usage_start_time<p.price_end_time)\n WHERE CAST(u.workspace_id AS\
-        \ STRING)='${var.workspace_id}' AND u.usage_date=current_date()\n   AND u.custom_tags['project']='${var.project}'\
-        \ AND u.custom_tags['environment']='${bundle.target}'\n)\nSELECT COUNT(*) AS billing_records,SUM(usage_quantity*unit_price)\
-        \ AS estimated_databricks_usd,\n SUM(CASE WHEN unit_price IS NULL THEN 1 ELSE 0 END) AS unpriced_records,\n\
-        \ CASE WHEN COUNT(*)=0 THEN 'NO_USAGE_OR_DELAYED_TELEMETRY'\n      WHEN SUM(CASE WHEN unit_price IS NULL\
-        \ THEN 1 ELSE 0 END)>0 THEN 'MISSING_PRICE' WHEN (SELECT MAX(captured_at) FROM ${var.catalog}.ops.dabs_list_price_snapshot)<current_timestamp()-INTERVAL\
-        \ 30 DAYS THEN 'STALE_PRICE_SNAPSHOT' ELSE 'LIST_PRICE_ESTIMATE' END AS telemetry_status,\n CASE WHEN SUM(usage_quantity*unit_price)>${var.daily_cost_budget_usd}\n\
-        \      OR SUM(CASE WHEN unit_price IS NULL THEN 1 ELSE 0 END)>0\n      OR (SELECT MAX(captured_at) FROM\
-        \ ${var.catalog}.ops.dabs_list_price_snapshot)<current_timestamp()-INTERVAL 30 DAYS THEN 1 ELSE 0 END AS\
-        \ breach_flag\nFROM priced_usage"
+      query_text: |
+        WITH priced_usage AS (
+          SELECT u.usage_date,
+                 CASE WHEN u.usage_metadata.warehouse_id = '${var.warehouse_id}' THEN 'Shared warehouse'
+                      ELSE 'Project' END AS cost_scope,
+                 u.usage_quantity, p.price_usd AS unit_price
+          FROM system.billing_by_principal.usage u
+          LEFT JOIN ${var.catalog}.ops.dabs_list_price_snapshot p
+            ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit
+            AND p.currency_code = 'USD' AND u.usage_start_time >= p.price_start_time
+            AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)
+          WHERE u.workspace_id = '${var.workspace_id}'
+            AND u.usage_date BETWEEN date_sub(current_date(), 1) AND current_date()
+            AND CASE WHEN u.usage_metadata.warehouse_id = '${var.warehouse_id}' THEN '${bundle.target}' = 'dev'
+                     ELSE u.custom_tags['project'] = '${var.project}'
+                      AND u.custom_tags['environment'] = '${bundle.target}' END
+          QUALIFY row_number() OVER (PARTITION BY u.record_id
+            ORDER BY p.price_start_time DESC NULLS LAST, p.price_end_time DESC NULLS FIRST,
+                     p.price_usd DESC NULLS LAST) = 1
+        ), daily AS (
+          SELECT usage_date, cost_scope, count(*) AS billing_records, count_if(unit_price IS NULL) AS unpriced,
+                 coalesce(sum(usage_quantity * unit_price), 0) AS priced_usd
+          FROM priced_usage GROUP BY usage_date, cost_scope
+        ), totals AS (
+          SELECT coalesce(sum(billing_records), 0) AS billing_records, coalesce(sum(unpriced), 0) AS unpriced_records,
+                 max(priced_usd) AS peak_daily_scope_usd, count_if(priced_usd > ${var.daily_cost_budget_usd}) AS budget_breaches,
+                 concat_ws(', ', sort_array(collect_set(CASE WHEN priced_usd > ${var.daily_cost_budget_usd}
+                   THEN concat(cost_scope, ' ', cast(usage_date AS STRING)) END))) AS over_budget
+          FROM daily
+        ), snapshot AS (
+          SELECT max(captured_at) AS captured_at FROM ${var.catalog}.ops.dabs_list_price_snapshot
+        )
+        SELECT t.*, ${var.daily_cost_budget_usd} AS daily_budget_usd,
+               CASE WHEN budget_breaches > 0 THEN 'BUDGET_BREACH'
+                    WHEN captured_at IS NULL OR captured_at < current_timestamp() - INTERVAL 30 DAYS
+                      THEN 'PRICE_SNAPSHOT_REQUIRES_REVIEW'
+                    WHEN unpriced_records > 0 THEN 'MISSING_PRICE'
+                    WHEN billing_records = 0 THEN 'NO_USAGE_OR_DELAYED_TELEMETRY'
+                    ELSE 'LIST_PRICE_ESTIMATE' END AS telemetry_status,
+               CASE WHEN budget_breaches > 0 OR unpriced_records > 0 OR captured_at IS NULL
+                      OR captured_at < current_timestamp() - INTERVAL 30 DAYS THEN 1 ELSE 0 END AS breach_flag
+        FROM totals t CROSS JOIN snapshot
       run_as:
         service_principal_name: ${var.runtime_sp}
       evaluation:

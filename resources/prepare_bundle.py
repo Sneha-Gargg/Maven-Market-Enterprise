@@ -9,9 +9,9 @@ from master_release import COLUMNS
 ROOT = Path(__file__).resolve().parents[1]
 KEYS = ("commercial_performance", "customers_products", "real_time_orders", "regional_manager",
         "data_quality", "platform_operations", "governance_security", "cost_monitoring")
-# 939a166 changed the storage and vault defaults in manual setup notebooks.
-# Pin these separately so the original archive and its unit evidence stay intact.
-SETUP_HASHES = {
+# Pin reviewed changes separately from the original archive and unit evidence.
+REVIEWED_HASHES = {
+    "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "c259b0137e8969c1f4a4dc78fa62d7504d4c704a8e643fe64e5e583d031e4deb",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
     "src/setup/seeding_scripts/03_generate_kafka_events.ipynb": "fa8be9c7f712d1fe76f6e4f6c4a31f4c6db4c22ec8292eee3240ee671cf10d2d",
@@ -22,6 +22,25 @@ REGIONAL_GOLD_TABLES = re.compile(
     r"fact_(?:inventory_events|online_orders|returns|sales))\b"
 )
 GOLD_SOURCE = re.compile(r"\$\{var\.catalog\}\.gold\.([a-zA-Z_0-9]+)\b")
+# The checked-in export opens in DEV. Bind its workspace, resources, and alerts
+# to the selected target when producing the bundle's dashboard definition.
+COST_BINDINGS = {
+    "https://adb-7405611654917779.19.azuredatabricks.net": "${workspace.host}",
+    "7405611654917779": "${var.workspace_id}",
+    "88267ce6d68e6365": "${var.warehouse_id}",
+    "186323462572210": "${resources.jobs.maven_refresh.id}",
+    "8495d97b-046e-4893-a7b5-c451b7b46fe4": "${resources.pipelines.maven_medallion.id}",
+    "1601660400749388": "${resources.alerts.maven_daily_cost_budget.id}",
+    "1601660400749394": "${resources.alerts.maven_runtime_failure.id}",
+    "1601660400749393": "${resources.alerts.maven_dashboard_freshness.id}",
+    "1601660400749385": "${resources.alerts.maven_stream_freshness.id}",
+    "'maven_market' AS project_tag": "'${var.project}' AS project_tag",
+    "'dev' AS target_environment": "'${bundle.target}' AS target_environment",
+    "maven_dev.ops.event_log_maven_medallion_pipeline": "${var.catalog}.ops.${var.pipeline_event_log_name}",
+    "900 AS freshness_slo_seconds": "${var.dashboard_freshness_seconds} AS freshness_slo_seconds",
+    "300 AS streaming_slo_seconds": "${var.stream_freshness_seconds} AS streaming_slo_seconds",
+    "5 AS budget_usd": "${var.daily_cost_budget_usd} AS budget_usd",
+}
 
 
 def approved_source(match):
@@ -31,12 +50,15 @@ def approved_source(match):
     return "${var.catalog}.gold.v_approved_" + name
 
 
-def bind(value):
+def bind(value, replacements=None):
     if isinstance(value, dict):
-        return {k: bind(v) for k, v in value.items()}
+        return {k: bind(v, replacements) for k, v in value.items()}
     if isinstance(value, list):
-        return [bind(v) for v in value]
+        return [bind(v, replacements) for v in value]
     if isinstance(value, str):
+        if replacements:
+            for old, new in replacements.items():
+                value = value.replace(old, new)
         value = re.sub(r"\bmaven_dev\b", "${var.catalog}", value)
         for old in ("7405608721539387", "7405614729562253"):
             value = value.replace(old, "${var.workspace_id}")
@@ -100,7 +122,7 @@ def main():
             assert len(matches) == 1, f"Expected one dashboard numbered {number}"
             path = sources[int(number)] = matches[0]
         content = path.read_bytes().replace(b"\r\n", b"\n")
-        assert hashlib.sha256(content).hexdigest() == SETUP_HASHES.get(name, digest), f"Source changed: {path.name}"
+        assert hashlib.sha256(content).hexdigest() == REVIEWED_HASHES.get(name, digest), f"Source changed: {path.name}"
     unit = json.loads((ROOT / "resources/unit_test_evidence.json").read_text(encoding="utf-8"))
     manifest_digest = hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     assert unit["status"] == "SUCCESS" and unit["source_manifest_sha256"] == manifest_digest, "Unit evidence belongs to a different source version"
@@ -124,7 +146,7 @@ def main():
             dashboard = json.loads(
                 (ROOT / "resources/data_quality_r4.json").read_text(encoding="utf-8-sig")
             )
-        dashboard = bind(dashboard)
+        dashboard = bind(dashboard, COST_BINDINGS if key == "cost_monitoring" else None)
         serialized = json.dumps(dashboard, ensure_ascii=False)
         settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
         # Route both SQL datasets and metric-view config.source through the
