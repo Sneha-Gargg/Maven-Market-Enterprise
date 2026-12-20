@@ -17,16 +17,18 @@ from gold_governance import COLUMN_MASKS, REGIONAL_TABLES
 filters = spark.sql(f"""
     SELECT table_name
     FROM {catalog}.information_schema.row_filters
-    WHERE schema_name = 'gold' AND filter_catalog = '{catalog}' AND filter_schema = 'governance'
-      AND filter_name = 'rls_sales_region' AND filter_col_usage = 'sales_region'
+    WHERE table_schema = 'gold'
+      AND filter_name = '{catalog}.governance.rls_sales_region' AND target_columns = 'sales_region'
 """).collect()
 masks = spark.sql(f"""
     SELECT table_name, column_name, mask_name
     FROM {catalog}.information_schema.column_masks
-    WHERE schema_name = 'gold' AND mask_catalog = '{catalog}' AND mask_schema = 'governance'
+    WHERE table_schema = 'gold'
 """).collect()
 missing_filters = set(REGIONAL_TABLES) - {row.table_name for row in filters}
-missing_masks = set(COLUMN_MASKS) - {tuple(row) for row in masks}
+expected_masks = {(table, column, f"{catalog}.governance.{name}")
+                  for table, column, name in COLUMN_MASKS}
+missing_masks = expected_masks - {tuple(row) for row in masks}
 assert not missing_filters and not missing_masks, f"Missing filters {sorted(missing_filters)} or masks {sorted(missing_masks)}"
 
 assert spark.sql(f"SELECT COUNT(*) FROM {catalog}.gold.fact_sales").first()[0] > 0
