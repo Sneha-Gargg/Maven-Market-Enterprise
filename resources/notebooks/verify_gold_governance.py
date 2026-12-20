@@ -8,7 +8,26 @@ for parameter in ("catalog", "repo_root"):
 catalog = dbutils.widgets.get("catalog")
 assert catalog in ("maven_dev", "maven_test", "maven_prod"), "Unknown catalog"
 if catalog == "maven_dev":
-    dbutils.notebook.exit("Gold policy verification applies to TEST and PROD.")
+    # Check effective reads under the job identity. An attached policy can
+    # silently produce an empty join even when Unity Catalog SELECT succeeds.
+    scope = spark.sql(f"""
+        SELECT
+          (SELECT COUNT(*) FROM {catalog}.silver.stores) AS stores,
+          (SELECT COUNT(*) FROM {catalog}.gold.dim_store) AS visible_stores,
+          (SELECT COUNT(cost) FROM {catalog}.silver.products) AS priced,
+          (SELECT COUNT(cost) FROM {catalog}.gold.dim_product) AS visible_prices,
+          (SELECT COUNT(*) FROM {catalog}.gold.fact_sales) AS sales,
+          (SELECT COUNT(gross_profit) FROM {catalog}.gold.fact_sales) AS profits,
+          (SELECT COUNT(*) FROM {catalog}.silver.order_headers) AS headers,
+          (SELECT COUNT(*) FROM {catalog}.gold.fact_online_orders) AS visible_headers
+    """).first()
+    assert scope.stores == scope.visible_stores > 0 and scope.headers == scope.visible_headers > 0, (
+        f"DEV region coverage incomplete. Check rls_sales_region for the job identity: {scope}"
+    )
+    assert scope.priced == scope.visible_prices > 0 and scope.sales > 0 and scope.profits > 0, (
+        f"DEV sales or cost data missing. Check Gold refresh and mask_fin_12 / mask_fin: {scope}"
+    )
+    dbutils.notebook.exit(f"PASS DEV Gold coverage: {scope}")
 
 root = Path(dbutils.widgets.get("repo_root"))
 sys.path.insert(0, str(root / "resources"))

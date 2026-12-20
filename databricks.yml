@@ -115,6 +115,14 @@ targets:
     git:
       branch: newupdated.feature
     resources:
+      jobs:
+        maven_refresh:
+          tasks:
+          # Give a previous four-core cluster one bounded window to release
+          # Azure quota. Never replay the pipeline or financial writes here.
+          - task_key: preflight
+            max_retries: 1
+            min_retry_interval_millis: 300000
       pipelines:
         maven_medallion:
           permissions:

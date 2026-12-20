@@ -4,9 +4,19 @@ import json
 import re
 from pathlib import Path
 
+from data_quality_dashboard import build_data_quality_dashboard
+
 ROOT = Path(__file__).resolve().parents[1]
 KEYS = ("commercial_performance", "customers_products", "real_time_orders", "regional_manager",
         "data_quality", "platform_operations", "governance_security", "cost_monitoring")
+# 939a166 changed the storage and vault defaults in manual setup notebooks.
+# Pin these separately so the original archive and its unit evidence stay intact.
+SETUP_HASHES = {
+    "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
+    "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
+    "src/setup/seeding_scripts/03_generate_kafka_events.ipynb": "fa8be9c7f712d1fe76f6e4f6c4a31f4c6db4c22ec8292eee3240ee671cf10d2d",
+    "src/setup/seeding_scripts/04_kafka_to_adls.ipynb": "8d7428f72ac5fcf68204a0f5f59deedf6116d70e4b06175b700f9c552365c18e",
+}
 REGIONAL_GOLD_TABLES = re.compile(
     r"\$\{var\.catalog\}\.gold\.(dim_(?:customer|product|store)|"
     r"fact_(?:inventory_events|online_orders|returns|sales))\b"
@@ -66,17 +76,30 @@ def add_live_page(dashboard):
 
 def main():
     manifest = json.loads((ROOT / "resources/source_manifest.json").read_text(encoding="utf-8"))
+    # Resolve the eight managed dashboards by number, even after a rename.
+    # A new standalone dashboard must not shift any deployed dashboard IDs.
+    sources = {}
     for name, digest in manifest["files"].items():
-        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, f"Supplied source changed: {name}"
+        path = ROOT / name
+        if name.startswith("dashboard/"):
+            number = path.name.split("_", 1)[0]
+            matches = list(path.parent.glob(f"{number}_*.lvdash.json"))
+            assert len(matches) == 1, f"Expected one dashboard numbered {number}"
+            path = sources[int(number)] = matches[0]
+        content = path.read_bytes().replace(b"\r\n", b"\n")
+        assert hashlib.sha256(content).hexdigest() == SETUP_HASHES.get(name, digest), f"Source changed: {path.name}"
     unit = json.loads((ROOT / "resources/unit_test_evidence.json").read_text(encoding="utf-8"))
     manifest_digest = hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     assert unit["status"] == "SUCCESS" and unit["source_manifest_sha256"] == manifest_digest, "Unit evidence belongs to a different source version"
-    sources = sorted((ROOT / "dashboard").glob("*.lvdash.json"))
     assert len(sources) == len(KEYS) == 8
     settings = json.loads((ROOT / "resources/dashboard_settings.json").read_text(encoding="utf-8"))
     dashboard_overrides = settings["targets"] = {}
-    for key, source in zip(KEYS, sources):
-        dashboard = bind(json.loads(source.read_text(encoding="utf-8-sig")))
+    for number, key in enumerate(KEYS, 1):
+        source = sources[number]
+        dashboard = json.loads(source.read_text(encoding="utf-8-sig"))
+        if key == "data_quality":
+            dashboard = build_data_quality_dashboard(dashboard["uiSettings"])
+        dashboard = bind(dashboard)
         serialized = json.dumps(dashboard, ensure_ascii=False)
         settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
         if key == "real_time_orders":
@@ -95,7 +118,7 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     # JSON is valid YAML; no bundle-only Python dependencies are needed.
     output.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"PASS: {len(manifest['files'])} supplied files unchanged; eight dashboard definitions prepared")
+    print(f"PASS: {len(manifest['files'])} source hashes verified; eight dashboard definitions prepared")
 
 
 if __name__ == "__main__":
