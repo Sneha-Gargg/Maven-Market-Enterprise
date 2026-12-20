@@ -1,3 +1,0 @@
-PyYAML==6.0.2
-jsonschema==4.23.0
-regex==2024.11.6

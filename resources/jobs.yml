@@ -1,8 +1,7 @@
-# Precheck and validation compute are separate; scheduled Jobs and SQL alerts stay paused.
 resources:
   jobs:
     maven_refresh:
-      name: job_maven_refresh_${bundle.target}
+      name: job_maven_master_orchestrator_${bundle.target}
       max_concurrent_runs: 1
       timeout_seconds: 5400
       queue:
@@ -79,23 +78,18 @@ resources:
         timeout_seconds: 600
         max_retries: 0
         notebook_task:
-          notebook_path: ../dabs/notebooks/preflight.py
+          notebook_path: ../resources/notebooks/preflight.py
           source: WORKSPACE
           base_parameters:
             catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            mongo_db: ${var.mongo_db}
-            topic_orders: ${var.topic_orders}
-            topic_inventory: ${var.topic_inventory}
             target_env: ${bundle.target}
             workspace_id: ${var.workspace_id}
-            purpose: refresh
       - task_key: unit_tests
         job_cluster_key: preflight_compute
         timeout_seconds: 1800
         max_retries: 0
         notebook_task:
-          notebook_path: ../dabs/notebooks/run_unit_tests.py
+          notebook_path: ../test/unit_test/run_unit_tests.py
           source: WORKSPACE
           base_parameters:
             repo_root: ${workspace.file_path}
@@ -116,63 +110,30 @@ resources:
         depends_on:
         - task_key: medallion
         notebook_task:
-          notebook_path: ../src/ops/01_ops_bootstrap.ipynb
+          notebook_path: ../resources/notebooks/refresh_outputs.py
           source: WORKSPACE
           base_parameters:
             catalog: ${var.catalog}
             local_tz: Asia/Kolkata
-      - task_key: verify_bronze
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        depends_on:
-        - task_key: bootstrap_ops
-        notebook_task:
-          notebook_path: ../src/bronze/03_bronze_dq_verification.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            check_schema_evolution: ${var.bronze_demo_checks}
-            check_rescued_data: ${var.bronze_demo_checks}
-      - task_key: verify_silver
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        depends_on:
-        - task_key: verify_bronze
-        notebook_task:
-          notebook_path: ../src/silver/05_silver_dq_verification.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            sync_ops_tables: 'NO'
-      - task_key: reconcile_gold
+            repo_root: ${workspace.file_path}
+      - task_key: integration_tests
         job_cluster_key: task_compute
         timeout_seconds: 1800
         max_retries: 0
         depends_on:
-        - task_key: verify_silver
+        - task_key: bootstrap_ops
         notebook_task:
-          notebook_path: ../src/gold/04_gold_verify_and_reconcile.ipynb
+          notebook_path: ../test/integration_test/run_integration_tests.py
           source: WORKSPACE
-          base_parameters: &id001
+          base_parameters:
             catalog: ${var.catalog}
-      - task_key: row_counts
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        depends_on:
-        - task_key: reconcile_gold
-        notebook_task:
-          notebook_path: ../test/unit_test/Row count verification.ipynb
-          source: WORKSPACE
-          base_parameters: *id001
+            repo_root: ${workspace.file_path}
       - task_key: collect_metrics
         job_cluster_key: task_compute
         timeout_seconds: 1200
         max_retries: 0
         depends_on:
-        - task_key: row_counts
+        - task_key: integration_tests
         notebook_task:
           notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
           source: WORKSPACE
@@ -187,7 +148,7 @@ resources:
         depends_on:
         - task_key: collect_metrics
         notebook_task:
-          notebook_path: ../dabs/notebooks/runtime_evidence.py
+          notebook_path: ../resources/notebooks/runtime_evidence.py
           source: WORKSPACE
           base_parameters:
             catalog: ${var.catalog}
@@ -205,518 +166,26 @@ resources:
         sql_task:
           warehouse_id: ${var.warehouse_id}
           file:
-            path: ../dabs/sql/collect_scoped_cost.sql
+            path: ../resources/sql/collect_scoped_cost.sql
             source: WORKSPACE
           parameters:
             catalog: ${var.catalog}
             environment: ${bundle.target}
             workspace_id: ${var.workspace_id}
-      - task_key: smoke
+      - task_key: smoke_tests
         job_cluster_key: task_compute
         timeout_seconds: 1200
         max_retries: 0
         depends_on:
         - task_key: collect_scoped_cost
         notebook_task:
-          notebook_path: ../dabs/notebooks/smoke.py
+          notebook_path: ../test/smoke_test/run_smoke_tests.py
           source: WORKSPACE
           base_parameters:
             catalog: ${var.catalog}
             repo_root: ${workspace.file_path}
-            integration: ${var.integration_checks}
       schedule:
         quartz_cron_expression: 0 30 5 * * ?
-        timezone_id: Asia/Kolkata
-        pause_status: PAUSED
-      notification_settings:
-        no_alert_for_skipped_runs: true
-        no_alert_for_canceled_runs: true
-    maven_ingest_once:
-      name: job_maven_ingest_once_${bundle.target}
-      max_concurrent_runs: 1
-      timeout_seconds: 5400
-      queue:
-        enabled: false
-      email_notifications:
-        on_failure: ${var.notification_emails}
-      tags:
-        cost_center: ${var.cost_center}
-        dev: ${var.developer}
-        environment: ${bundle.target}
-        managed_by: dab
-        owner: ${var.owner_team}
-        project: ${var.project}
-        branch: newupdated.feature
-        workflow_role: source_ingestion
-      job_clusters:
-      - job_cluster_key: task_compute
-        new_cluster:
-          policy_id: ${resources.cluster_policies.maven_job_compute.id}
-          apply_policy_default_values: true
-          spark_version: ${var.job_runtime}
-          node_type_id: ${var.job_node_type}
-          data_security_mode: SINGLE_USER
-          num_workers: 0
-          azure_attributes:
-            availability: ON_DEMAND_AZURE
-          spark_conf:
-            spark.databricks.cluster.profile: singleNode
-            spark.master: local[*]
-            spark.sql.session.timeZone: UTC
-            spark.sql.legacy.timeParserPolicy: CORRECTED
-          spark_env_vars:
-            PYTHONDONTWRITEBYTECODE: '1'
-          custom_tags:
-            ResourceClass: SingleNode
-            cost_center: ${var.cost_center}
-            dev: ${var.developer}
-            environment: ${bundle.target}
-            managed_by: dab
-            owner: ${var.owner_team}
-            project: ${var.project}
-            branch: newupdated.feature
-            workflow_role: source_ingestion
-      tasks:
-      - task_key: preflight
-        job_cluster_key: task_compute
-        timeout_seconds: 600
-        max_retries: 0
-        notebook_task:
-          notebook_path: ../dabs/notebooks/preflight.py
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            mongo_db: ${var.mongo_db}
-            topic_orders: ${var.topic_orders}
-            topic_inventory: ${var.topic_inventory}
-            target_env: ${bundle.target}
-            workspace_id: ${var.workspace_id}
-            purpose: ingest
-            confirm_source_writes: '{{job.parameters.confirm_source_writes}}'
-      - task_key: extract_mongo
-        job_cluster_key: task_compute
-        timeout_seconds: 1800
-        max_retries: 1
-        depends_on:
-        - task_key: preflight
-        notebook_task:
-          notebook_path: ../src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            mongo_db: ${var.mongo_db}
-            run_mode: extract_only
-            overwrite_collections: none
-            append_collections: none
-            force_full_extract: 'NO'
-            inject_pii_quarantine_demo_docs: 'NO'
-        min_retry_interval_millis: 60000
-        retry_on_timeout: false
-      - task_key: drain_kafka
-        job_cluster_key: task_compute
-        timeout_seconds: 1800
-        max_retries: 1
-        depends_on:
-        - task_key: extract_mongo
-        notebook_task:
-          notebook_path: ../src/setup/seeding_scripts/04_kafka_to_adls.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            topic_orders: ${var.topic_orders}
-            topic_inventory: ${var.topic_inventory}
-            trigger_mode: available_now
-            starting_offsets: earliest
-            trigger_interval: 10 seconds
-            stop_active_streams: 'NO'
-        min_retry_interval_millis: 60000
-        retry_on_timeout: false
-      parameters:
-      - name: confirm_source_writes
-        default: 'NO'
-      schedule:
-        quartz_cron_expression: 0 0/15 * * * ?
-        timezone_id: Asia/Kolkata
-        pause_status: PAUSED
-      notification_settings:
-        no_alert_for_skipped_runs: true
-        no_alert_for_canceled_runs: true
-    maven_seed_sources:
-      name: job_maven_seed_sources_${bundle.target}
-      max_concurrent_runs: 1
-      timeout_seconds: 7200
-      queue:
-        enabled: false
-      email_notifications:
-        on_failure: ${var.notification_emails}
-      tags:
-        cost_center: ${var.cost_center}
-        dev: ${var.developer}
-        environment: ${bundle.target}
-        managed_by: dab
-        owner: ${var.owner_team}
-        project: ${var.project}
-        branch: newupdated.feature
-        workflow_role: source_seeding
-      job_clusters:
-      - job_cluster_key: task_compute
-        new_cluster:
-          policy_id: ${resources.cluster_policies.maven_job_compute.id}
-          apply_policy_default_values: true
-          spark_version: ${var.job_runtime}
-          node_type_id: ${var.job_node_type}
-          data_security_mode: SINGLE_USER
-          num_workers: 0
-          azure_attributes:
-            availability: ON_DEMAND_AZURE
-          spark_conf:
-            spark.databricks.cluster.profile: singleNode
-            spark.master: local[*]
-            spark.sql.session.timeZone: UTC
-            spark.sql.legacy.timeParserPolicy: CORRECTED
-          spark_env_vars:
-            PYTHONDONTWRITEBYTECODE: '1'
-          custom_tags:
-            ResourceClass: SingleNode
-            cost_center: ${var.cost_center}
-            dev: ${var.developer}
-            environment: ${bundle.target}
-            managed_by: dab
-            owner: ${var.owner_team}
-            project: ${var.project}
-            branch: newupdated.feature
-            workflow_role: source_seeding
-      tasks:
-      - task_key: preflight
-        job_cluster_key: task_compute
-        timeout_seconds: 600
-        max_retries: 0
-        notebook_task:
-          notebook_path: ../dabs/notebooks/preflight.py
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            mongo_db: ${var.mongo_db}
-            topic_orders: ${var.topic_orders}
-            topic_inventory: ${var.topic_inventory}
-            target_env: ${bundle.target}
-            workspace_id: ${var.workspace_id}
-            purpose: seed
-            confirm_source_writes: '{{job.parameters.confirm_source_writes}}'
-      - task_key: generate_adls_synthetic
-        job_cluster_key: task_compute
-        timeout_seconds: 1800
-        max_retries: 0
-        depends_on:
-        - task_key: preflight
-        notebook_task:
-          notebook_path: ../src/setup/seeding_scripts/01_generate_adls_synthetic.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            overwrite_datasets: none
-            append_datasets: none
-            auto_init_empty: 'YES'
-            recoverable_rate: '0.04'
-            tx_unrecoverable_rate: '0.005'
-      - task_key: seed_mongo
-        job_cluster_key: task_compute
-        timeout_seconds: 1800
-        max_retries: 0
-        depends_on:
-        - task_key: generate_adls_synthetic
-        notebook_task:
-          notebook_path: ../src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            mongo_db: ${var.mongo_db}
-            run_mode: seed_and_extract
-            overwrite_collections: none
-            append_collections: all
-            force_full_extract: 'NO'
-            recoverable_rate: '0.03'
-            inject_pii_quarantine_demo_docs: 'YES'
-      - task_key: produce_kafka
-        job_cluster_key: task_compute
-        timeout_seconds: 600
-        max_retries: 0
-        depends_on:
-        - task_key: seed_mongo
-        notebook_task:
-          notebook_path: ../src/setup/seeding_scripts/03_generate_kafka_events.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            mongo_db: ${var.mongo_db}
-            topic_orders: ${var.topic_orders}
-            topic_inventory: ${var.topic_inventory}
-            duration_sec: '15'
-            unrecoverable_rate: '0.04'
-            recoverable_rate: '0.05'
-      - task_key: drain_kafka
-        job_cluster_key: task_compute
-        timeout_seconds: 1800
-        max_retries: 0
-        depends_on:
-        - task_key: produce_kafka
-        notebook_task:
-          notebook_path: ../src/setup/seeding_scripts/04_kafka_to_adls.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            secret_scope: ${var.secret_scope}
-            topic_orders: ${var.topic_orders}
-            topic_inventory: ${var.topic_inventory}
-            trigger_mode: available_now
-            starting_offsets: earliest
-            trigger_interval: 10 seconds
-            stop_active_streams: 'NO'
-      parameters:
-      - name: confirm_source_writes
-        default: 'NO'
-      notification_settings:
-        no_alert_for_skipped_runs: true
-        no_alert_for_canceled_runs: true
-    maven_unit_tests:
-      name: job_maven_unit_tests_${bundle.target}
-      max_concurrent_runs: 1
-      timeout_seconds: 2400
-      queue:
-        enabled: false
-      email_notifications:
-        on_failure: ${var.notification_emails}
-      tags:
-        cost_center: ${var.cost_center}
-        dev: ${var.developer}
-        environment: ${bundle.target}
-        managed_by: dab
-        owner: ${var.owner_team}
-        project: ${var.project}
-        branch: newupdated.feature
-        workflow_role: unit_tests
-      job_clusters:
-      - job_cluster_key: task_compute
-        new_cluster:
-          policy_id: ${resources.cluster_policies.maven_job_compute.id}
-          apply_policy_default_values: true
-          spark_version: ${var.job_runtime}
-          node_type_id: ${var.job_node_type}
-          data_security_mode: SINGLE_USER
-          num_workers: 0
-          azure_attributes:
-            availability: ON_DEMAND_AZURE
-          spark_conf:
-            spark.databricks.cluster.profile: singleNode
-            spark.master: local[*]
-            spark.sql.session.timeZone: UTC
-            spark.sql.legacy.timeParserPolicy: CORRECTED
-          spark_env_vars:
-            PYTHONDONTWRITEBYTECODE: '1'
-          custom_tags:
-            ResourceClass: SingleNode
-            cost_center: ${var.cost_center}
-            dev: ${var.developer}
-            environment: ${bundle.target}
-            managed_by: dab
-            owner: ${var.owner_team}
-            project: ${var.project}
-            branch: newupdated.feature
-            workflow_role: unit_tests
-      tasks:
-      - task_key: unit_tests
-        job_cluster_key: task_compute
-        timeout_seconds: 1800
-        max_retries: 0
-        notebook_task:
-          notebook_path: ../dabs/notebooks/run_unit_tests.py
-          source: WORKSPACE
-          base_parameters:
-            repo_root: ${workspace.file_path}
-      notification_settings:
-        no_alert_for_skipped_runs: true
-        no_alert_for_canceled_runs: true
-    maven_smoke_test:
-      name: job_maven_smoke_test_${bundle.target}
-      max_concurrent_runs: 1
-      timeout_seconds: 1800
-      queue:
-        enabled: false
-      email_notifications:
-        on_failure: ${var.notification_emails}
-      tags:
-        cost_center: ${var.cost_center}
-        dev: ${var.developer}
-        environment: ${bundle.target}
-        managed_by: dab
-        owner: ${var.owner_team}
-        project: ${var.project}
-        branch: newupdated.feature
-        workflow_role: smoke_test
-      job_clusters:
-      - job_cluster_key: task_compute
-        new_cluster:
-          policy_id: ${resources.cluster_policies.maven_job_compute.id}
-          apply_policy_default_values: true
-          spark_version: ${var.job_runtime}
-          node_type_id: ${var.job_node_type}
-          data_security_mode: SINGLE_USER
-          num_workers: 0
-          azure_attributes:
-            availability: ON_DEMAND_AZURE
-          spark_conf:
-            spark.databricks.cluster.profile: singleNode
-            spark.master: local[*]
-            spark.sql.session.timeZone: UTC
-            spark.sql.legacy.timeParserPolicy: CORRECTED
-          spark_env_vars:
-            PYTHONDONTWRITEBYTECODE: '1'
-          custom_tags:
-            ResourceClass: SingleNode
-            cost_center: ${var.cost_center}
-            dev: ${var.developer}
-            environment: ${bundle.target}
-            managed_by: dab
-            owner: ${var.owner_team}
-            project: ${var.project}
-            branch: newupdated.feature
-            workflow_role: smoke_test
-      tasks:
-      - task_key: smoke
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        notebook_task:
-          notebook_path: ../dabs/notebooks/smoke.py
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            repo_root: ${workspace.file_path}
-            integration: 'NO'
-      notification_settings:
-        no_alert_for_skipped_runs: true
-        no_alert_for_canceled_runs: true
-    maven_observability:
-      name: job_maven_observability_${bundle.target}
-      max_concurrent_runs: 1
-      timeout_seconds: 1800
-      queue:
-        enabled: false
-      email_notifications:
-        on_failure: ${var.notification_emails}
-      tags:
-        cost_center: ${var.cost_center}
-        dev: ${var.developer}
-        environment: ${bundle.target}
-        managed_by: dab
-        owner: ${var.owner_team}
-        project: ${var.project}
-        branch: newupdated.feature
-        workflow_role: observability
-      job_clusters:
-      - job_cluster_key: task_compute
-        new_cluster:
-          policy_id: ${resources.cluster_policies.maven_job_compute.id}
-          apply_policy_default_values: true
-          spark_version: ${var.job_runtime}
-          node_type_id: ${var.job_node_type}
-          data_security_mode: SINGLE_USER
-          num_workers: 0
-          azure_attributes:
-            availability: ON_DEMAND_AZURE
-          spark_conf:
-            spark.databricks.cluster.profile: singleNode
-            spark.master: local[*]
-            spark.sql.session.timeZone: UTC
-            spark.sql.legacy.timeParserPolicy: CORRECTED
-          spark_env_vars:
-            PYTHONDONTWRITEBYTECODE: '1'
-          custom_tags:
-            ResourceClass: SingleNode
-            cost_center: ${var.cost_center}
-            dev: ${var.developer}
-            environment: ${bundle.target}
-            managed_by: dab
-            owner: ${var.owner_team}
-            project: ${var.project}
-            branch: newupdated.feature
-            workflow_role: observability
-      tasks:
-      - task_key: monitoring_access
-        timeout_seconds: 600
-        max_retries: 0
-        sql_task:
-          warehouse_id: ${var.warehouse_id}
-          file:
-            path: ../dabs/sql/monitoring_access.sql
-            source: WORKSPACE
-          parameters:
-            workspace_id: ${var.workspace_id}
-            environment: ${bundle.target}
-      - task_key: bootstrap_ops
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        notebook_task:
-          notebook_path: ../src/ops/01_ops_bootstrap.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            local_tz: Asia/Kolkata
-        depends_on:
-        - task_key: monitoring_access
-      - task_key: collect_metrics
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        depends_on:
-        - task_key: bootstrap_ops
-        notebook_task:
-          notebook_path: ../src/ops/02_ops_collect_metrics.ipynb
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            workspace_id_override: ${var.workspace_id}
-            fallback_dbu_rate_usd: '0.40'
-      - task_key: runtime_evidence
-        job_cluster_key: task_compute
-        timeout_seconds: 1200
-        max_retries: 0
-        depends_on:
-        - task_key: collect_metrics
-        notebook_task:
-          notebook_path: ../dabs/notebooks/runtime_evidence.py
-          source: WORKSPACE
-          base_parameters:
-            catalog: ${var.catalog}
-            workspace_id: ${var.workspace_id}
-            pipeline_id: ${resources.pipelines.maven_medallion.id}
-            event_log_name: ${var.pipeline_event_log_name}
-            job_id: '{{job.id}}'
-            job_run_id: '{{job.run_id}}'
-            repo_root: ${workspace.file_path}
-      - task_key: collect_scoped_cost
-        depends_on:
-        - task_key: runtime_evidence
-        timeout_seconds: 600
-        max_retries: 0
-        sql_task:
-          warehouse_id: ${var.warehouse_id}
-          file:
-            path: ../dabs/sql/collect_scoped_cost.sql
-            source: WORKSPACE
-          parameters:
-            catalog: ${var.catalog}
-            environment: ${bundle.target}
-            workspace_id: ${var.workspace_id}
-      schedule:
-        quartz_cron_expression: 0 0/15 * * * ?
         timezone_id: Asia/Kolkata
         pause_status: PAUSED
       notification_settings:

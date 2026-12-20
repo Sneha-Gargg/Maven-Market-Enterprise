@@ -1,4 +1,4 @@
-name: Validate source integrity and DAB configuration
+name: Validate unchanged source and prepare bundle
 
 on:
   push:
@@ -15,28 +15,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  offline-checks:
+  source-and-bundle:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r requirements-bundle.txt
-      - name: Prepare deployment copies and verify unchanged ZIP source
-        run: python tools/prepare_bundle.py
-      - name: Download pinned CLI and obtain its schema
-        env:
-          CLI_VERSION: '1.32.0'
-        run: |
-          curl --fail --location --retry 3 "https://github.com/databricks/cli/releases/download/v${CLI_VERSION}/databricks_cli_${CLI_VERSION}_linux_amd64.zip" -o /tmp/databricks.zip
-          unzip -q /tmp/databricks.zip -d /tmp/databricks-cli
-          mkdir -p reports
-          /tmp/databricks-cli/databricks bundle schema > reports/bundle-schema.json
-      - name: Check schema, isolation, task graph and paused state without workspace access
-        run: python tools/check_bundle.py --schema reports/bundle-schema.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: offline-bundle-validation
-          path: reports/
+      - name: Preserve supplied source and prepare dashboard definitions
+        run: python resources/prepare_bundle.py

@@ -1,11 +1,11 @@
-# Preserves the native DEV owner and environment runtime identities; recurring triggers paused.
+# Bundle entry point; definitions and support files are under resources/.
 bundle:
   name: maven_market_updated
   databricks_cli_version: '>= 1.32.0, < 2.0.0'
   engine: direct
 include:
 - resources/*.yml
-- .generated/dashboard-resources.yml
+- resources/.generated/dashboard-resources.yml
 workspace:
   host: https://adb-7405611654917779.19.azuredatabricks.net
   root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
@@ -19,12 +19,11 @@ permissions:
 sync:
   exclude:
   - .github/**
-  - .generated/**
-  - docs/**
-  - tools/**
-  - dabs/source_manifest.json
+  - resources/.generated/**
+  - resources/tools/**
+  - resources/source_manifest.json
+  - resources/dashboard_settings.json
   - README.md
-  - requirements-bundle.txt
   - dashboard/**
   - governance/**
   - src/setup/bootstrap/**
@@ -34,15 +33,6 @@ variables:
     description: Existing Unity Catalog project catalog.
   runtime_sp:
     description: Runtime service-principal application ID; deployment authentication is separate.
-  mongo_db:
-    description: Environment-specific existing MongoDB database.
-  topic_orders:
-    description: Environment-specific existing Kafka order topic.
-  topic_inventory:
-    description: Environment-specific existing Kafka inventory topic.
-  secret_scope:
-    description: Owner-approved shared Azure Key Vault-backed scope; contains names only in configuration.
-    default: kv-pysparksurvivors3
   warehouse_id:
     description: Existing SQL warehouse. Deployment does not start or resize it; manual SQL checks and unpaused
       alerts consume compute.
@@ -88,12 +78,6 @@ variables:
     default: '300'
   dashboard_freshness_seconds:
     default: '900'
-  integration_checks:
-    description: Enable deterministic TEST acceptance and quarantine assertions in the orchestrator smoke task.
-    default: 'NO'
-  bronze_demo_checks:
-    description: Enable the source verifier's optional schema-evolution and rescued-data demo gates after TEST fixtures are staged.
-    default: 'NO'
   environment_label:
     description: Display label matching the supplied dashboards environment filters.
 targets:
@@ -115,9 +99,6 @@ targets:
     variables:
       catalog: maven_dev
       runtime_sp: e231da3c-411f-4e1a-81e7-21eb07daddf2
-      mongo_db: maven_market
-      topic_orders: online-orders
-      topic_inventory: inventory-events
       environment_label: DEV
     git:
       branch: newupdated.feature
@@ -140,11 +121,6 @@ targets:
     variables:
       catalog: maven_test
       runtime_sp: c1abb3fe-0dd5-4cb1-a704-1e995184bb08
-      mongo_db: maven_market_test
-      topic_orders: online-orders-test
-      topic_inventory: inventory-events-test
-      integration_checks: 'YES'
-      bronze_demo_checks: 'YES'
       environment_label: TEST
     git:
       branch: newupdated.feature
@@ -161,9 +137,6 @@ targets:
     variables:
       catalog: maven_prod
       runtime_sp: 2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8
-      mongo_db: maven_market_prod
-      topic_orders: online-orders-prod
-      topic_inventory: inventory-events-prod
       environment_label: PROD
     git:
       branch: newupdated.feature

@@ -11,8 +11,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / "dabs/data/azure_list_prices.json"
+ROOT = Path(__file__).resolve().parents[2]
+TARGET = ROOT / "resources/data/azure_list_prices.json"
 FIELDS = {"sku_name", "cloud", "usage_unit", "currency_code", "price_start_time", "price_end_time", "price_usd"}
 QUERY = """SELECT sku_name,cloud,usage_unit,currency_code,
  CAST(price_start_time AS STRING) AS price_start_time,

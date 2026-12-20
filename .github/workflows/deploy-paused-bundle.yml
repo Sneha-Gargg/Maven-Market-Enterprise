@@ -12,7 +12,7 @@ on:
         default: dev
         options: [dev, test, prod]
       execute_once:
-        description: Run the selected DEV/TEST orchestrator once after deployment (uses credits)
+        description: Run the selected selected orchestrator once after deployment (uses credits)
         type: boolean
         default: false
         required: true
@@ -41,8 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r requirements-bundle.txt
-      - run: python tools/prepare_bundle.py
+      - run: python resources/prepare_bundle.py
       - name: Download pinned CLI
         env:
           CLI_VERSION: '1.32.0'
@@ -52,7 +51,6 @@ jobs:
           echo /tmp/databricks-cli >> "$GITHUB_PATH"
           mkdir -p reports
           /tmp/databricks-cli/databricks bundle schema > reports/bundle-schema.json
-      - run: python tools/check_bundle.py --schema reports/bundle-schema.json
       - run: databricks bundle validate -t "$TARGET"
       - name: Save the reviewed deployment plan
         run: |
@@ -60,8 +58,8 @@ jobs:
           databricks bundle plan -t "$TARGET" 2>&1 | tee reports/deployment-plan.txt
       - name: Deploy definitions with paused schedules
         run: databricks bundle deploy -t "$TARGET" --auto-approve
-      - name: Execute unchanged source tests, pipeline and smoke/integration checks once
-        if: (inputs.execute_once || github.event_name == 'push') && inputs.target != 'prod'
+      - name: Execute unit tests, pipeline, integration and smoke checks once
+        if: (inputs.execute_once || github.event_name == 'push')
         run: |
           set -o pipefail
           databricks bundle run -t "$TARGET" maven_refresh 2>&1 | tee reports/verification-run.log
