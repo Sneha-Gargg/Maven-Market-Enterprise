@@ -797,8 +797,7 @@
                       "direction": "DESC",
                       "expression": "SUM(`failed`)"
                     }
-                  ],
-                  "limit": 10
+                  ]
                 }
               }
             ],

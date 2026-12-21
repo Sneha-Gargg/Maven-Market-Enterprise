@@ -14,7 +14,7 @@ REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "1b01418f3b96b6b60640a3c126dfc781039c2b1bc164db0797fcb8dcf9b90581",
     "dashboard/02_Customers_and_Products.lvdash.json": "f585d4773030f2d5ac4452d2f67913ffc9efa337df41ce9e2517a022e03cb469",
     "dashboard/03_Real_Time_Orders.lvdash.json": "8d27a4c5ec79cb5c7902c64d5460e26815307fef59bb40bd778a56d7072f8b80",
-    "dashboard/05_Data_Quality.lvdash.json": "30e4b5532d9a1017f7c1753c4d1992abfc7bc3a2f5442391037d66d03e62e9cd",
+    "dashboard/05_Data_Quality.lvdash.json": "9ae54a3afae1aef6535bc1e465b59ea53a7f1358a61410a8d2ae6dc88b08d4c0",
     "dashboard/06_Platform_Operations.lvdash.json": "bca91bb539c6614f37d443e8d9b04ea077c858472f5c9163934aa17e04268146",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "da618cd74c0a85998d4a86bb9ee19729c5620e6c6db150c303eaf69cdcad59ae",
     "governance/01_UC_Governance_Admin_Setup.py": "a98d43613f0967820ddf0fefb7b0bf74bedd1cb2fcc5734ecce4cca87046fe54",
