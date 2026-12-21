@@ -14,7 +14,7 @@ REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "81f9ffa65f15b74519811d6a1ae82ebf014b4736cc5accaf0a854f1b800334f5",
     "dashboard/05_Data_Quality.lvdash.json": "f591188999af9b3218ff28b4db987ecf7be2bb21ecb36b4e2c35b680c7630cec",
     "dashboard/06_Platform_Operations.lvdash.json": "f7c9e8c4997d5649b92e876b18a62edf1cc9443fd5ca8ec466eccf59ff42eafa",
-    "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "c259b0137e8969c1f4a4dc78fa62d7504d4c704a8e643fe64e5e583d031e4deb",
+    "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "32445ea4f7c39947c53b6c9c65be5d912147051ec8302b9bc613863aa34c769d",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
     "src/setup/seeding_scripts/03_generate_kafka_events.ipynb": "fa8be9c7f712d1fe76f6e4f6c4a31f4c6db4c22ec8292eee3240ee671cf10d2d",
@@ -135,6 +135,28 @@ def add_live_page(dashboard):
     })
 
 
+def business_viewer_dashboard(dashboard, key):
+    """Keep viewer dashboards within approved Gold. Operations has its own dashboards."""
+    if key == "customers_products":
+        staff_pages = {"data_quality", "ops_monitoring", "cost_ops"}
+        staff_datasets = {"d6_reconciliation", "d6_quarantine", "d7_job_runs", "d7_pipeline_updates", "d8_cost"}
+    else:
+        staff_pages = {"stream_health"}
+        staff_datasets = {"d3_stream_health", "d3_stream_quarantine", "d3_recon"}
+    return {
+        **dashboard,
+        "datasets": [dataset for dataset in dashboard["datasets"] if dataset["name"] not in staff_datasets],
+        "pages": [
+            {**page, "layout": [
+                entry for entry in page["layout"]
+                if not any(query["query"].get("datasetName") in staff_datasets
+                           for query in entry["widget"].get("queries", []))
+            ]}
+            for page in dashboard["pages"] if page["name"] not in staff_pages
+        ],
+    }
+
+
 def main():
     manifest = json.loads((ROOT / "resources/source_manifest.json").read_text(encoding="utf-8"))
     # Resolve the eight managed dashboards by number, even after a rename.
@@ -185,9 +207,14 @@ def main():
             serialized = APPROVED_GOLD_SOURCE.sub(r"\1\2", serialized)
         if key in ("commercial_performance", "customers_products", "real_time_orders", "regional_manager"):
             # TEST and PROD can switch after their first approved snapshot exists.
-            settings["resources"]["dashboards"][key]["serialized_dashboard"] = GOLD_SOURCE.sub(
-                lambda match: approved_source(match, "${var.dashboard_gold_prefix}"), serialized
+            viewer_source = (json.dumps(business_viewer_dashboard(dashboard, key), ensure_ascii=False)
+                             if key in ("customers_products", "real_time_orders") else serialized)
+            viewer_resource = settings["resources"]["dashboards"][key]
+            viewer_resource["serialized_dashboard"] = GOLD_SOURCE.sub(
+                lambda match: approved_source(match, "${var.dashboard_gold_prefix}"), viewer_source
             )
+            if key != "regional_manager":
+                viewer_resource["permissions"] = "${var.business_dashboard_viewers}"
             approved = json.loads(GOLD_SOURCE.sub(approved_source, serialized))
             if key == "real_time_orders":
                 add_live_page(approved)  # independently gated five-minute workflow
@@ -195,6 +222,9 @@ def main():
         else:
             settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
         if key == "regional_manager":
+            dashboard_overrides["prod"] = {"resources": {"dashboards": {key: {
+                "permissions": "${var.business_dashboard_viewers}",
+            }}}}
             dashboard_overrides["test"] = {"resources": {"dashboards": {key: {
                 "serialized_dashboard": REGIONAL_GOLD_TABLES.sub(
                     lambda match: "${var.catalog}.gold.v_regional_" + match[1], serialized

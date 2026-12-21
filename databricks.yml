@@ -92,6 +92,10 @@ variables:
   dashboard_gold_prefix:
     description: Set to v_approved_ for TEST or PROD after its first approved snapshot is published.
     default: ''
+  business_dashboard_viewers:
+    description: Existing viewer groups with access to the target's approved Gold views.
+    type: complex
+    default: []
   environment_label:
     description: Display label matching the supplied dashboards environment filters.
 targets:
