@@ -61,20 +61,48 @@ jobs:
           echo "$RUNNER_TEMP/databricks-cli" >> "$GITHUB_PATH"
       - name: Validate DEV and TEST bundles
         if: ${{ github.workflow == 'Validate bundle' }}
-        shell: bash
+        shell: python
         env:
-          DATABRICKS_AUTH_TYPE: oauth-m2m
           # Validate both targets as the DEV CI principal in their shared workspace.
           DATABRICKS_HOST: https://adb-7405611654917779.19.azuredatabricks.net
           DATABRICKS_CLIENT_ID: e231da3c-411f-4e1a-81e7-21eb07daddf2
           DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
         run: |
-          DATABRICKS_CLIENT_SECRET="$(python -c 'import os; print(os.environ.get("DATABRICKS_CLIENT_SECRET", "").strip())')"
-          : "${DATABRICKS_CLIENT_SECRET:?Set DATABRICKS_CLIENT_SECRET to the Databricks OAuth secret value for sp_mm_dev_deployer}"
-          if [[ "$DATABRICKS_CLIENT_SECRET" =~ [[:space:]] ]]; then
-            echo "::error::DATABRICKS_CLIENT_SECRET contains whitespace inside the value. Paste the OAuth secret value directly into GitHub Actions secrets."
-            exit 1
-          fi
-          printf '::add-mask::%s\n' "$DATABRICKS_CLIENT_SECRET"
-          databricks bundle validate -t dev
-          databricks bundle validate -t test
+          import base64
+          import json
+          import os
+          import subprocess
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          client_id = os.environ.pop("DATABRICKS_CLIENT_ID")
+          secret = os.environ.pop("DATABRICKS_CLIENT_SECRET", "").strip()
+          if not secret or any(char.isspace() for char in secret):
+              raise SystemExit("Set DATABRICKS_CLIENT_SECRET to the OAuth secret value for sp_mm_dev_deployer.")
+
+          # The CLI's default M2M request asks for all-apis. CI needs metadata reads.
+          credentials = base64.b64encode(f"{client_id}:{secret}".encode()).decode("ascii")
+          request = Request(
+              f"{os.environ['DATABRICKS_HOST']}/oidc/v1/token",
+              data=urlencode({
+                  "grant_type": "client_credentials",
+                  "scope": "workspace:read access-management:read",
+              }).encode("ascii"),
+          )
+          request.add_unredirected_header("Authorization", f"Basic {credentials}")
+          try:
+              with urlopen(request, timeout=30) as response:
+                  token = json.load(response).get("access_token")
+          except HTTPError as error:
+              raise SystemExit(f"Databricks OAuth rejected the read scopes or credential (HTTP {error.code}).") from None
+          except URLError:
+              raise SystemExit("Could not reach the Databricks OAuth endpoint.") from None
+          if not isinstance(token, str) or not token or any(char.isspace() for char in token):
+              raise SystemExit("Databricks OAuth returned no usable access token.")
+
+          print(f"::add-mask::{token}", flush=True)
+          # The CLI's token authentication accepts a short-lived OAuth bearer token.
+          os.environ.update(DATABRICKS_AUTH_TYPE="pat", DATABRICKS_TOKEN=token)
+          for target in ("dev", "test"):
+              subprocess.run(["databricks", "bundle", "validate", "-t", target], check=True)
