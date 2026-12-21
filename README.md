@@ -40,7 +40,7 @@ The master job evaluates the current run and Lakeflow update in every target bef
 
 On a pass, the job writes the 16 dashboard source datasets together to the target's `ops.master_dashboard_snapshot` in one Delta overwrite. Dashboard-facing `gold.v_approved_*` views read from that snapshot and retain the configured row filters and financial masks. On a failed or missing gate, the hold path fails the run and leaves the prior approved snapshot in place.
 
-DEV business dashboards read the approved views. TEST and PROD keep their existing dashboard sources until each target's first successful gated run provisions its reporting views and publishes a snapshot. After verifying the snapshot and viewer privileges, set `dashboard_gold_prefix: v_approved_` in that target's bundle variables and redeploy. The TEST Regional Manager dashboard uses its separately governed regional views.
+DEV business dashboards and the TEST Sales & Profit, Customer Analytics, and Real-Time Orders dashboards read the approved views. The TEST Regional Manager dashboard uses its separately governed regional views. Set `dashboard_gold_prefix: v_approved_` only after a target's first gated run has provisioned its reporting views and published a snapshot. Viewer roles read through individual data permissions and need access to the views used by their dashboards.
 
 ## Workflows
 
@@ -157,4 +157,4 @@ Use -t test or -t prod only after confirming that target's access grants and lan
 3. Master, five-minute streaming, and SQL-alert schedules are paused. No periodic refresh or alert evaluation should be expected until they are enabled.
 4. A five-minute trigger interval is not proof of five-minute event-to-dashboard freshness. Measure event time through to queryable approved output during a live demo.
 5. The cost threshold is based on captured public list prices and scoped Databricks usage. It excludes separate Azure charges and cannot stop spend.
-6. Earlier TEST and PROD runs passed on landed inputs. The first gated release in each target remains pending a manually triggered run.
+6. The [first gated TEST run](https://adb-7405611654917779.19.azuredatabricks.net/?o=7405611654917779#job/383671616336212/run/203328964720790) passed with **99.34%** data quality and four successful financial reconciliations. The distinct PROD gated run supplies its own release evidence.

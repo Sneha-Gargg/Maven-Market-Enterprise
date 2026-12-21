@@ -153,6 +153,7 @@ targets:
       catalog: maven_test
       runtime_sp: c1abb3fe-0dd5-4cb1-a704-1e995184bb08
       environment_label: TEST
+      dashboard_gold_prefix: v_approved_
     git:
       branch: newupdated.feature
     resources:
