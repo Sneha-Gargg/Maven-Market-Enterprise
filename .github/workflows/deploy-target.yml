@@ -22,6 +22,7 @@ jobs:
       DATABRICKS_HOST: https://adb-7405611654917779.19.azuredatabricks.net
       DATABRICKS_AUTH_TYPE: github-oidc
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_TOKEN_AUDIENCE: 282eb7be-b7b0-4dd9-95d4-5b84a9aa73df
     steps:
       - uses: actions/checkout@v4
         with:
