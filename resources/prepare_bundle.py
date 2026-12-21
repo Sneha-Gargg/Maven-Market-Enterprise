@@ -12,6 +12,7 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
 # Pin reviewed changes separately from the original archive and unit evidence.
 REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "81f9ffa65f15b74519811d6a1ae82ebf014b4736cc5accaf0a854f1b800334f5",
+    "dashboard/06_Platform_Operations.lvdash.json": "23aa0b65df1014d5fce4e128e3e280ace36aee3dbd355061f229235ca5437e11",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "c259b0137e8969c1f4a4dc78fa62d7504d4c704a8e643fe64e5e583d031e4deb",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
@@ -43,6 +44,15 @@ COST_BINDINGS = {
     "300 AS streaming_slo_seconds": "${var.stream_freshness_seconds} AS streaming_slo_seconds",
     "5 AS budget_usd": "${var.daily_cost_budget_usd} AS budget_usd",
 }
+MONITORING_BINDINGS = {
+    "7405611654917779": "${var.workspace_id}",
+    "'maven_market' AS project_tag": "'${var.project}' AS project_tag",
+    "CAST(NULL AS STRING) AS monitoring_environment": "'${bundle.target}' AS monitoring_environment",
+    "maven_dev.ops.event_log_maven_medallion_pipeline": "${var.catalog}.ops.${var.pipeline_event_log_name}",
+}
+MONITORING_EVENT_SOURCES = re.compile(
+    r"(-- Begin monitoring event sources\n)(.*?)(\n  -- End monitoring event sources)", re.DOTALL
+)
 
 
 def approved_source(match):
@@ -66,6 +76,24 @@ def bind(value, replacements=None):
             value = value.replace(old, "${var.workspace_id}")
         return value.replace("94941b4c-8797-479c-a497-1af527b55543", "${resources.pipelines.maven_medallion.id}").replace("'DEV' AS environment", "'${var.environment_label}' AS environment")
     return value
+
+
+def bind_monitoring_dashboard(dashboard, *, live_kafka):
+    """The workspace export spans Maven environments; each bundle sees its own logs."""
+    bound = bind(dashboard, MONITORING_BINDINGS)
+
+    def target_event_sources(match):
+        branches = match[2].split("\n  UNION ALL\n")
+        if len(branches) != 4 or "${var.pipeline_event_log_name}" not in branches[0]:
+            raise ValueError("Unexpected event log sources in the monitoring dashboard")
+        sources = branches[:2] if live_kafka else branches[:1]
+        return match[1] + "\n  UNION ALL\n".join(sources) + match[3]
+
+    for dataset in bound["datasets"]:
+        if "queryLines" in dataset:
+            sql = "".join(dataset["queryLines"])
+            dataset["queryLines"] = MONITORING_EVENT_SOURCES.sub(target_event_sources, sql).splitlines(keepends=True)
+    return bound
 
 
 def add_live_page(dashboard):
@@ -148,7 +176,13 @@ def main():
             dashboard = json.loads(
                 (ROOT / "resources/data_quality_r4.json").read_text(encoding="utf-8-sig")
             )
-        dashboard = bind(dashboard, COST_BINDINGS if key == "cost_monitoring" else None)
+        if key == "platform_operations":
+            dev[key] = {"serialized_dashboard": json.dumps(
+                bind_monitoring_dashboard(dashboard, live_kafka=True), ensure_ascii=False
+            )}
+            dashboard = bind_monitoring_dashboard(dashboard, live_kafka=False)
+        else:
+            dashboard = bind(dashboard, COST_BINDINGS if key == "cost_monitoring" else None)
         serialized = json.dumps(dashboard, ensure_ascii=False)
         if key == "commercial_performance":
             # The workspace Git copy opens directly in DEV. The bundle uses
