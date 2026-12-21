@@ -4,7 +4,7 @@ on:
   push:
     branches: [newupdated.feature]
   pull_request:
-    branches: [newupdated.feature, main]
+    branches: [newupdated.feature]
   workflow_call:
 
 permissions:
@@ -20,6 +20,18 @@ jobs:
       PYTHONPATH: src/bronze:src/silver:src/gold:src/setup:src/setup/seeding_scripts
     steps:
       - uses: actions/checkout@v4
+      - name: Scan project files for secrets
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --location --silent --show-error --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb' "$archive" | sha256sum --check -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          for path in src governance resources databricks.yml; do
+            "$RUNNER_TEMP/gitleaks" dir --no-banner --redact=100 "$path"
+          done
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -30,4 +42,34 @@ jobs:
       - run: python resources/prepare_bundle.py
       - run: git diff --exit-code -- resources/dashboards.yml
       - run: python -m pip install pytest==8.3.4 chispa==0.11.1 pyspark==4.1.0
-      - run: python -m pytest -q test/unit_test
+      - run: python -m compileall -q src test resources
+      - run: python -m pytest -q test/unit_test --junitxml=reports/unit-tests.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: reports/unit-tests.xml
+      # The release workflow validates its own target in deploy-target.yml.
+      - name: Install the pinned Databricks CLI
+        if: ${{ github.workflow == 'Validate bundle' }}
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/databricks/cli/releases/download/v1.32.0/databricks_cli_1.32.0_linux_amd64.zip \
+            --output "$RUNNER_TEMP/databricks-cli.zip"
+          unzip -q "$RUNNER_TEMP/databricks-cli.zip" -d "$RUNNER_TEMP/databricks-cli"
+          echo "$RUNNER_TEMP/databricks-cli" >> "$GITHUB_PATH"
+      - name: Validate DEV and TEST bundles
+        if: ${{ github.workflow == 'Validate bundle' }}
+        shell: bash
+        env:
+          DATABRICKS_AUTH_TYPE: oauth-m2m
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: |
+          : "${DATABRICKS_HOST:?Set DATABRICKS_HOST in GitHub Actions secrets}"
+          : "${DATABRICKS_CLIENT_ID:?Set DATABRICKS_CLIENT_ID in GitHub Actions secrets}"
+          : "${DATABRICKS_CLIENT_SECRET:?Set DATABRICKS_CLIENT_SECRET in GitHub Actions secrets}"
+          databricks bundle validate -t dev
+          databricks bundle validate -t test

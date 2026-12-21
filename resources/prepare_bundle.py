@@ -17,10 +17,15 @@ REVIEWED_HASHES = {
     "dashboard/05_Data_Quality.lvdash.json": "f591188999af9b3218ff28b4db987ecf7be2bb21ecb36b4e2c35b680c7630cec",
     "dashboard/06_Platform_Operations.lvdash.json": "f7c9e8c4997d5649b92e876b18a62edf1cc9443fd5ca8ec466eccf59ff42eafa",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "32445ea4f7c39947c53b6c9c65be5d912147051ec8302b9bc613863aa34c769d",
+    "governance/01_UC_Governance_Admin_Setup.py": "a98d43613f0967820ddf0fefb7b0bf74bedd1cb2fcc5734ecce4cca87046fe54",
+    "governance/02_UC_Governance_Examiner_Persona_Demo.py": "3f244f427764c30ed76c4dd26621729f16ef99e6ab708af36933f207bc1c5e54",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
     "src/setup/seeding_scripts/03_generate_kafka_events.ipynb": "fa8be9c7f712d1fe76f6e4f6c4a31f4c6db4c22ec8292eee3240ee671cf10d2d",
     "src/setup/seeding_scripts/04_kafka_to_adls.ipynb": "8d7428f72ac5fcf68204a0f5f59deedf6116d70e4b06175b700f9c552365c18e",
+    "src/silver/transforms.py": "83f8cec52335399535463cb651f6a46ff2a6818a0796e217b7a7e34c5729833b",
+    "test/unit_test/run_tests.ipynb": "72ec8cc995b5e2ed4c63be65e5488e2570de99c07e17481a344c41810ff2fcd2",
+    "test/unit_test/silver/test_facts_and_streaming.py": "18b809ec54d9428b0cd20e6bf37531f0a41fba201c13be05d03edecd51a3681a",
 }
 REGIONAL_GOLD_TABLES = re.compile(
     r"\$\{var\.catalog\}\.gold\.(dim_(?:customer|product|store)|"
