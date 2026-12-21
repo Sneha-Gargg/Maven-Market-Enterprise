@@ -337,9 +337,27 @@
       "name": "approved_live_kafka",
       "displayName": "Approved Live Kafka",
       "queryLines": [
-        "SELECT feed, minute_utc, record_count, gross_order_value, quantity_delta, published_at, latest_event_to_dashboard_seconds\n",
-        "FROM maven_dev.gold.live_kafka_approved\n",
-        "ORDER BY minute_utc DESC, feed LIMIT 200"
+        "WITH independent_kafka AS (\n",
+        "  SELECT 'Independent Kafka update' AS publication_source, feed, minute_utc,\n",
+        "         record_count, gross_order_value, quantity_delta, latest_event_ts,\n",
+        "         published_at, latest_event_to_dashboard_seconds\n",
+        "  FROM maven_dev.gold.live_kafka_approved\n",
+        "), master_inventory AS (\n",
+        "  SELECT 'Master-approved Kafka inventory' AS publication_source, 'Inventory' AS feed,\n",
+        "         date_trunc('MINUTE', event_ts) AS minute_utc, count(*) AS record_count,\n",
+        "         CAST(NULL AS DECIMAL(28, 2)) AS gross_order_value,\n",
+        "         sum(CAST(quantity_delta AS BIGINT)) AS quantity_delta, max(event_ts) AS latest_event_ts,\n",
+        "         CAST(NULL AS TIMESTAMP) AS published_at,\n",
+        "         CAST(NULL AS BIGINT) AS latest_event_to_dashboard_seconds\n",
+        "  FROM maven_dev.gold.v_approved_fact_inventory_events\n",
+        "  WHERE event_ts IS NOT NULL AND NOT EXISTS (SELECT 1 FROM independent_kafka)\n",
+        "  GROUP BY date_trunc('MINUTE', event_ts)\n",
+        ")\n",
+        "SELECT * FROM independent_kafka\n",
+        "UNION ALL\n",
+        "SELECT * FROM master_inventory\n",
+        "ORDER BY minute_utc DESC, feed\n",
+        "LIMIT 200"
       ]
     }
   ],
@@ -3133,6 +3151,29 @@
             "x": 0,
             "y": 0,
             "width": 6,
+            "height": 1
+          },
+          "widget": {
+            "name": "approved_live_kafka_source_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "The approved master snapshot supplies Kafka inventory until the independent stream publishes."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 6,
             "height": 10
           },
           "widget": {
@@ -3145,6 +3186,10 @@
                   "disaggregated": true,
                   "fields": [
                     {
+                      "name": "publication_source",
+                      "expression": "`publication_source`"
+                    },
+                    {
                       "name": "feed",
                       "expression": "`feed`"
                     },
@@ -3155,6 +3200,10 @@
                     {
                       "name": "record_count",
                       "expression": "`record_count`"
+                    },
+                    {
+                      "name": "latest_event_ts",
+                      "expression": "`latest_event_ts`"
                     },
                     {
                       "name": "gross_order_value",
@@ -3183,12 +3232,16 @@
               "frame": {
                 "showTitle": true,
                 "title": {
-                  "value": "Approved live Kafka results",
+                  "value": "Approved Kafka activity",
                   "fields": []
                 }
               },
               "encodings": {
                 "columns": [
+                  {
+                    "fieldName": "publication_source",
+                    "displayName": "Approved source"
+                  },
                   {
                     "fieldName": "feed",
                     "displayName": "Feed"
@@ -3200,6 +3253,10 @@
                   {
                     "fieldName": "record_count",
                     "displayName": "Records"
+                  },
+                  {
+                    "fieldName": "latest_event_ts",
+                    "displayName": "Latest event time (UTC)"
                   },
                   {
                     "fieldName": "gross_order_value",
