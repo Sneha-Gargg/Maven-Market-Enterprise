@@ -23,7 +23,8 @@ REVIEWED_HASHES = {
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
     "src/setup/seeding_scripts/03_generate_kafka_events.ipynb": "fa8be9c7f712d1fe76f6e4f6c4a31f4c6db4c22ec8292eee3240ee671cf10d2d",
     "src/setup/seeding_scripts/04_kafka_to_adls.ipynb": "8d7428f72ac5fcf68204a0f5f59deedf6116d70e4b06175b700f9c552365c18e",
-    "src/silver/transforms.py": "83f8cec52335399535463cb651f6a46ff2a6818a0796e217b7a7e34c5729833b",
+    "src/silver/04_silver_streaming_json.ipynb": "b467afa54b69a4314f022f3a161f0999d6c2d396ea461bfab4fa48f023dffee0",
+    "src/silver/transforms.py": "0137bbc2f3536501c2f05d375d34110b49c7b2d5c99c7f1bf4416e940f4791f6",
     "test/unit_test/run_tests.ipynb": "72ec8cc995b5e2ed4c63be65e5488e2570de99c07e17481a344c41810ff2fcd2",
     "test/unit_test/silver/test_facts_and_streaming.py": "18b809ec54d9428b0cd20e6bf37531f0a41fba201c13be05d03edecd51a3681a",
 }
