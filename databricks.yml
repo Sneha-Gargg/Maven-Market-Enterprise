@@ -30,6 +30,9 @@ sync:
 variables:
   catalog:
     description: Existing Unity Catalog project catalog.
+  dev_workspace_root_path:
+    description: Existing DEV deployment path. GitHub Actions overrides it for validation as the CI principal.
+    default: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
   runtime_sp:
     description: Runtime service-principal application ID; deployment authentication is separate.
   warehouse_id:
@@ -102,6 +105,8 @@ targets:
   dev:
     mode: development
     default: true
+    workspace:
+      root_path: ${var.dev_workspace_root_path}
     presets:
       name_prefix: '[dev ${workspace.current_user.short_name}] '
       trigger_pause_status: PAUSED

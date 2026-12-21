@@ -105,4 +105,8 @@ jobs:
           # The CLI's token authentication accepts a short-lived OAuth bearer token.
           os.environ.update(DATABRICKS_AUTH_TYPE="pat", DATABRICKS_TOKEN=token)
           for target in ("dev", "test"):
-              subprocess.run(["databricks", "bundle", "validate", "-t", target], check=True)
+              command = ["databricks", "bundle", "validate", "-t", target]
+              if target == "dev":
+                  dev_path = "/Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}"
+                  command.extend(["--var", f"dev_workspace_root_path={dev_path}"])
+              subprocess.run(command, check=True)
