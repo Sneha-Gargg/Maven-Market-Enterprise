@@ -12,6 +12,7 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
 # Pin reviewed changes separately from the original archive and unit evidence.
 REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "1b01418f3b96b6b60640a3c126dfc781039c2b1bc164db0797fcb8dcf9b90581",
+    "dashboard/02_Customers_and_Products.lvdash.json": "f585d4773030f2d5ac4452d2f67913ffc9efa337df41ce9e2517a022e03cb469",
     "dashboard/03_Real_Time_Orders.lvdash.json": "b02b9ab5227bfbf81174e60f8df02a335ebcd4cdb559ecab69bfb2250050769a",
     "dashboard/05_Data_Quality.lvdash.json": "f591188999af9b3218ff28b4db987ecf7be2bb21ecb36b4e2c35b680c7630cec",
     "dashboard/06_Platform_Operations.lvdash.json": "f7c9e8c4997d5649b92e876b18a62edf1cc9443fd5ca8ec466eccf59ff42eafa",
@@ -98,14 +99,10 @@ def bind_monitoring_dashboard(dashboard, *, live_kafka):
     return bound
 
 
-def business_viewer_dashboard(dashboard, key):
+def business_viewer_dashboard(dashboard):
     """Keep viewer dashboards within approved Gold. Operations has its own dashboards."""
-    if key == "customers_products":
-        staff_pages = {"data_quality", "ops_monitoring", "cost_ops"}
-        staff_datasets = {"d6_reconciliation", "d6_quarantine", "d7_job_runs", "d7_pipeline_updates", "d8_cost"}
-    else:
-        staff_pages = {"stream_health"}
-        staff_datasets = {"d3_stream_health", "d3_stream_quarantine", "d3_recon"}
+    staff_pages = {"stream_health"}
+    staff_datasets = {"d3_stream_health", "d3_stream_quarantine", "d3_recon"}
     return {
         **dashboard,
         "datasets": [dataset for dataset in dashboard["datasets"] if dataset["name"] not in staff_datasets],
@@ -170,14 +167,14 @@ def main():
         else:
             dashboard = bind(dashboard, COST_BINDINGS if key == "cost_monitoring" else None)
         serialized = json.dumps(dashboard, ensure_ascii=False)
-        if key == "commercial_performance":
+        if key in ("commercial_performance", "customers_products"):
             # The workspace Git copy opens directly in DEV. The bundle uses
             # each target's Gold surfaces, with the approved override below.
             serialized = APPROVED_GOLD_SOURCE.sub(r"\1\2", serialized)
         if key in ("commercial_performance", "customers_products", "real_time_orders", "regional_manager"):
             # TEST and PROD can switch after their first approved snapshot exists.
-            viewer_source = (json.dumps(business_viewer_dashboard(dashboard, key), ensure_ascii=False)
-                             if key in ("customers_products", "real_time_orders") else serialized)
+            viewer_source = (json.dumps(business_viewer_dashboard(dashboard), ensure_ascii=False)
+                             if key == "real_time_orders" else serialized)
             viewer_resource = settings["resources"]["dashboards"][key]
             viewer_resource["serialized_dashboard"] = GOLD_SOURCE.sub(
                 lambda match: approved_source(match, "${var.dashboard_gold_prefix}"), viewer_source
