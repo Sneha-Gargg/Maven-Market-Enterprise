@@ -472,7 +472,6 @@
     {
       "name": "maven_8",
       "displayName": "Jobs Monitoring",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -507,26 +506,26 @@
                 "name": "j_select_job_1",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "job_name",
                       "expression": "`job_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "j_select_job_2",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "job_name",
                       "expression": "`job_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -566,26 +565,26 @@
                 "name": "j_select_outcome_1",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "outcome",
                       "expression": "`outcome`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "j_select_outcome_2",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "outcome",
                       "expression": "`outcome`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -625,13 +624,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "COUNT(*)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -681,13 +680,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "AVG(`success_pct`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -737,13 +736,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "COALESCE(SUM(`failed_run`),0)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -793,13 +792,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "AVG(`failure_pct`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -849,13 +848,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "AVG(`minutes`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -905,13 +904,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "completion",
                       "expression": "COALESCE(MAX(`successful_run_at`), 'No success in selection')"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -969,13 +968,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "COALESCE(SUM(`failed_task_attempts`),0)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1025,13 +1024,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "COALESCE(SUM(`retry_run`),0)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1081,7 +1080,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Date",
@@ -1095,7 +1093,8 @@
                       "name": "Outcome",
                       "expression": "`outcome`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1146,7 +1145,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Job",
@@ -1156,7 +1154,8 @@
                       "name": "Failed runs",
                       "expression": "SUM(`failed_run`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1201,7 +1200,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Date",
@@ -1211,7 +1209,8 @@
                       "name": "Minutes",
                       "expression": "AVG(`minutes`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1256,7 +1255,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Task",
@@ -1266,7 +1264,8 @@
                       "name": "Failed attempts",
                       "expression": "SUM(`failed_task`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1311,7 +1310,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Job",
@@ -1321,7 +1319,8 @@
                       "name": "Repeated attempts",
                       "expression": "SUM(`repeated_task_attempts`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1383,12 +1382,12 @@
             "height": 2
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     },
     {
       "name": "maven_9",
       "displayName": "Declarative Pipeline Monitoring",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -1423,52 +1422,52 @@
                 "name": "p_select_pipeline_1",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "p_select_pipeline_2",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "p_select_pipeline_3",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "p_select_pipeline_4",
                 "query": {
                   "datasetName": "d9_incidents",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1516,13 +1515,13 @@
                 "name": "p_select_outcome_1",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "outcome",
                       "expression": "`outcome`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1558,39 +1557,39 @@
                 "name": "p_select_flow_1",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "flow_name",
                       "expression": "`flow_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "p_select_flow_2",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "flow_name",
                       "expression": "`flow_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "p_select_flow_3",
                 "query": {
                   "datasetName": "d9_incidents",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "flow_name",
                       "expression": "`flow_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1634,13 +1633,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "COUNT(*)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1690,13 +1689,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "AVG(`success_pct`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1746,13 +1745,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "COALESCE(SUM(`failed_update`),0)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1802,13 +1801,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "AVG(`minutes`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1858,13 +1857,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "completion",
                       "expression": "COALESCE(MAX(`successful_update_at`), 'No success in selection')"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1922,13 +1921,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "MIN(`minutes_since_success`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -1978,13 +1977,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "SUM(`output_rows`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2034,13 +2033,13 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Value",
                       "expression": "SUM(`failed`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2090,7 +2089,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Date",
@@ -2104,7 +2102,8 @@
                       "name": "Outcome",
                       "expression": "`outcome`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2155,7 +2154,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Date",
@@ -2165,7 +2163,8 @@
                       "name": "Minutes",
                       "expression": "AVG(`minutes`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2210,7 +2209,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "State",
@@ -2220,7 +2218,8 @@
                       "name": "Flows",
                       "expression": "COUNT(*)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2271,7 +2270,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Flow",
@@ -2281,7 +2279,8 @@
                       "name": "Rows",
                       "expression": "SUM(`output_rows`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2326,7 +2325,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Expectation",
@@ -2336,7 +2334,8 @@
                       "name": "Failed evaluations",
                       "expression": "SUM(`failed`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2381,7 +2380,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "Flow",
@@ -2391,7 +2389,8 @@
                       "name": "Rows per second",
                       "expression": "AVG(`rows_per_second`)"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2453,12 +2452,12 @@
             "height": 2
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     },
     {
       "name": "execution_details",
       "displayName": "Execution Details",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -2516,26 +2515,26 @@
                 "name": "dt_job_1",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "job_name",
                       "expression": "`job_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_job_2",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "job_name",
                       "expression": "`job_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2575,26 +2574,26 @@
                 "name": "dt_job_run_1",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "run_id",
                       "expression": "`run_id`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_job_run_2",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "run_id",
                       "expression": "`run_id`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -2634,7 +2633,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "environment",
@@ -2680,7 +2678,8 @@
                       "name": "run_url",
                       "expression": "`run_url`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -2868,7 +2867,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "environment",
@@ -2910,7 +2908,8 @@
                       "name": "run_url",
                       "expression": "`run_url`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -3106,52 +3105,52 @@
                 "name": "dt_pipeline_1",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_pipeline_2",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_pipeline_3",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_pipeline_4",
                 "query": {
                   "datasetName": "d9_incidents",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "pipeline_name",
                       "expression": "`pipeline_name`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -3199,52 +3198,52 @@
                 "name": "dt_update_1",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "update_id",
                       "expression": "`update_id`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_update_2",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "update_id",
                       "expression": "`update_id`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_update_3",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "update_id",
                       "expression": "`update_id`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "dt_update_4",
                 "query": {
                   "datasetName": "d9_incidents",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "update_id",
                       "expression": "`update_id`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -3292,7 +3291,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "environment",
@@ -3326,7 +3324,8 @@
                       "name": "pipeline_url",
                       "expression": "`pipeline_url`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -3473,7 +3472,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "environment",
@@ -3515,7 +3513,8 @@
                       "name": "rows_per_second",
                       "expression": "`rows_per_second`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -3688,7 +3687,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "environment",
@@ -3726,7 +3724,8 @@
                       "name": "observed_at",
                       "expression": "`observed_at`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -3884,7 +3883,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "d9_incidents",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "environment",
@@ -3922,7 +3920,8 @@
                       "name": "exception_class",
                       "expression": "`exception_class`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -4070,12 +4069,12 @@
             "height": 6
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     },
     {
       "name": "global_filters",
       "displayName": "Global Filters",
-      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
       "layout": [
         {
           "widget": {
@@ -4085,78 +4084,78 @@
                 "name": "ops_date_1",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "activity_day",
                       "expression": "`activity_day`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_date_2",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "activity_day",
                       "expression": "`activity_day`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_date_3",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "activity_day",
                       "expression": "`activity_day`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_date_4",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "activity_day",
                       "expression": "`activity_day`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_date_5",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "activity_day",
                       "expression": "`activity_day`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_date_6",
                 "query": {
                   "datasetName": "d9_incidents",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "activity_day",
                       "expression": "`activity_day`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -4212,78 +4211,78 @@
                 "name": "ops_environment_1",
                 "query": {
                   "datasetName": "d8_job_runs",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "environment",
                       "expression": "`environment`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_environment_2",
                 "query": {
                   "datasetName": "d8_failed_tasks",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "environment",
                       "expression": "`environment`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_environment_3",
                 "query": {
                   "datasetName": "d9_pipeline_updates",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "environment",
                       "expression": "`environment`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_environment_4",
                 "query": {
                   "datasetName": "d9_flow_log",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "environment",
                       "expression": "`environment`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_environment_5",
                 "query": {
                   "datasetName": "d9_expectations",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "environment",
                       "expression": "`environment`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               },
               {
                 "name": "ops_environment_6",
                 "query": {
                   "datasetName": "d9_incidents",
-                  "disaggregated": false,
                   "fields": [
                     {
                       "name": "environment",
                       "expression": "`environment`"
                     }
-                  ]
+                  ],
+                  "disaggregated": false
                 }
               }
             ],
@@ -4331,7 +4330,8 @@
             "height": 2
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS"
     }
   ],
   "uiSettings": {
