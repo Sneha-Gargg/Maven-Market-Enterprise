@@ -15,7 +15,7 @@ REVIEWED_HASHES = {
     "dashboard/02_Customers_and_Products.lvdash.json": "f585d4773030f2d5ac4452d2f67913ffc9efa337df41ce9e2517a022e03cb469",
     "dashboard/03_Real_Time_Orders.lvdash.json": "b02b9ab5227bfbf81174e60f8df02a335ebcd4cdb559ecab69bfb2250050769a",
     "dashboard/05_Data_Quality.lvdash.json": "f591188999af9b3218ff28b4db987ecf7be2bb21ecb36b4e2c35b680c7630cec",
-    "dashboard/06_Platform_Operations.lvdash.json": "f7c9e8c4997d5649b92e876b18a62edf1cc9443fd5ca8ec466eccf59ff42eafa",
+    "dashboard/06_Platform_Operations.lvdash.json": "bca91bb539c6614f37d443e8d9b04ea077c858472f5c9163934aa17e04268146",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "32445ea4f7c39947c53b6c9c65be5d912147051ec8302b9bc613863aa34c769d",
     "governance/01_UC_Governance_Admin_Setup.py": "a98d43613f0967820ddf0fefb7b0bf74bedd1cb2fcc5734ecce4cca87046fe54",
     "governance/02_UC_Governance_Examiner_Persona_Demo.py": "3f244f427764c30ed76c4dd26621729f16ef99e6ab708af36933f207bc1c5e54",
@@ -54,6 +54,7 @@ COST_BINDINGS = {
     "5 AS budget_usd": "${var.daily_cost_budget_usd} AS budget_usd",
 }
 MONITORING_BINDINGS = {
+    "https://adb-7405611654917779.19.azuredatabricks.net": "${workspace.host}",
     "7405611654917779": "${var.workspace_id}",
     "'maven_market' AS project_tag": "'${var.project}' AS project_tag",
     "CAST(NULL AS STRING) AS monitoring_environment": "'${bundle.target}' AS monitoring_environment",
