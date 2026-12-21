@@ -3147,12 +3147,6 @@
       "displayName": "Live Kafka (Approved)",
       "layout": [
         {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 6,
-            "height": 1
-          },
           "widget": {
             "name": "approved_live_kafka_source_note",
             "spec": {
@@ -3167,15 +3161,15 @@
                 }
               }
             }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
           }
         },
         {
-          "position": {
-            "x": 0,
-            "y": 1,
-            "width": 6,
-            "height": 10
-          },
           "widget": {
             "name": "approved_live_kafka_table",
             "queries": [
@@ -3183,7 +3177,6 @@
                 "name": "main_query",
                 "query": {
                   "datasetName": "approved_live_kafka",
-                  "disaggregated": true,
                   "fields": [
                     {
                       "name": "publication_source",
@@ -3221,7 +3214,8 @@
                       "name": "latest_event_to_dashboard_seconds",
                       "expression": "`latest_event_to_dashboard_seconds`"
                     }
-                  ]
+                  ],
+                  "disaggregated": true
                 }
               }
             ],
@@ -3280,9 +3274,16 @@
                 "queryName": "main_query"
               }
             }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 6,
+            "height": 10
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     }
   ],
   "uiSettings": {
