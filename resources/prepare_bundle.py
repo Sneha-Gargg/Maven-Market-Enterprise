@@ -12,7 +12,7 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
 # Pin reviewed changes separately from the original archive and unit evidence.
 REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "81f9ffa65f15b74519811d6a1ae82ebf014b4736cc5accaf0a854f1b800334f5",
-    "dashboard/06_Platform_Operations.lvdash.json": "23aa0b65df1014d5fce4e128e3e280ace36aee3dbd355061f229235ca5437e11",
+    "dashboard/06_Platform_Operations.lvdash.json": "f7c9e8c4997d5649b92e876b18a62edf1cc9443fd5ca8ec466eccf59ff42eafa",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "c259b0137e8969c1f4a4dc78fa62d7504d4c704a8e643fe64e5e583d031e4deb",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",

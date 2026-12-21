@@ -347,7 +347,13 @@
         "         CASE WHEN u.ended >= u.started THEN timestampdiff(MILLISECOND,u.started,u.ended) / 60000.0 END AS minutes\n",
         "  FROM combined_updates u JOIN pipelines p ON u.pipeline_id=p.resource_id CROSS JOIN config c\n",
         ")\n",
-        "SELECT * FROM pipeline_updates"
+        "SELECT *,\n",
+        "       CASE WHEN result_state='FAILED' THEN 1 ELSE 0 END AS failed_update,\n",
+        "       CASE WHEN result_state='COMPLETED' THEN 100.0\n",
+        "            WHEN result_state IN ('FAILED','CANCELED') THEN 0.0 END AS terminal_success_pct,\n",
+        "       CASE WHEN result_state='COMPLETED' THEN ended END AS successful_update_at,\n",
+        "       CASE WHEN result_state='COMPLETED' THEN timestampdiff(MINUTE,ended,current_timestamp()) END AS minutes_since_success\n",
+        "FROM pipeline_updates"
       ]
     },
     {
@@ -669,8 +675,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "## Declarative pipeline monitoring",
-                    "Lakeflow update history and published flow events for the last 30 days. Use Global Filters to choose a date range, environment, or pipeline."
+                    "## Declarative pipeline monitoring\n\nLakeflow update history and published flow events for the last 30 days. Use Global Filters to choose a date range, environment, or pipeline."
                   ],
                   "fields": []
                 }
@@ -735,8 +740,15 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
-                  "rowNumber": 0
+                  "fieldName": "sum(failed_update)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
                 }
               },
               "frame": {
@@ -755,8 +767,8 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COUNT_IF(result_state='FAILED')"
+                      "name": "sum(failed_update)",
+                      "expression": "SUM(`failed_update`)"
                     }
                   ]
                 }
@@ -778,7 +790,7 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "avg(terminal_success_pct)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -805,8 +817,8 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "100.0 * COUNT_IF(result_state='COMPLETED') / NULLIF(COUNT_IF(result_state IN ('COMPLETED','FAILED','CANCELED')),0)"
+                      "name": "avg(terminal_success_pct)",
+                      "expression": "AVG(`terminal_success_pct`)"
                     }
                   ]
                 }
@@ -878,7 +890,7 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "max(successful_update_at)",
                   "rowNumber": 0
                 }
               },
@@ -898,8 +910,8 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(CAST(MAX(CASE WHEN result_state='COMPLETED' THEN ended END) AS STRING), 'No successful update')"
+                      "name": "max(successful_update_at)",
+                      "expression": "MAX(`successful_update_at`)"
                     }
                   ]
                 }
@@ -921,8 +933,15 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
-                  "rowNumber": 0
+                  "fieldName": "min(minutes_since_success)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
                 }
               },
               "frame": {
@@ -941,8 +960,8 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "TIMESTAMPDIFF(MINUTE, MAX(CASE WHEN result_state='COMPLETED' THEN ended END), CURRENT_TIMESTAMP())"
+                      "name": "min(minutes_since_success)",
+                      "expression": "MIN(`minutes_since_success`)"
                     }
                   ]
                 }
@@ -964,8 +983,15 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
-                  "rowNumber": 0
+                  "fieldName": "sum(output_rows)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
                 }
               },
               "frame": {
@@ -984,8 +1010,8 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(FORMAT_NUMBER(SUM(output_rows), 0), 'No row counts reported')"
+                      "name": "sum(output_rows)",
+                      "expression": "SUM(`output_rows`)"
                     }
                   ]
                 }
@@ -1007,8 +1033,15 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
-                  "rowNumber": 0
+                  "fieldName": "sum(failed)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
                 }
               },
               "frame": {
@@ -1027,8 +1060,8 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(FORMAT_NUMBER(SUM(failed), 0), 'No evaluations reported')"
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
                     }
                   ]
                 }
@@ -1125,12 +1158,6 @@
                   "scale": {
                     "type": "quantitative"
                   }
-                },
-                "color": {
-                  "fieldName": "Environment",
-                  "scale": {
-                    "type": "categorical"
-                  }
                 }
               },
               "frame": {
@@ -1155,10 +1182,6 @@
                     {
                       "name": "Minutes",
                       "expression": "AVG(minutes)"
-                    },
-                    {
-                      "name": "Environment",
-                      "expression": "`environment`"
                     }
                   ]
                 }
@@ -1274,8 +1297,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Flow progress and data quality",
-                    "Throughput is rows written per second over the observed flow interval. Some flows emit no row count or duration. A record can contribute to more than one expectation failure."
+                    "### Flow progress and data quality\n\nThroughput is rows written per second over the observed flow interval. Some flows emit no row count or duration. A record can contribute to more than one expectation failure."
                   ],
                   "fields": []
                 }
@@ -5174,8 +5196,8 @@
                   "datasetName": "d9_pipeline_updates",
                   "fields": [
                     {
-                      "name": "measure(kpi_success_rate_finished)",
-                      "expression": "100.0 * COUNT_IF(result_state='COMPLETED') / NULLIF(COUNT_IF(result_state IN ('COMPLETED','FAILED','CANCELED')),0)"
+                      "name": "avg(terminal_success_pct)",
+                      "expression": "AVG(`terminal_success_pct`)"
                     }
                   ],
                   "disaggregated": false
@@ -5191,7 +5213,7 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "measure(kpi_success_rate_finished)",
+                  "fieldName": "avg(terminal_success_pct)",
                   "rowNumber": 0
                 }
               },
