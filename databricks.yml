@@ -69,6 +69,11 @@ variables:
     type: complex
     default:
     - user_email: anshmittal1323@gmail.com
+  cost_operations_alert_subscriptions:
+    description: Notification destination for Maven Market Operations Admins in this workspace.
+    type: complex
+    default:
+    - destination_id: 5257dd65-eeb5-4876-8718-1c7a79182954
   daily_cost_budget_usd:
     description: Daily list-price alert threshold for the target project and, separately in DEV, the shared warehouse.
       Excludes separate Azure charges. Notification only.

@@ -64,7 +64,7 @@ resources:
         notification:
           notify_on_ok: true
           retrigger_seconds: 3600
-          subscriptions: ${var.alert_subscriptions}
+          subscriptions: ${var.cost_operations_alert_subscriptions}
       schedule:
         quartz_cron_schedule: 0 0/15 * * * ?
         timezone_id: Asia/Kolkata
@@ -121,7 +121,7 @@ resources:
         notification:
           notify_on_ok: true
           retrigger_seconds: 3600
-          subscriptions: ${var.alert_subscriptions}
+          subscriptions: ${var.cost_operations_alert_subscriptions}
       schedule:
         quartz_cron_schedule: 0 0/15 * * * ?
         timezone_id: Asia/Kolkata
@@ -178,7 +178,7 @@ resources:
         notification:
           notify_on_ok: true
           retrigger_seconds: 3600
-          subscriptions: ${var.alert_subscriptions}
+          subscriptions: ${var.cost_operations_alert_subscriptions}
       schedule:
         quartz_cron_schedule: 0 0/15 * * * ?
         timezone_id: Asia/Kolkata
@@ -242,7 +242,7 @@ resources:
         notification:
           notify_on_ok: true
           retrigger_seconds: 3600
-          subscriptions: ${var.alert_subscriptions}
+          subscriptions: ${var.cost_operations_alert_subscriptions}
       schedule:
         quartz_cron_schedule: 0 0/15 * * * ?
         timezone_id: Asia/Kolkata
