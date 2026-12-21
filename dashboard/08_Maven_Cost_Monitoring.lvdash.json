@@ -280,6 +280,21 @@
         {
           "widget": {
             "name": "project_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope` = 'Project' THEN `priced_usd` ELSE 0 END), 0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -304,22 +319,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope` = 'Project' THEN `priced_usd` ELSE 0 END), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -331,6 +331,21 @@
         {
           "widget": {
             "name": "project_dbus",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope` = 'Project' THEN `dbus` ELSE 0 END), 0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -354,22 +369,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope` = 'Project' THEN `dbus` ELSE 0 END), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 3,
@@ -381,6 +381,21 @@
         {
           "widget": {
             "name": "warehouse_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope` = 'Shared warehouse' THEN `priced_usd` ELSE 0 END), 0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -405,22 +420,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope` = 'Shared warehouse' THEN `priced_usd` ELSE 0 END), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -432,6 +432,21 @@
         {
           "widget": {
             "name": "unpriced",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COALESCE(SUM(`unpriced`), 0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -455,22 +470,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COALESCE(SUM(`unpriced`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 9,
@@ -482,6 +482,29 @@
         {
           "widget": {
             "name": "daily_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Billing day",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    },
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
@@ -512,30 +535,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Billing day",
-                      "expression": "`billing_day`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    },
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -547,6 +547,29 @@
         {
           "widget": {
             "name": "daily_dbu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Billing day",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "DBUs",
+                      "expression": "COALESCE(SUM(`dbus`), 0)"
+                    },
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
@@ -577,30 +600,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Billing day",
-                      "expression": "`billing_day`"
-                    },
-                    {
-                      "name": "DBUs",
-                      "expression": "COALESCE(SUM(`dbus`), 0)"
-                    },
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -612,6 +612,41 @@
         {
           "widget": {
             "name": "billing_coverage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_status",
+                  "fields": [
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "Billing days",
+                      "expression": "`days_with_data`"
+                    },
+                    {
+                      "name": "Latest usage day",
+                      "expression": "`latest_billing_day`"
+                    },
+                    {
+                      "name": "Latest recorded day",
+                      "expression": "`latest_reported_day`"
+                    },
+                    {
+                      "name": "Price snapshot",
+                      "expression": "`rate_card_date`"
+                    },
+                    {
+                      "name": "Pricing status",
+                      "expression": "`pricing_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -645,42 +680,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "cost_status",
-                  "disaggregated": true,
-                  "fields": [
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    },
-                    {
-                      "name": "Billing days",
-                      "expression": "`days_with_data`"
-                    },
-                    {
-                      "name": "Latest usage day",
-                      "expression": "`latest_billing_day`"
-                    },
-                    {
-                      "name": "Latest recorded day",
-                      "expression": "`latest_reported_day`"
-                    },
-                    {
-                      "name": "Price snapshot",
-                      "expression": "`rate_card_date`"
-                    },
-                    {
-                      "name": "Pricing status",
-                      "expression": "`pricing_status`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -692,6 +692,29 @@
         {
           "widget": {
             "name": "compute_breakdown",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Compute",
+                      "expression": "`compute_type`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    },
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
@@ -722,30 +745,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Compute",
-                      "expression": "`compute_type`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    },
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -789,6 +789,21 @@
         {
           "widget": {
             "name": "resource_date",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "billing_day",
+                      "expression": "`billing_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-date-range-picker",
@@ -804,22 +819,7 @@
                 "title": "Billing date",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "billing_day",
-                      "expression": "`billing_day`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -831,6 +831,21 @@
         {
           "widget": {
             "name": "resource_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "resource_type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-multi-select",
@@ -846,22 +861,7 @@
                 "title": "Resource type",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "resource_type",
-                      "expression": "`resource_type`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 3,
@@ -873,6 +873,21 @@
         {
           "widget": {
             "name": "resource_id",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "resource_name",
+                      "expression": "`resource_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-multi-select",
@@ -888,22 +903,7 @@
                 "title": "Resource",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "resource_name",
-                      "expression": "`resource_name`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -915,6 +915,21 @@
         {
           "widget": {
             "name": "resource_sku",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "sku",
+                      "expression": "`sku`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-multi-select",
@@ -930,22 +945,7 @@
                 "title": "SKU",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "sku",
-                      "expression": "`sku`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 9,
@@ -957,6 +957,21 @@
         {
           "widget": {
             "name": "resource_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -981,22 +996,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -1008,6 +1008,21 @@
         {
           "widget": {
             "name": "resource_dbus",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COALESCE(SUM(`dbus`), 0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -1031,22 +1046,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COALESCE(SUM(`dbus`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 3,
@@ -1058,6 +1058,21 @@
         {
           "widget": {
             "name": "resource_count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COUNT(DISTINCT CASE WHEN `resource_id` <> 'Unattributed' THEN `resource_id` END)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -1081,22 +1096,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COUNT(DISTINCT CASE WHEN `resource_id` <> 'Unattributed' THEN `resource_id` END)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -1108,6 +1108,21 @@
         {
           "widget": {
             "name": "resource_unpriced",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COALESCE(SUM(`unpriced`), 0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -1131,22 +1146,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COALESCE(SUM(`unpriced`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 9,
@@ -1158,6 +1158,29 @@
         {
           "widget": {
             "name": "resource_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Billing day",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    },
+                    {
+                      "name": "Type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
@@ -1188,30 +1211,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Billing day",
-                      "expression": "`billing_day`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    },
-                    {
-                      "name": "Type",
-                      "expression": "`resource_type`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -1223,6 +1223,31 @@
         {
           "widget": {
             "name": "resource_rank",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Resource",
+                      "expression": "`resource_name`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    }
+                  ]
+                }
+              }
+            ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
@@ -1254,32 +1279,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Resource",
-                      "expression": "`resource_name`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    }
-                  ],
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -1291,6 +1291,51 @@
         {
           "widget": {
             "name": "resource_cost_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "Type",
+                      "expression": "`resource_type`"
+                    },
+                    {
+                      "name": "Resource",
+                      "expression": "`resource_name`"
+                    },
+                    {
+                      "name": "Resource ID",
+                      "expression": "`resource_id`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    },
+                    {
+                      "name": "DBUs",
+                      "expression": "COALESCE(SUM(`dbus`), 0)"
+                    },
+                    {
+                      "name": "Unpriced rows",
+                      "expression": "COALESCE(SUM(`unpriced`), 0)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    }
+                  ]
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -1327,52 +1372,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    },
-                    {
-                      "name": "Type",
-                      "expression": "`resource_type`"
-                    },
-                    {
-                      "name": "Resource",
-                      "expression": "`resource_name`"
-                    },
-                    {
-                      "name": "Resource ID",
-                      "expression": "`resource_id`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    },
-                    {
-                      "name": "DBUs",
-                      "expression": "COALESCE(SUM(`dbus`), 0)"
-                    },
-                    {
-                      "name": "Unpriced rows",
-                      "expression": "COALESCE(SUM(`unpriced`), 0)"
-                    }
-                  ],
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -1384,6 +1384,55 @@
         {
           "widget": {
             "name": "sku_cost_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "SKU",
+                      "expression": "`sku`"
+                    },
+                    {
+                      "name": "Unit",
+                      "expression": "`unit`"
+                    },
+                    {
+                      "name": "Owner tag",
+                      "expression": "`owner_tag`"
+                    },
+                    {
+                      "name": "Product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    },
+                    {
+                      "name": "DBUs",
+                      "expression": "COALESCE(SUM(`dbus`), 0)"
+                    },
+                    {
+                      "name": "Unpriced records",
+                      "expression": "COALESCE(SUM(`unpriced`), 0)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    }
+                  ]
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -1423,56 +1472,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "SKU",
-                      "expression": "`sku`"
-                    },
-                    {
-                      "name": "Unit",
-                      "expression": "`unit`"
-                    },
-                    {
-                      "name": "Owner tag",
-                      "expression": "`owner_tag`"
-                    },
-                    {
-                      "name": "Product",
-                      "expression": "`product`"
-                    },
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    },
-                    {
-                      "name": "DBUs",
-                      "expression": "COALESCE(SUM(`dbus`), 0)"
-                    },
-                    {
-                      "name": "Unpriced records",
-                      "expression": "COALESCE(SUM(`unpriced`), 0)"
-                    }
-                  ],
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -1484,6 +1484,39 @@
         {
           "widget": {
             "name": "execution_costs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Resource",
+                      "expression": "`resource_name`"
+                    },
+                    {
+                      "name": "Run or update ID",
+                      "expression": "`execution_id`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    },
+                    {
+                      "name": "DBUs",
+                      "expression": "COALESCE(SUM(`dbus`), 0)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    }
+                  ]
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -1511,40 +1544,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Resource",
-                      "expression": "`resource_name`"
-                    },
-                    {
-                      "name": "Run or update ID",
-                      "expression": "`execution_id`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    },
-                    {
-                      "name": "DBUs",
-                      "expression": "COALESCE(SUM(`dbus`), 0)"
-                    }
-                  ],
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -1588,6 +1588,21 @@
         {
           "widget": {
             "name": "ops_date",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-date-range-picker",
@@ -1603,22 +1618,7 @@
                 "title": "Activity date",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "activity_day",
-                      "expression": "`activity_day`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -1630,6 +1630,21 @@
         {
           "widget": {
             "name": "ops_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "resource_type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-multi-select",
@@ -1645,22 +1660,7 @@
                 "title": "Resource type",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "resource_type",
-                      "expression": "`resource_type`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 3,
@@ -1672,6 +1672,21 @@
         {
           "widget": {
             "name": "ops_resource",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "resource_name",
+                      "expression": "`resource_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-multi-select",
@@ -1687,22 +1702,7 @@
                 "title": "Resource",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "resource_name",
-                      "expression": "`resource_name`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -1714,6 +1714,21 @@
         {
           "widget": {
             "name": "ops_outcome",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "filter-multi-select",
@@ -1729,22 +1744,7 @@
                 "title": "Outcome",
                 "showTitle": true
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "outcome",
-                      "expression": "`outcome`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 9,
@@ -1756,6 +1756,21 @@
         {
           "widget": {
             "name": "job_count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COUNT_IF(resource_type = 'Job')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -1779,22 +1794,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COUNT_IF(resource_type = 'Job')"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -1806,6 +1806,21 @@
         {
           "widget": {
             "name": "job_fail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COUNT_IF(resource_type = 'Job' AND outcome = 'Failed')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -1829,22 +1844,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COUNT_IF(resource_type = 'Job' AND outcome = 'Failed')"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 3,
@@ -1856,6 +1856,21 @@
         {
           "widget": {
             "name": "pipeline_count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COUNT_IF(resource_type = 'Pipeline')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -1879,22 +1894,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COUNT_IF(resource_type = 'Pipeline')"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -1906,6 +1906,21 @@
         {
           "widget": {
             "name": "pipeline_fail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Amount",
+                      "expression": "COUNT_IF(resource_type = 'Pipeline' AND outcome = 'Failed')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "counter",
@@ -1929,22 +1944,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Amount",
-                      "expression": "COUNT_IF(resource_type = 'Pipeline' AND outcome = 'Failed')"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 9,
@@ -1956,6 +1956,29 @@
         {
           "widget": {
             "name": "ops_activity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Date",
+                      "expression": "`activity_day`"
+                    },
+                    {
+                      "name": "Executions",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "Outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
@@ -1986,30 +2009,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Date",
-                      "expression": "`activity_day`"
-                    },
-                    {
-                      "name": "Executions",
-                      "expression": "COUNT(*)"
-                    },
-                    {
-                      "name": "Outcome",
-                      "expression": "`outcome`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -2021,6 +2021,37 @@
         {
           "widget": {
             "name": "freshness_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "fields": [
+                    {
+                      "name": "Signal",
+                      "expression": "`signal`"
+                    },
+                    {
+                      "name": "Last observed (UTC)",
+                      "expression": "`last_observed`"
+                    },
+                    {
+                      "name": "Age",
+                      "expression": "`age`"
+                    },
+                    {
+                      "name": "Target",
+                      "expression": "`target`"
+                    },
+                    {
+                      "name": "Status",
+                      "expression": "`freshness_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -2051,38 +2082,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "freshness",
-                  "disaggregated": true,
-                  "fields": [
-                    {
-                      "name": "Signal",
-                      "expression": "`signal`"
-                    },
-                    {
-                      "name": "Last observed (UTC)",
-                      "expression": "`last_observed`"
-                    },
-                    {
-                      "name": "Age",
-                      "expression": "`age`"
-                    },
-                    {
-                      "name": "Target",
-                      "expression": "`target`"
-                    },
-                    {
-                      "name": "Status",
-                      "expression": "`freshness_status`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 6,
@@ -2094,6 +2094,47 @@
         {
           "widget": {
             "name": "execution_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Ended (UTC)",
+                      "expression": "`ended_at`"
+                    },
+                    {
+                      "name": "Type",
+                      "expression": "`resource_type`"
+                    },
+                    {
+                      "name": "Resource",
+                      "expression": "`resource_name`"
+                    },
+                    {
+                      "name": "Outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "Resource ID",
+                      "expression": "`resource_id`"
+                    },
+                    {
+                      "name": "Run or update ID",
+                      "expression": "`execution_id`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`ended_at`"
+                    }
+                  ]
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -2127,48 +2168,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "executions",
-                  "disaggregated": true,
-                  "fields": [
-                    {
-                      "name": "Ended (UTC)",
-                      "expression": "`ended_at`"
-                    },
-                    {
-                      "name": "Type",
-                      "expression": "`resource_type`"
-                    },
-                    {
-                      "name": "Resource",
-                      "expression": "`resource_name`"
-                    },
-                    {
-                      "name": "Outcome",
-                      "expression": "`outcome`"
-                    },
-                    {
-                      "name": "Resource ID",
-                      "expression": "`resource_id`"
-                    },
-                    {
-                      "name": "Run or update ID",
-                      "expression": "`execution_id`"
-                    }
-                  ],
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "`ended_at`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -2237,6 +2237,33 @@
         {
           "widget": {
             "name": "estimate_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_status",
+                  "fields": [
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "Observed list estimate",
+                      "expression": "`observed_list_cost`"
+                    },
+                    {
+                      "name": "30 billed day estimate",
+                      "expression": "`projected_list_cost`"
+                    },
+                    {
+                      "name": "Pricing status",
+                      "expression": "`pricing_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -2264,34 +2291,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "cost_status",
-                  "disaggregated": true,
-                  "fields": [
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    },
-                    {
-                      "name": "Observed list estimate",
-                      "expression": "`observed_list_cost`"
-                    },
-                    {
-                      "name": "30 billed day estimate",
-                      "expression": "`projected_list_cost`"
-                    },
-                    {
-                      "name": "Pricing status",
-                      "expression": "`pricing_status`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
@@ -2303,6 +2303,47 @@
         {
           "widget": {
             "name": "daily_budget_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Billing day",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "Priced USD",
+                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
+                    },
+                    {
+                      "name": "Threshold (USD)",
+                      "expression": "MAX(budget_usd)"
+                    },
+                    {
+                      "name": "Unpriced records",
+                      "expression": "COALESCE(SUM(`unpriced`), 0)"
+                    },
+                    {
+                      "name": "Status",
+                      "expression": "CASE WHEN SUM(priced_usd) > MAX(budget_usd) THEN 'Over budget' WHEN SUM(unpriced) > 0 THEN 'Partial estimate' ELSE 'Within threshold' END"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`billing_day`"
+                    }
+                  ]
+                }
+              }
+            ],
             "spec": {
               "version": 2,
               "widgetType": "table",
@@ -2336,48 +2377,7 @@
               "data": {
                 "queryName": "main_query"
               }
-            },
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "usage",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "name": "Billing day",
-                      "expression": "`billing_day`"
-                    },
-                    {
-                      "name": "Scope",
-                      "expression": "`cost_scope`"
-                    },
-                    {
-                      "name": "Priced USD",
-                      "expression": "COALESCE(SUM(`priced_usd`), 0)"
-                    },
-                    {
-                      "name": "Threshold (USD)",
-                      "expression": "MAX(budget_usd)"
-                    },
-                    {
-                      "name": "Unpriced records",
-                      "expression": "COALESCE(SUM(`unpriced`), 0)"
-                    },
-                    {
-                      "name": "Status",
-                      "expression": "CASE WHEN SUM(priced_usd) > MAX(budget_usd) THEN 'Over budget' WHEN SUM(unpriced) > 0 THEN 'Partial estimate' ELSE 'Within threshold' END"
-                    }
-                  ],
-                  "orders": [
-                    {
-                      "direction": "DESC",
-                      "expression": "`billing_day`"
-                    }
-                  ]
-                }
-              }
-            ]
+            }
           },
           "position": {
             "x": 0,
