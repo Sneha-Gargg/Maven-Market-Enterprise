@@ -120,6 +120,12 @@
               "data": {
                 "queryName": "main_query"
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EAF2FF",
+                "dark": "#19324F"
+              }
             }
           },
           "position": {
@@ -175,6 +181,12 @@
               "data": {
                 "queryName": "main_query"
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E1F7F1",
+                "dark": "#173A39"
+              }
             }
           },
           "position": {
@@ -221,6 +233,12 @@
               },
               "data": {
                 "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0E9FF",
+                "dark": "#332651"
               }
             }
           },
@@ -269,6 +287,12 @@
               "data": {
                 "queryName": "main_query"
               }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF1DD",
+                "dark": "#42311F"
+              }
             }
           },
           "position": {
@@ -308,7 +332,7 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "line",
+              "widgetType": "area",
               "frame": {
                 "showTitle": true,
                 "title": {
@@ -319,11 +343,12 @@
               "encodings": {
                 "x": {
                   "fieldName": "sales_month",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "displayName": "Sales month",
                   "scale": {
                     "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -348,7 +373,7 @@
               },
               "mark": {
                 "colors": [
-                  "#356DAA"
+                  "#2563EB"
                 ]
               }
             }
@@ -356,7 +381,86 @@
           "position": {
             "x": 0,
             "y": 2,
-            "width": 12,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "department_units_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Share of units sold by department",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "Department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "angle": {
+                  "fieldName": "sum(units_sold)",
+                  "displayName": "Units sold",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
             "height": 5
           }
         },
@@ -369,7 +473,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "Right-click a bar and choose **Drill to** to carry its selection into a detail page."
+                    "Right-click a region or department bar and choose **Drill to** to carry the selection into a detail tab."
                   ],
                   "fields": []
                 }
@@ -441,14 +545,24 @@
                 "y": {
                   "fieldName": "sales_region",
                   "displayName": "Region",
-                  "axis": {
-                    "hideTitle": true
-                  },
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
                     }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
                   }
                 }
               },
@@ -457,7 +571,15 @@
               },
               "mark": {
                 "colors": [
-                  "#356DAA"
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
                 ]
               }
             }
@@ -527,14 +649,24 @@
                 "y": {
                   "fieldName": "department",
                   "displayName": "Department",
-                  "axis": {
-                    "hideTitle": true
-                  },
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
                     }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "Department",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
                   }
                 }
               },
@@ -543,7 +675,15 @@
               },
               "mark": {
                 "colors": [
-                  "#087E79"
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
                 ]
               }
             }
@@ -551,6 +691,203 @@
           "position": {
             "x": 6,
             "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "overview_profit_by_region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sum(gross_profit)",
+                      "expression": "SUM(`gross_profit`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`gross_profit`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross profit by region",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(gross_profit)",
+                  "displayName": "Gross profit",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "overview_department_profitability",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    },
+                    {
+                      "name": "measure(gross_margin_pct)",
+                      "expression": "MEASURE(`gross_margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Department revenue vs. gross margin",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(gross_margin_pct)",
+                  "displayName": "Gross margin %",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "Department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 13,
             "width": 6,
             "height": 5
           }
@@ -563,6 +900,111 @@
       "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1",
       "layout": [
+        {
+          "widget": {
+            "name": "trend_mom_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "measure(mom_growth_pct)",
+                      "expression": "MEASURE(`mom_growth_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "MoM revenue growth %",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(mom_growth_pct)",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF1DD",
+                "dark": "#42311F"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "trend_units_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Units sold",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(units_sold)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E5F6FB",
+                "dark": "#153B48"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
         {
           "widget": {
             "name": "trend_revenue",
@@ -604,11 +1046,12 @@
               "encodings": {
                 "x": {
                   "fieldName": "sales_month",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "displayName": "Sales month",
                   "scale": {
                     "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -633,14 +1076,14 @@
               },
               "mark": {
                 "colors": [
-                  "#356DAA"
+                  "#2563EB"
                 ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 0,
+            "y": 2,
             "width": 6,
             "height": 5
           }
@@ -675,7 +1118,7 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "line",
+              "widgetType": "area",
               "frame": {
                 "showTitle": true,
                 "title": {
@@ -686,11 +1129,12 @@
               "encodings": {
                 "x": {
                   "fieldName": "sales_month",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "displayName": "Sales month",
                   "scale": {
                     "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -715,14 +1159,14 @@
               },
               "mark": {
                 "colors": [
-                  "#087E79"
+                  "#008778"
                 ]
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 0,
+            "y": 2,
             "width": 6,
             "height": 5
           }
@@ -768,11 +1212,12 @@
               "encodings": {
                 "x": {
                   "fieldName": "sales_month",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "displayName": "Sales month",
                   "scale": {
                     "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -788,16 +1233,90 @@
               },
               "mark": {
                 "colors": [
-                  "#26745B"
+                  "#784BD1"
                 ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 5,
-            "width": 12,
-            "height": 4
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "trend_units",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "sales_month",
+                      "expression": "`sales_month`"
+                    },
+                    {
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`sales_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly units sold",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sales_month",
+                  "displayName": "Sales month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(units_sold)",
+                  "displayName": "Units sold",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#057EAA"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 5
           }
         },
         {
@@ -818,7 +1337,7 @@
           },
           "position": {
             "x": 0,
-            "y": 9,
+            "y": 12,
             "width": 12,
             "height": 1
           }
@@ -853,7 +1372,7 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "line",
+              "widgetType": "bar",
               "frame": {
                 "showTitle": true,
                 "title": {
@@ -864,11 +1383,12 @@
               "encodings": {
                 "x": {
                   "fieldName": "sales_month",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "displayName": "Sales month",
                   "scale": {
                     "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -884,14 +1404,14 @@
               },
               "mark": {
                 "colors": [
-                  "#A66B22"
+                  "#BB6B16"
                 ]
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 10,
+            "y": 13,
             "width": 6,
             "height": 5
           }
@@ -926,7 +1446,7 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "line",
+              "widgetType": "bar",
               "frame": {
                 "showTitle": true,
                 "title": {
@@ -937,11 +1457,12 @@
               "encodings": {
                 "x": {
                   "fieldName": "sales_month",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "displayName": "Sales month",
                   "scale": {
                     "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
                   }
                 },
                 "y": {
@@ -957,16 +1478,118 @@
               },
               "mark": {
                 "colors": [
-                  "#7156A1"
+                  "#784BD1"
                 ]
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 10,
+            "y": 13,
             "width": 6,
             "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "trend_regional_revenue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "sales_month",
+                      "expression": "`sales_month`"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`sales_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly revenue by region",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sales_month",
+                  "displayName": "Sales month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 6
           }
         }
       ]
@@ -986,7 +1609,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "Select a region bar to filter the store ranking."
+                    "Select a region or city to narrow the store charts and ranking."
                   ],
                   "fields": []
                 }
@@ -1058,14 +1681,24 @@
                 "y": {
                   "fieldName": "sales_region",
                   "displayName": "Region",
-                  "axis": {
-                    "hideTitle": true
-                  },
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
                     }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
                   }
                 }
               },
@@ -1074,7 +1707,15 @@
               },
               "mark": {
                 "colors": [
-                  "#356DAA"
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
                 ]
               }
             }
@@ -1082,6 +1723,297 @@
           "position": {
             "x": 0,
             "y": 1,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "region_margin",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "measure(gross_margin_pct)",
+                      "expression": "MEASURE(`gross_margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`gross_margin_pct`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross margin by region",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(gross_margin_pct)",
+                  "displayName": "Gross margin %",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "store_profitability",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "store_name",
+                      "expression": "`store_name`"
+                    },
+                    {
+                      "name": "store_city",
+                      "expression": "`store_city`"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    },
+                    {
+                      "name": "measure(gross_margin_pct)",
+                      "expression": "MEASURE(`gross_margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Store revenue vs. gross margin",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(gross_margin_pct)",
+                  "displayName": "Gross margin %",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "city_units",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "store_city",
+                      "expression": "`store_city`"
+                    },
+                    {
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`units_sold`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Units sold by city",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(units_sold)",
+                  "displayName": "Units sold",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "store_city",
+                  "displayName": "City",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "store_city",
+                  "displayName": "City",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 6,
             "width": 5,
             "height": 6
           }
@@ -1118,6 +2050,10 @@
                     {
                       "name": "measure(gross_margin_pct)",
                       "expression": "MEASURE(`gross_margin_pct`)"
+                    },
+                    {
+                      "name": "sum(units_sold)",
+                      "expression": "SUM(`units_sold`)"
                     }
                   ],
                   "disaggregated": false,
@@ -1183,6 +2119,10 @@
                   {
                     "fieldName": "measure(gross_margin_pct)",
                     "displayName": "Margin %"
+                  },
+                  {
+                    "fieldName": "sum(units_sold)",
+                    "displayName": "Units sold"
                   }
                 ]
               },
@@ -1193,10 +2133,10 @@
             }
           },
           "position": {
-            "x": 5,
-            "y": 1,
-            "width": 7,
-            "height": 6
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 7
           }
         }
       ]
@@ -1216,7 +2156,7 @@
               "encodings": {
                 "text": {
                   "lines": [
-                    "Select a department bar, then a category row to narrow the product ranking."
+                    "Select a department, then a category to narrow the product ranking."
                   ],
                   "fields": []
                 }
@@ -1288,14 +2228,24 @@
                 "y": {
                   "fieldName": "department",
                   "displayName": "Department",
-                  "axis": {
-                    "hideTitle": true
-                  },
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
                     }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "Department",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
                   }
                 }
               },
@@ -1304,7 +2254,15 @@
               },
               "mark": {
                 "colors": [
-                  "#087E79"
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
                 ]
               }
             }
@@ -1312,8 +2270,209 @@
           "position": {
             "x": 0,
             "y": 1,
-            "width": 5,
+            "width": 6,
             "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "department_profit",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "sum(gross_profit)",
+                      "expression": "SUM(`gross_profit`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`gross_profit`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Gross profit by department",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(gross_profit)",
+                  "displayName": "Gross profit",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "department",
+                  "displayName": "Department",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "Department",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "category_profitability",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_sales_detail",
+                  "fields": [
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "product_category",
+                      "expression": "`product_category`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    },
+                    {
+                      "name": "measure(gross_margin_pct)",
+                      "expression": "MEASURE(`gross_margin_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Category revenue vs. gross margin",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(gross_margin_pct)",
+                  "displayName": "Gross margin %",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "department",
+                  "displayName": "Department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#784BD1",
+                  "#BB6B16",
+                  "#C13D78",
+                  "#057EAA",
+                  "#4D5BD5",
+                  "#C14553",
+                  "#697D29"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 7
           }
         },
         {
@@ -1415,10 +2574,10 @@
             }
           },
           "position": {
-            "x": 5,
-            "y": 1,
-            "width": 7,
-            "height": 5
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 7
           }
         },
         {
@@ -1529,9 +2688,9 @@
           },
           "position": {
             "x": 0,
-            "y": 6,
+            "y": 13,
             "width": 12,
-            "height": 6
+            "height": 7
           }
         }
       ]
@@ -1744,32 +2903,31 @@
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#F5F7FB",
-        "dark": "#0F172A"
+        "light": "#F3F5FB",
+        "dark": "#101725"
       },
       "widgetBackgroundColor": {
         "light": "#FFFFFF",
         "dark": "#1E293B"
       },
       "widgetBorderColor": {
-        "light": "#E2E8F0",
-        "dark": "#334155"
+        "light": "#D9E2F2",
+        "dark": "#37445F"
       },
       "selectionColor": {
-        "light": "#4F46E5",
-        "dark": "#818CF8"
+        "light": "#5B37CB",
+        "dark": "#B9A1FF"
       },
       "visualizationColors": [
-        "#4F46E5",
-        "#14B8A6",
-        "#F59E0B",
-        "#EC4899",
-        "#0EA5E9",
-        "#22C55E",
-        "#F97316",
-        "#8B5CF6",
-        "#EF4444",
-        "#84CC16"
+        "#2563EB",
+        "#008778",
+        "#784BD1",
+        "#BB6B16",
+        "#C13D78",
+        "#057EAA",
+        "#4D5BD5",
+        "#C14553",
+        "#697D29"
       ],
       "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
       "widgetPadding": 16,
@@ -1796,11 +2954,39 @@
       "visualizationColorMappings": [
         {
           "value": "Revenue",
-          "color": "#356DAA"
+          "color": "#2563EB"
         },
         {
           "value": "Gross profit",
-          "color": "#087E79"
+          "color": "#008778"
+        },
+        {
+          "value": "North West",
+          "color": "#2563EB"
+        },
+        {
+          "value": "South West",
+          "color": "#008778"
+        },
+        {
+          "value": "Central West",
+          "color": "#784BD1"
+        },
+        {
+          "value": "Mexico Central",
+          "color": "#BB6B16"
+        },
+        {
+          "value": "Mexico South",
+          "color": "#C13D78"
+        },
+        {
+          "value": "Mexico West",
+          "color": "#697D29"
+        },
+        {
+          "value": "Canada West",
+          "color": "#057EAA"
         }
       ]
     },
