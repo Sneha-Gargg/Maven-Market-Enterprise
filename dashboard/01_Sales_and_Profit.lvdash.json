@@ -6,7 +6,7 @@
       "queryLines": [
         "SELECT f.sales_region, date_format(try_to_timestamp(CAST(f.date_key AS STRING), 'yyyyMMdd'), 'yyyy-MM') AS year_month,\n",
         " p.department, p.product_category, SUM(f.net_sales) AS net_sales, SUM(f.gross_profit) AS gross_profit, SUM(f.quantity) AS units_sold\n",
-        "FROM maven_dev.gold.fact_sales f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n",
+        "FROM maven_dev.gold.v_approved_fact_sales f LEFT JOIN maven_dev.gold.v_approved_dim_product p ON f.product_sk=p.product_sk\n",
         "GROUP BY ALL\n"
       ],
       "columns": [
@@ -22,7 +22,7 @@
       "queryLines": [
         "WITH totals AS (SELECT f.sales_region, date_format(try_to_timestamp(CAST(f.date_key AS STRING), 'yyyyMMdd'), 'yyyy-MM') AS year_month,\n",
         " p.department, p.product_category, SUM(f.net_sales) AS net_sales, SUM(f.gross_profit) AS gross_profit, SUM(f.quantity) AS units_sold\n",
-        "FROM maven_dev.gold.fact_sales f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n",
+        "FROM maven_dev.gold.v_approved_fact_sales f LEFT JOIN maven_dev.gold.v_approved_dim_product p ON f.product_sk=p.product_sk\n",
         "GROUP BY ALL\n",
         "), periods AS (\n",
         " SELECT sales_region, department, year_month, SUM(net_sales) AS revenue FROM totals GROUP BY ALL\n",
@@ -52,7 +52,7 @@
       "displayName": "Rank Agg Top Stores",
       "queryLines": [
         "SELECT store_id, store_name, sales_region, net_sales, gross_profit\n",
-        "FROM maven_dev.gold.agg_top_stores  ORDER BY net_sales DESC, store_id LIMIT 10\n"
+        "FROM maven_dev.gold.v_approved_agg_top_stores  ORDER BY net_sales DESC, store_id LIMIT 10\n"
       ]
     },
     {
@@ -60,7 +60,7 @@
       "displayName": "Rank Agg Top Products",
       "queryLines": [
         "SELECT product_id, name, department, net_sales, gross_profit\n",
-        "FROM maven_dev.gold.agg_top_products  ORDER BY net_sales DESC, product_id LIMIT 10\n"
+        "FROM maven_dev.gold.v_approved_agg_top_products  ORDER BY net_sales DESC, product_id LIMIT 10\n"
       ]
     },
     {
@@ -70,7 +70,7 @@
         "WITH src AS (\n",
         "SELECT f.sales_region, date_format(try_to_timestamp(CAST(f.date_key AS STRING), 'yyyyMMdd'), 'yyyy-MM') AS year_month,\n",
         " p.department, p.product_category, SUM(f.net_sales) AS net_sales, SUM(f.gross_profit) AS gross_profit, SUM(f.quantity) AS units_sold\n",
-        "FROM maven_dev.gold.fact_sales f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n",
+        "FROM maven_dev.gold.v_approved_fact_sales f LEFT JOIN maven_dev.gold.v_approved_dim_product p ON f.product_sk=p.product_sk\n",
         "GROUP BY ALL\n",
         ")\n",
         "SELECT year_month, sales_region, department, 'Revenue' AS series, net_sales AS amount FROM src\n",
@@ -83,7 +83,7 @@
       "displayName": "Agg Returns Rate Month",
       "queryLines": [
         "SELECT sales_region, department, year_month, units_sold, net_sales, returned_qty, returned_value\n",
-        "FROM maven_dev.gold.agg_returns_rate_month\n"
+        "FROM maven_dev.gold.v_approved_agg_returns_rate_month\n"
       ],
       "columns": [
         {
@@ -105,7 +105,7 @@
       "displayName": "Return Reasons",
       "queryLines": [
         "SELECT f.sales_region, p.department, date_format(try_to_timestamp(CAST(f.date_key AS STRING),'yyyyMMdd'),'yyyy-MM') AS year_month,\n",
-        " f.return_reason, f.returned_value, f.returned_qty FROM maven_dev.gold.fact_returns f LEFT JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk\n"
+        " f.return_reason, f.returned_value, f.returned_qty FROM maven_dev.gold.v_approved_fact_returns f LEFT JOIN maven_dev.gold.v_approved_dim_product p ON f.product_sk=p.product_sk\n"
       ]
     },
     {
@@ -114,7 +114,7 @@
       "queryLines": [
         "WITH totals AS (\n",
         " SELECT p.product_id, p.name, p.department, SUM(f.returned_value) AS return_value, SUM(f.returned_qty) AS return_units\n",
-        " FROM maven_dev.gold.fact_returns f JOIN maven_dev.gold.dim_product p ON f.product_sk=p.product_sk GROUP BY ALL\n",
+        " FROM maven_dev.gold.v_approved_fact_returns f JOIN maven_dev.gold.v_approved_dim_product p ON f.product_sk=p.product_sk GROUP BY ALL\n",
         ") SELECT product_id, name, department, return_value, return_units,\n",
         " 100.0 * SUM(return_value) OVER (ORDER BY return_value DESC, product_id ROWS UNBOUNDED PRECEDING) / NULLIF(SUM(return_value) OVER (), 0) AS cumulative_pct\n",
         "FROM totals ORDER BY return_value DESC, product_id LIMIT 15\n"
@@ -124,7 +124,7 @@
       "name": "d2_customer_loyalty",
       "displayName": "Customer Loyalty",
       "config": {
-        "source": "maven_dev.gold.agg_customer_loyalty",
+        "source": "maven_dev.gold.v_approved_agg_customer_loyalty",
         "measures": [
           {
             "name": "customer_count",
@@ -183,7 +183,7 @@
       "name": "d3_orders_minute",
       "displayName": "Orders Per Minute",
       "config": {
-        "source": "maven_dev.gold.agg_orders_per_minute",
+        "source": "maven_dev.gold.v_approved_agg_orders_per_minute",
         "measures": [
           {
             "name": "orders",
@@ -229,7 +229,7 @@
       "name": "d3_online_orders",
       "displayName": "Online Orders",
       "config": {
-        "source": "maven_dev.gold.fact_online_orders",
+        "source": "maven_dev.gold.v_approved_fact_online_orders",
         "measures": [
           {
             "name": "order_count",
@@ -285,7 +285,7 @@
       "name": "d5_store_performance",
       "displayName": "Store Performance",
       "config": {
-        "source": "maven_dev.gold.agg_top_stores",
+        "source": "maven_dev.gold.v_approved_agg_top_stores",
         "measures": [
           {
             "name": "net_sales",

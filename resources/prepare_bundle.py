@@ -11,6 +11,7 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
         "data_quality", "platform_operations", "governance_security", "cost_monitoring")
 # Pin reviewed changes separately from the original archive and unit evidence.
 REVIEWED_HASHES = {
+    "dashboard/01_Commercial_Performance.lvdash.json": "81f9ffa65f15b74519811d6a1ae82ebf014b4736cc5accaf0a854f1b800334f5",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "c259b0137e8969c1f4a4dc78fa62d7504d4c704a8e643fe64e5e583d031e4deb",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
@@ -22,6 +23,7 @@ REGIONAL_GOLD_TABLES = re.compile(
     r"fact_(?:inventory_events|online_orders|returns|sales))\b"
 )
 GOLD_SOURCE = re.compile(r"\$\{var\.catalog\}\.gold\.([a-zA-Z_0-9]+)\b")
+APPROVED_GOLD_SOURCE = re.compile(r"(\$\{var\.catalog\}\.gold\.)v_approved_([a-zA-Z_0-9]+)\b")
 # The checked-in export opens in DEV. Bind its workspace, resources, and alerts
 # to the selected target when producing the bundle's dashboard definition.
 COST_BINDINGS = {
@@ -148,6 +150,10 @@ def main():
             )
         dashboard = bind(dashboard, COST_BINDINGS if key == "cost_monitoring" else None)
         serialized = json.dumps(dashboard, ensure_ascii=False)
+        if key == "commercial_performance":
+            # The workspace Git copy opens directly in DEV. The bundle uses
+            # each target's Gold surfaces, with the approved override below.
+            serialized = APPROVED_GOLD_SOURCE.sub(r"\1\2", serialized)
         settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
         # Route both SQL datasets and metric-view config.source through the
         # approved snapshot. Monitoring must still show rejected updates.
