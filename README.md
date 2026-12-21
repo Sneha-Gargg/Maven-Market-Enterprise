@@ -40,7 +40,7 @@ The master job evaluates the current run and Lakeflow update in every target bef
 
 On a pass, the job writes the 16 dashboard source datasets together to the target's `ops.master_dashboard_snapshot` in one Delta overwrite. Dashboard-facing `gold.v_approved_*` views read from that snapshot and retain the configured row filters and financial masks. On a failed or missing gate, the hold path fails the run and leaves the prior approved snapshot in place.
 
-DEV business dashboards and the TEST Sales & Profit, Customer Analytics, and Real-Time Orders dashboards read the approved views. The TEST Regional Manager dashboard uses its separately governed regional views. Set `dashboard_gold_prefix: v_approved_` only after a target's first gated run has provisioned its reporting views and published a snapshot. Viewer roles read through individual data permissions and need access to the views used by their dashboards.
+DEV and PROD business dashboards and the TEST Sales & Profit, Customer Analytics, and Real-Time Orders dashboards read the approved views. The TEST Regional Manager dashboard uses its separately governed regional views. Set `dashboard_gold_prefix: v_approved_` only after a target's first gated run has provisioned its reporting views and published a snapshot. Viewer roles read through individual data permissions and need access to the views used by their dashboards.
 
 ## Workflows
 
@@ -64,6 +64,8 @@ Synthetic data generation stays in the manual setup/seeding notebooks. The maste
 ### Independent live streaming workflow
 
 DEV also defines a separate maven_live_streaming workflow and maven_live_kafka Lakeflow pipeline. The job drains Kafka, updates its streaming pipeline, checks quality and freshness, then publishes or retains the prior approved live snapshot. Its five-minute schedule is **paused**. The streaming pipeline and daily master are separate workflows; the master does not automatically start the five-minute job.
+
+The [latest independent DEV streaming run](https://adb-7405611654917779.19.azuredatabricks.net/?o=7405611654917779#job/580092426108365/run/753333339516065) passed 949 of 967 record checks (**98.14%**) and held publication. Rejections included malformed JSON, missing order IDs, and invalid item quantities or prices. That run recorded freshness beyond the five-minute SLO.
 
 ## Environments and current configuration
 
@@ -152,9 +154,9 @@ Use -t test or -t prod only after confirming that target's access grants and lan
 
 ## Known limitations and follow-up
 
-1. TEST and PROD live MongoDB/Kafka connections remain unconfigured. Their landed snapshots do not demonstrate isolated live ingestion.
+1. TEST and PROD each use their own landed inputs. Separate MongoDB databases and Kafka topics have yet to be provisioned for those targets.
 2. The latest DEV run had no new Kafka event to trace through Gold to a dashboard.
 3. Master, five-minute streaming, and SQL-alert schedules are paused. No periodic refresh or alert evaluation should be expected until they are enabled.
 4. A five-minute trigger interval is not proof of five-minute event-to-dashboard freshness. Measure event time through to queryable approved output during a live demo.
 5. The cost threshold is based on captured public list prices and scoped Databricks usage. It excludes separate Azure charges and cannot stop spend.
-6. The [first gated TEST run](https://adb-7405611654917779.19.azuredatabricks.net/?o=7405611654917779#job/383671616336212/run/203328964720790) passed with **99.34%** data quality and four successful financial reconciliations. The distinct PROD gated run supplies its own release evidence.
+6. The first gated runs passed in [TEST](https://adb-7405611654917779.19.azuredatabricks.net/?o=7405611654917779#job/383671616336212/run/203328964720790) and [PROD](https://adb-7405611654917779.19.azuredatabricks.net/?o=7405611654917779#job/70319650891858/run/998507626366408). Both reported **99.34%** data quality and four successful financial reconciliations.

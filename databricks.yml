@@ -176,6 +176,7 @@ targets:
       catalog: maven_prod
       runtime_sp: 2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8
       environment_label: PROD
+      dashboard_gold_prefix: v_approved_
     git:
       branch: newupdated.feature
     resources:
