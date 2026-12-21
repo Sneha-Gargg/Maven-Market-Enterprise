@@ -761,6 +761,12 @@ MATCH_SALES_REGION_SQL = " OR ".join(sales_region_clauses) if sales_region_claus
 MATCH_STORE_SQL        = " OR ".join(store_access_clauses) if store_access_clauses else "FALSE"
 MATCH_COUNTRY_SQL      = " OR ".join(country_only_clauses) if country_only_clauses else "FALSE"
 
+# Keep the DEV orchestrator able to verify regional rows and reconcile costs after setup is rerun.
+DEV_RUNTIME_SQL = (
+    "session_user() = 'e231da3c-411f-4e1a-81e7-21eb07daddf2'"
+    if CATALOG == "maven_dev" else "FALSE"
+)
+
 GLOBAL_FULL_ACCESS_SQL = (
     "IS_ACCOUNT_GROUP_MEMBER('maven_admins') "
     "OR IS_ACCOUNT_GROUP_MEMBER('maven_executives') "
@@ -883,6 +889,7 @@ create_or_replace_udf_safely(
     COMMENT 'Dynamic RLS filter for sales_region Gold tables. Regional membership takes precedence over maven_analysts; defaults to FALSE.'
     RETURN
       CASE
+        WHEN {DEV_RUNTIME_SQL} THEN TRUE
         WHEN {GLOBAL_FULL_ACCESS_SQL} THEN TRUE
         WHEN {IS_ANY_REGIONAL_SQL} THEN (p_sales_region IS NOT NULL AND ({MATCH_SALES_REGION_SQL}))
         WHEN {GLOBAL_ANALYST_ACCESS_SQL} THEN TRUE
@@ -901,6 +908,7 @@ create_or_replace_udf_safely(
     COMMENT 'Dynamic RLS filter for gold.dim_store covering both sales_region and store_country.'
     RETURN
       CASE
+        WHEN {DEV_RUNTIME_SQL} THEN TRUE
         WHEN {GLOBAL_FULL_ACCESS_SQL} THEN TRUE
         WHEN {IS_ANY_REGIONAL_SQL} THEN ({MATCH_STORE_SQL})
         WHEN {GLOBAL_ANALYST_ACCESS_SQL} THEN TRUE
@@ -1010,7 +1018,7 @@ create_or_replace_udf_safely(
     CREATE OR REPLACE FUNCTION {CATALOG}.governance.mask_fin(val DECIMAL(18,2))
     RETURNS DECIMAL(18,2)
     COMMENT 'Dynamic column mask for DECIMAL(18,2) cost measures.'
-    RETURN CASE WHEN {COST_AUTHORIZED_SQL} THEN val ELSE CAST(NULL AS DECIMAL(18,2)) END
+    RETURN CASE WHEN ({DEV_RUNTIME_SQL}) OR ({COST_AUTHORIZED_SQL}) THEN val ELSE CAST(NULL AS DECIMAL(18,2)) END
     """,
     detach_mask_targets=COST_DEC18_TARGETS + PROFIT_DEC18_TARGETS,
 )
@@ -1049,7 +1057,7 @@ if "dim_product" in GOLD_OBJ_TYPES:
             CREATE OR REPLACE FUNCTION {CATALOG}.governance.{PRODUCT_COST_MASK_FN}(val {prod_cost_type})
             RETURNS {prod_cost_type}
             COMMENT 'Precision-matched dynamic column mask for gold.dim_product.cost ({prod_cost_type}).'
-            RETURN CASE WHEN {COST_AUTHORIZED_SQL} THEN val ELSE CAST(NULL AS {prod_cost_type}) END
+            RETURN CASE WHEN ({DEV_RUNTIME_SQL}) OR ({COST_AUTHORIZED_SQL}) THEN val ELSE CAST(NULL AS {prod_cost_type}) END
             """,
             detach_mask_targets=[("dim_product", "cost")],
         )

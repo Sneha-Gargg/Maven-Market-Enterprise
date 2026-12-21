@@ -202,12 +202,16 @@ resources:
             job_run_id: '{{job.run_id}}'
       - task_key: check_dq_pass_rate_gate
         depends_on: [{task_key: smoke_tests}, {task_key: runtime_evidence}]
-        condition_task:
-          op: GREATER_THAN_OR_EQUAL
-          left: '{{tasks.runtime_evidence.values.pass_rate}}'
-          right: '0.99'
+        job_cluster_key: task_compute
+        timeout_seconds: 300
+        max_retries: 0
+        notebook_task:
+          notebook_path: notebooks/publish_master.py
+          source: WORKSPACE
+          base_parameters:
+            action: check
       - task_key: publish_approved_gold
-        depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'true'}]
+        depends_on: [{task_key: check_dq_pass_rate_gate}]
         job_cluster_key: task_compute
         timeout_seconds: 900
         max_retries: 0
@@ -220,16 +224,6 @@ resources:
             pipeline_id: ${resources.pipelines.maven_medallion.id}
             job_run_id: '{{job.run_id}}'
             action: publish
-      - task_key: hold_previous_gold
-        depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'false'}]
-        job_cluster_key: task_compute
-        timeout_seconds: 300
-        max_retries: 0
-        notebook_task:
-          notebook_path: notebooks/publish_master.py
-          source: WORKSPACE
-          base_parameters:
-            action: hold
       schedule:
         quartz_cron_expression: 0 0 7 * * ?
         timezone_id: Asia/Kolkata

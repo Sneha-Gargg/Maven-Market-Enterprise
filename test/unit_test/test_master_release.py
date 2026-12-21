@@ -70,6 +70,8 @@ class TestMasterRelease(unittest.TestCase):
         tasks = [dict(task_key=k, state={"result_state": "SUCCESS"}) for k in
                  ("runtime_evidence", "collect_scoped_cost", "smoke_tests", "check_dq_pass_rate_gate")]
         for action, reason, latest, allowed in [
+            ("check", "PASS_RATE_BELOW_99_PERCENT", "current", False),
+            ("check", "APPROVED", "current", True),
             ("hold", "PASS_RATE_BELOW_99_PERCENT", "current", False),
             ("publish", "MISSING_GATE", "current", False),
             ("publish", "APPROVED", "newer", False),
@@ -102,4 +104,6 @@ class TestMasterRelease(unittest.TestCase):
                 else:
                     with self.assertRaises(RuntimeError):
                         execute()
-            self.assertEqual(calls.count("write"), int(allowed))
+            self.assertEqual(calls.count("write"), int(allowed and action == "publish"))
+            if action == "check":
+                self.assertEqual(calls, [])

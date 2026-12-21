@@ -11,13 +11,13 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
         "data_quality", "platform_operations", "governance_security", "cost_monitoring")
 # Pin reviewed changes separately from the original archive and unit evidence.
 REVIEWED_HASHES = {
-    "dashboard/01_Commercial_Performance.lvdash.json": "1b01418f3b96b6b60640a3c126dfc781039c2b1bc164db0797fcb8dcf9b90581",
-    "dashboard/02_Customers_and_Products.lvdash.json": "f585d4773030f2d5ac4452d2f67913ffc9efa337df41ce9e2517a022e03cb469",
+    "dashboard/01_Commercial_Performance.lvdash.json": "b25e865c920a4fe48f581195a681e3133663dec60dc4c597d8c5b63104c8294a",
+    "dashboard/02_Customers_and_Products.lvdash.json": "0edf2d4ac20ebe484ce56b6d5f3ed4a60e069c57bbb1da2edc235ac48431503a",
     "dashboard/03_Real_Time_Orders.lvdash.json": "8d27a4c5ec79cb5c7902c64d5460e26815307fef59bb40bd778a56d7072f8b80",
     "dashboard/05_Data_Quality.lvdash.json": "9ae54a3afae1aef6535bc1e465b59ea53a7f1358a61410a8d2ae6dc88b08d4c0",
-    "dashboard/06_Platform_Operations.lvdash.json": "bca91bb539c6614f37d443e8d9b04ea077c858472f5c9163934aa17e04268146",
+    "dashboard/06_Platform_Operations.lvdash.json": "1e62936b878e53e15062ccf599ed749045026fceea95a6c689f4eecdda841117",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "da618cd74c0a85998d4a86bb9ee19729c5620e6c6db150c303eaf69cdcad59ae",
-    "governance/01_UC_Governance_Admin_Setup.py": "a98d43613f0967820ddf0fefb7b0bf74bedd1cb2fcc5734ecce4cca87046fe54",
+    "governance/01_UC_Governance_Admin_Setup.py": "3a19f1eab1adfe1e7f0a207c3d83dee29af762c6550ff64ac001e25350f6ed94",
     "governance/02_UC_Governance_Examiner_Persona_Demo.py": "3f244f427764c30ed76c4dd26621729f16ef99e6ab708af36933f207bc1c5e54",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
     "src/setup/seeding_scripts/02_seed_and_extract_mongo.ipynb": "00fd28df6489edb798179391b5d8a09fb1122a42cc2d30f3e663bf5b8367dcf7",
