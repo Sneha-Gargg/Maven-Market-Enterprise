@@ -64,12 +64,15 @@ jobs:
         shell: bash
         env:
           DATABRICKS_AUTH_TYPE: oauth-m2m
-          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          # Validate both targets as the DEV CI principal in their shared workspace.
+          DATABRICKS_HOST: https://adb-7405611654917779.19.azuredatabricks.net
+          DATABRICKS_CLIENT_ID: e231da3c-411f-4e1a-81e7-21eb07daddf2
           DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
         run: |
-          : "${DATABRICKS_HOST:?Set DATABRICKS_HOST in GitHub Actions secrets}"
-          : "${DATABRICKS_CLIENT_ID:?Set DATABRICKS_CLIENT_ID in GitHub Actions secrets}"
-          : "${DATABRICKS_CLIENT_SECRET:?Set DATABRICKS_CLIENT_SECRET in GitHub Actions secrets}"
+          : "${DATABRICKS_CLIENT_SECRET:?Set DATABRICKS_CLIENT_SECRET to the Databricks OAuth secret value for sp_mm_dev_deployer}"
+          if [[ "$DATABRICKS_CLIENT_SECRET" =~ [[:space:]] ]]; then
+            echo "::error::DATABRICKS_CLIENT_SECRET contains whitespace. Paste the OAuth secret value directly into GitHub Actions secrets."
+            exit 1
+          fi
           databricks bundle validate -t dev
           databricks bundle validate -t test
