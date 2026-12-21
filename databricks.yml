@@ -89,6 +89,9 @@ variables:
     default: ''
   dashboard_freshness_seconds:
     default: '900'
+  dashboard_gold_prefix:
+    description: Set to v_approved_ for TEST or PROD after its first approved snapshot is published.
+    default: ''
   environment_label:
     description: Display label matching the supplied dashboards environment filters.
 targets:

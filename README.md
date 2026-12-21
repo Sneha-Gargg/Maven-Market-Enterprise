@@ -31,16 +31,16 @@ flowchart LR
 
 ### Approved dashboard publication
 
-The DEV master job evaluates the current run and current Lakeflow update before publishing. The release gate requires:
+The master job evaluates the current run and Lakeflow update in every target before publishing. The release gate requires:
 
 1. A complete, non-stale set of current-run metrics.
 2. At least a 99% data-quality pass rate.
 3. Zero critical rule failures.
 4. All four required source-to-Gold reconciliations to pass, with absolute unexplained variance below 0.01.
 
-On a pass, the job writes the 16 dashboard source datasets together to maven_dev.ops.master_dashboard_snapshot in one Delta overwrite. Dashboard-facing gold.v_approved_* views read from that snapshot and retain the configured row filters and financial masks. On a failed or missing gate, the hold path fails the run and leaves the prior approved snapshot in place.
+On a pass, the job writes the 16 dashboard source datasets together to the target's `ops.master_dashboard_snapshot` in one Delta overwrite. Dashboard-facing `gold.v_approved_*` views read from that snapshot and retain the configured row filters and financial masks. On a failed or missing gate, the hold path fails the run and leaves the prior approved snapshot in place.
 
-This keeps dashboards from reading an unapproved new Gold update. The regular medallion pipeline may update its working Gold tables before the gate; dashboard queries use the approved views for release-controlled results.
+DEV business dashboards read the approved views. TEST and PROD keep their existing dashboard sources until each target's first successful gated run provisions its reporting views and publishes a snapshot. After verifying the snapshot and viewer privileges, set `dashboard_gold_prefix: v_approved_` in that target's bundle variables and redeploy. The TEST Regional Manager dashboard uses its separately governed regional views.
 
 ## Workflows
 
@@ -77,7 +77,7 @@ The DEV bundle values are in databricks.yml. The MongoDB notebook writes extract
 
 TEST and PROD must receive their own Mongo database, Kafka topics, Key Vault-backed scope bindings, landing paths, and checkpoint locations before the same live-source behavior is enabled there. Do not point those targets at the DEV database or topics.
 
-All bundle-managed schedules are configured as paused, including the master schedule, five-minute streaming schedule, and SQL alert schedules. Manual runs still start compute and can consume Azure credits. The one-node compute policy and immediate pipeline shutdown setting limit idle compute; they do not make an active run free. The configured daily cost alert is an estimate and notification, not a hard spending cap.
+The daily master is configured for 7:00 a.m. IST. The master, five-minute streaming workflow, and SQL alert schedules are paused. Manual runs still start compute and can consume Azure credits. The single-node policies and immediate pipeline shutdown limit idle compute. The cost alert uses estimated list prices.
 
 ## Tests and verification
 
@@ -157,4 +157,4 @@ Use -t test or -t prod only after confirming that target's access grants and lan
 3. Master, five-minute streaming, and SQL-alert schedules are paused. No periodic refresh or alert evaluation should be expected until they are enabled.
 4. A five-minute trigger interval is not proof of five-minute event-to-dashboard freshness. Measure event time through to queryable approved output during a live demo.
 5. The cost threshold is based on captured public list prices and scoped Databricks usage. It excludes separate Azure charges and cannot stop spend.
-6. The current successful full run is DEV evidence. TEST and PROD release evidence must be captured after those targets are deployed and executed.\n
+6. Earlier TEST and PROD runs passed on landed inputs. The first gated release in each target remains pending a manually triggered run.

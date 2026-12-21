@@ -1,7 +1,7 @@
 """Evaluate one master run and publish the business datasets in one Delta commit.
 
-The jobs identity can refresh the snapshot. Existing UC policy functions are
-bound to the reporting views by the catalog administrator at provisioning time.
+The publication task maintains the snapshot and binds the reporting views to
+the existing Unity Catalog policy functions on the first approved release.
 """
 from decimal import Decimal
 import re
@@ -38,11 +38,11 @@ def environment(catalog):
     return catalog.removeprefix("maven_")
 
 
-def task_windows(run, *, bootstrap=False):
+def task_windows(run, *, require_live_sources=True):
     """Reject partial runs, upstream skips, and inverted or missing task times."""
     latest = {t["task_key"]: t for t in sorted(run["tasks"], key=lambda t: t.get("start_time", 0))}
     order = ["preflight", "unit_tests"]
-    if not bootstrap:
+    if require_live_sources:
         order += ["extract_mongodb", "drain_kafka"]
     order += ["medallion", "bootstrap_ops", "verify_gold_governance", "integration_tests", "collect_metrics"]
     windows = {}
@@ -61,7 +61,7 @@ def gate_sql(catalog, pipeline_id, run, *, bootstrap=False):
     """Scope each input to its own successful task, including after a repair."""
     env = environment(catalog)
     pid = str(UUID(pipeline_id))
-    windows = task_windows(run, bootstrap=bootstrap)
+    windows = task_windows(run, require_live_sources=env == "dev" and not bootstrap)
     # The supplied collector discovers the first event log alphabetically.
     # With two pipelines that can be the Kafka log. Count the master log once,
     # separately from the collector's critical, quarantine and warning audits.
@@ -152,7 +152,7 @@ def missing_expectations(catalog, pipeline_id, run, report):
     batch = report["batch"]
     if not re.fullmatch(f"ops_{env}_[0-9]{{8}}_[0-9]{{6}}", batch):
         raise ValueError("Unexpected collector batch")
-    windows = task_windows(run)
+    windows = task_windows(run, require_live_sources=env == "dev")
     return f"""
 INSERT INTO {catalog}.ops.dq_rule_results
   (run_id,update_id,env,source_system,dataset,rule_name,severity,
@@ -198,7 +198,7 @@ def publish_sql(catalog, run_id, update_id):
 
 
 def provision_sql(catalog):
-    """One-time setup, under an identity allowed to bind the existing governance UDFs."""
+    """Create the snapshot and views using the existing Gold governance policies."""
     environment(catalog)
     store = f"{catalog}.ops.master_dashboard_snapshot"
     empty = snapshot_query(catalog, 0, str(UUID(int=0)))

@@ -170,6 +170,7 @@ resources:
             job_id: '{{job.id}}'
             job_run_id: '{{job.run_id}}'
             repo_root: ${workspace.file_path}
+            evaluate_master_gate: 'true'
       - task_key: collect_scoped_cost
         depends_on:
         - task_key: runtime_evidence
@@ -199,16 +200,45 @@ resources:
             workspace_id: '{{workspace.id}}'
             job_id: '{{job.id}}'
             job_run_id: '{{job.run_id}}'
+      - task_key: check_dq_pass_rate_gate
+        depends_on: [{task_key: smoke_tests}, {task_key: runtime_evidence}]
+        condition_task:
+          op: GREATER_THAN_OR_EQUAL
+          left: '{{tasks.runtime_evidence.values.pass_rate}}'
+          right: '0.99'
+      - task_key: publish_approved_gold
+        depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'true'}]
+        job_cluster_key: task_compute
+        timeout_seconds: 900
+        max_retries: 0
+        notebook_task:
+          notebook_path: notebooks/publish_master.py
+          source: WORKSPACE
+          base_parameters:
+            catalog: ${var.catalog}
+            repo_root: ${workspace.file_path}
+            pipeline_id: ${resources.pipelines.maven_medallion.id}
+            job_run_id: '{{job.run_id}}'
+            action: publish
+      - task_key: hold_previous_gold
+        depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'false'}]
+        job_cluster_key: task_compute
+        timeout_seconds: 300
+        max_retries: 0
+        notebook_task:
+          notebook_path: notebooks/publish_master.py
+          source: WORKSPACE
+          base_parameters:
+            action: hold
       schedule:
-        quartz_cron_expression: 0 30 5 * * ?
+        quartz_cron_expression: 0 0 7 * * ?
         timezone_id: Asia/Kolkata
         pause_status: PAUSED
       notification_settings:
         no_alert_for_skipped_runs: true
         no_alert_for_canceled_runs: true
 
-# DEV has verified source bindings and a provisioned reporting snapshot.
-# Keep TEST/PROD on their isolated inputs until their own sources are available.
+# DEV has live source bindings. TEST and PROD process their own landed inputs.
 targets:
   dev:
     resources:
@@ -258,37 +288,3 @@ targets:
                 stop_active_streams: 'NO'
           - task_key: medallion
             depends_on: [{task_key: drain_kafka}]
-          - task_key: runtime_evidence
-            notebook_task:
-              base_parameters:
-                evaluate_master_gate: 'true'
-          - task_key: check_dq_pass_rate_gate
-            depends_on: [{task_key: smoke_tests}, {task_key: runtime_evidence}]
-            condition_task:
-              op: GREATER_THAN_OR_EQUAL
-              left: '{{tasks.runtime_evidence.values.pass_rate}}'
-              right: '0.99'
-          - task_key: publish_approved_gold
-            depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'true'}]
-            job_cluster_key: task_compute
-            timeout_seconds: 900
-            max_retries: 0
-            notebook_task:
-              notebook_path: notebooks/publish_master.py
-              source: WORKSPACE
-              base_parameters:
-                catalog: ${var.catalog}
-                repo_root: ${workspace.file_path}
-                pipeline_id: ${resources.pipelines.maven_medallion.id}
-                job_run_id: '{{job.run_id}}'
-                action: publish
-          - task_key: hold_previous_gold
-            depends_on: [{task_key: check_dq_pass_rate_gate, outcome: 'false'}]
-            job_cluster_key: task_compute
-            timeout_seconds: 300
-            max_retries: 0
-            notebook_task:
-              notebook_path: notebooks/publish_master.py
-              source: WORKSPACE
-              base_parameters:
-                action: hold

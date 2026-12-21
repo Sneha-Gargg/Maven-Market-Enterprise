@@ -12,6 +12,7 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
 # Pin reviewed changes separately from the original archive and unit evidence.
 REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "81f9ffa65f15b74519811d6a1ae82ebf014b4736cc5accaf0a854f1b800334f5",
+    "dashboard/05_Data_Quality.lvdash.json": "f591188999af9b3218ff28b4db987ecf7be2bb21ecb36b4e2c35b680c7630cec",
     "dashboard/06_Platform_Operations.lvdash.json": "f7c9e8c4997d5649b92e876b18a62edf1cc9443fd5ca8ec466eccf59ff42eafa",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "c259b0137e8969c1f4a4dc78fa62d7504d4c704a8e643fe64e5e583d031e4deb",
     "src/setup/bootstrap/00-bootstrap-manual run.ipynb": "4f621f7b6697f0595517968375f0d2a814e74ed88fc62efe9b755f0c64373cab",
@@ -55,11 +56,11 @@ MONITORING_EVENT_SOURCES = re.compile(
 )
 
 
-def approved_source(match):
+def approved_source(match, prefix="v_approved_"):
     name = match[1]
     if name not in COLUMNS:
         raise ValueError(f"Add a governed reporting projection before publishing {name}")
-    return "${var.catalog}.gold.v_approved_" + name
+    return "${var.catalog}.gold." + prefix + name
 
 
 def bind(value, replacements=None):
@@ -170,12 +171,6 @@ def main():
     for number, key in enumerate(KEYS, 1):
         source = sources[number]
         dashboard = json.loads(source.read_text(encoding="utf-8-sig"))
-        if key == "data_quality":
-            # Use the supplied R4 operational dashboard. Its incident detail
-            # query is restricted to the Maven engineers group.
-            dashboard = json.loads(
-                (ROOT / "resources/data_quality_r4.json").read_text(encoding="utf-8-sig")
-            )
         if key == "platform_operations":
             dev[key] = {"serialized_dashboard": json.dumps(
                 bind_monitoring_dashboard(dashboard, live_kafka=True), ensure_ascii=False
@@ -188,14 +183,17 @@ def main():
             # The workspace Git copy opens directly in DEV. The bundle uses
             # each target's Gold surfaces, with the approved override below.
             serialized = APPROVED_GOLD_SOURCE.sub(r"\1\2", serialized)
-        settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
-        # Route both SQL datasets and metric-view config.source through the
-        # approved snapshot. Monitoring must still show rejected updates.
         if key in ("commercial_performance", "customers_products", "real_time_orders", "regional_manager"):
+            # TEST and PROD can switch after their first approved snapshot exists.
+            settings["resources"]["dashboards"][key]["serialized_dashboard"] = GOLD_SOURCE.sub(
+                lambda match: approved_source(match, "${var.dashboard_gold_prefix}"), serialized
+            )
             approved = json.loads(GOLD_SOURCE.sub(approved_source, serialized))
             if key == "real_time_orders":
                 add_live_page(approved)  # independently gated five-minute workflow
             dev[key] = {"serialized_dashboard": json.dumps(approved, ensure_ascii=False)}
+        else:
+            settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized
         if key == "regional_manager":
             dashboard_overrides["test"] = {"resources": {"dashboards": {key: {
                 "serialized_dashboard": REGIONAL_GOLD_TABLES.sub(

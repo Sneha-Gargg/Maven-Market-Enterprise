@@ -53,6 +53,18 @@ class TestMasterRelease(unittest.TestCase):
             self.assertEqual("mask_fin(" in ddl, "gross_profit" in columns)
         self.assertEqual(set(release.COLUMNS["dim_customer"].split()), {"customer_sk", "customer_id", "loyalty_tier"})
 
+    def test_landed_input_run_requires_all_non_live_tasks(self):
+        keys = ["preflight", "unit_tests", "medallion", "bootstrap_ops",
+                "verify_gold_governance", "integration_tests", "collect_metrics"]
+        run = dict(start_time=0, tasks=[dict(task_key=key, start_time=i * 2, end_time=i * 2 + 1,
+                                             state=dict(result_state="SUCCESS")) for i, key in enumerate(keys)])
+        self.assertEqual(list(release.task_windows(run, require_live_sources=False)), keys)
+        with self.assertRaisesRegex(ValueError, "extract_mongodb"):
+            release.task_windows(run)
+        run["tasks"][3]["state"]["result_state"] = "EXCLUDED"
+        with self.assertRaisesRegex(ValueError, "bootstrap_ops"):
+            release.task_windows(run, require_live_sources=False)
+
     def test_publish_notebook_writes_only_after_current_approval(self):
         code = (RESOURCES / "notebooks/publish_master.py").read_text(encoding="utf8")
         tasks = [dict(task_key=k, state={"result_state": "SUCCESS"}) for k in
