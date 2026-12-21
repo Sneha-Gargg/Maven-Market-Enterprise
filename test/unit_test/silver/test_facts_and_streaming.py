@@ -1,5 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
+from pyspark.sql import functions as F
+from schemas_v1 import SCHEMA_VERSION, discover_json_schema
 from pyspark.sql.types import (
     StructType, StructField, StringType, IntegerType,
     DecimalType, TimestampType, ArrayType, BooleanType
@@ -265,3 +267,56 @@ def test_build_order_headers_zeroes_cancelled_order_even_when_items_present(spar
     assert hdr["gross_order_value"] == Decimal("0.00")
     assert build_order_lines(df_in).count() == 0
     assert build_order_promos(df_in).count() == 0
+
+def test_e1001_o1001_nested_json_grains_and_gross_320(spark):
+    """End-to-end check on E1001/O1001: 1 header / 2 lines / 3 promos and gross = 320.00 (no double-counting)."""
+    schema = StructType([
+        StructField("raw_payload", StringType(), True),
+        StructField("_ingest_ts", TimestampType(), True),
+        StructField("_batch_id", StringType(), True),
+    ])
+    ts = datetime(2026, 11, 25, 6, 1)
+    e1001_payload = (
+        '{"event_id":"E1001","event_type":"order_created","order_id":"O1001","store_id":1,'
+        '"customer":{"id":"101","region":"Asia"},'
+        '"shipping":{"method":"EXPRESS","city":"Seattle","state":"WA","postal_code":"98101","country":"USA"},'
+        '"items":[{"product_id":"1","qty":2,"unit_price":120.0},{"product_id":"2","qty":1,"unit_price":80.0}],'
+        '"promotion_groups":[["WELCOME10"],["FESTIVE","LOYALTY"]],'
+        '"payment":{"method":"UPI"},"event_time":"2026-11-25T06:00:00Z"}'
+    )
+
+    kafka_df = spark.createDataFrame([(e1001_payload, ts, "b_e1001")], schema=schema)
+    empty_amend = spark.createDataFrame([], schema=schema)
+
+    latest_df = (
+        repair_unified_orders(kafka_df, empty_amend)
+        .filter(F.size("_error_reasons") == 0)
+        .withColumn("is_late", F.lit(False))
+        .withColumn("_silver_processed_ts", F.current_timestamp())
+    )
+
+    headers = build_order_headers(latest_df).collect()
+    lines_df = build_order_lines(latest_df)
+    lines = lines_df.collect()
+    promos = build_order_promos(latest_df).collect()
+
+    # 1 / 2 / 3 grain assertions
+    assert len(headers) == 1
+    assert len(lines) == 2
+    assert len(promos) == 3
+    assert {r["promo_code"] for r in promos} == {"WELCOME10", "FESTIVE", "LOYALTY"}
+
+    # Gross value = 320.00 assertion on both header and exploded lines (proves no double-counting)
+    assert headers[0]["total_qty"] == 3
+    assert headers[0]["gross_order_value"] == Decimal("320.00")
+    lines_gross_sum = lines_df.agg(F.sum("line_gross")).first()[0]
+    assert lines_gross_sum == Decimal("320.00")
+
+
+def test_versioned_schema_and_discover_json_schema(spark):
+    """Confirms versioned explicit schema file exists and schema_of_json helper infers nested types."""
+    assert SCHEMA_VERSION == "v1.0.0"
+    sample = '{"order_id":"O1001","items":[{"product_id":"1","qty":2,"unit_price":120.0}]}'
+    inferred = discover_json_schema(spark, sample)
+    assert "STRUCT<" in inferred
+    assert "ARRAY<STRUCT<" in inferred

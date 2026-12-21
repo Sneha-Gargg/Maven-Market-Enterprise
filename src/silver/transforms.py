@@ -2,91 +2,15 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
-# ==============================================================================
-# Explicit Versioned JSON Schemas (Req 126)
-# ==============================================================================
-CUSTOMER_JSON_SCHEMA = """
-    _id STRING,
-    customer_id INT,
-    customer_acct_num STRING,
-    first_name STRING,
-    last_name STRING,
-    email STRING,
-    phone STRING,
-    birthdate STRING,
-    acct_open_date STRING,
-    loyalty STRUCT<tier: STRING, points: INT>,
-    address STRUCT<street: STRING, city: STRING, state: STRING, postal_code: STRING, country: STRING>,
-    demographics STRUCT<
-        gender: STRING,
-        marital_status: STRING,
-        yearly_income: STRING,
-        education: STRING,
-        occupation: STRING,
-        homeowner: BOOLEAN,
-        total_children: INT,
-        num_children_at_home: INT
-    >,
-    updated_at STRING,
-    _corrupt STRING
-"""
-
-PRODUCT_JSON_SCHEMA = """
-    _id STRING,
-    product_id INT,
-    product_brand STRING,
-    product_name STRING,
-    sku STRING,
-    status STRING,
-    supplier_id STRING,
-    pricing STRUCT<retail_price: DECIMAL(12,2), cost: DECIMAL(12,2), currency: STRING>,
-    attributes STRUCT<recyclable: BOOLEAN, low_fat: BOOLEAN, product_weight: DOUBLE, units_per_case: INT>,
-    updated_at STRING,
-    _corrupt STRING
-"""
-
-KAFKA_ORDER_DDL = """
-    event_id STRING,
-    event_type STRING,
-    order_id STRING,
-    customer_id STRING,
-    customer STRUCT<id: STRING, region: STRING>,
-    store_id INT,
-    channel STRING,
-    payment STRUCT<method: STRING>,
-    shipping STRUCT<method: STRING, city: STRING, state: STRING, postal_code: STRING, country: STRING>,
-    promo_code STRING,
-    promotion_groups ARRAY<ARRAY<STRING>>,
-    items ARRAY<STRUCT<product_id: STRING, qty: INT, unit_price: DECIMAL(12,2)>>,
-    event_time STRING,
-    _corrupt STRING
-"""
-
-AMENDMENT_ORDER_DDL = """
-    event_id STRING,
-    event_type STRING,
-    order_id STRING,
-    store_id INT,
-    customer STRUCT<id: STRING, region: STRING>,
-    channel STRING,
-    payment STRUCT<method: STRING>,
-    shipping STRUCT<method: STRING, city: STRING, state: STRING, postal_code: STRING, country: STRING>,
-    promotion_groups ARRAY<ARRAY<STRING>>,
-    items ARRAY<STRUCT<product_id: STRING, qty: INT, unit_price: DECIMAL(12,2)>>,
-    event_time STRING,
-    _corrupt STRING
-"""
-
-INV_JSON_SCHEMA = """
-    event_id STRING,
-    event_type STRING,
-    product_id INT,
-    store_id INT,
-    qty_delta INT,
-    event_time STRING,
-    _corrupt STRING
-"""
-
+from schemas_v1 import (
+    SCHEMA_VERSION,
+    CUSTOMER_JSON_SCHEMA,
+    PRODUCT_JSON_SCHEMA,
+    KAFKA_ORDER_DDL,
+    AMENDMENT_ORDER_DDL,
+    INV_JSON_SCHEMA,
+    discover_json_schema,
+)
 
 # ==============================================================================
 # Shared Lineage & PII-Redaction Helpers
