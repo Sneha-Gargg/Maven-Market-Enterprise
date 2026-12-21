@@ -2,121 +2,18 @@
   "datasets": [
     {
       "name": "d3_fact_online_orders",
-      "displayName": "Fact Online Orders",
+      "displayName": "Approved online orders",
       "queryLines": [
-        "SELECT order_id, event_ts, customer_sk, sales_region, payment_method, order_status, net_order_value\n",
-        "FROM maven_dev.gold.fact_online_orders\n"
+        "SELECT order_id,event_ts,CAST(event_ts AS DATE) AS order_day,DATE_TRUNC('MINUTE',event_ts) AS order_minute,\n",
+        "       sales_region,payment_method,order_status,channel,store_sk,gross_order_value,discount_amount,net_order_value\n",
+        "FROM maven_dev.gold.v_approved_fact_online_orders\n"
       ]
-    },
-    {
-      "name": "d3_rank_fact_online_orders",
-      "displayName": "Rank Fact Online Orders",
-      "queryLines": [
-        "SELECT order_id, event_ts, sales_region, payment_method, order_status, net_order_value\n",
-        "FROM maven_dev.gold.fact_online_orders  ORDER BY event_ts DESC, order_id LIMIT 50\n"
-      ]
-    },
-    {
-      "name": "d3_series_4",
-      "displayName": "Orders by minute",
-      "queryLines": [
-        "WITH minutes AS (\n",
-        " SELECT date_trunc('minute', event_ts) AS minute_start, sales_region, payment_method, order_status,\n",
-        " COUNT(DISTINCT order_id) AS orders, SUM(net_order_value) AS revenue\n",
-        " FROM maven_dev.gold.fact_online_orders GROUP BY ALL\n",
-        ")\n",
-        "SELECT minute_start, sales_region, payment_method, order_status, orders, revenue FROM minutes\n"
-      ]
-    },
-    {
-      "name": "d3_latest_order_minute",
-      "displayName": "Latest available order minute",
-      "queryLines": [
-        "WITH order_rows AS (\n",
-        "SELECT date_trunc('minute',event_ts) AS minute_start, order_id, customer_sk, sales_region, payment_method, order_status, net_order_value FROM maven_dev.gold.fact_online_orders\n",
-        "\n",
-        ")\n",
-        "SELECT order_rows.*, NULLIF(customer_sk,-1) AS known_customer_sk FROM order_rows\n",
-        "WHERE minute_start=(SELECT MAX(minute_start) FROM order_rows)\n"
-      ]
-    },
-    {
-      "name": "d3_stream_quarantine",
-      "displayName": "Stream Quarantine",
-      "config": {
-        "source": "SELECT source_table, record_key, error_reason, quarantined_at FROM maven_dev.silver.quarantine_bad_records",
-        "measures": [
-          {
-            "name": "rejected_events",
-            "expr": "COUNT(1)"
-          },
-          {
-            "name": "distinct_rejected",
-            "expr": "COUNT(DISTINCT source_table || ':' || COALESCE(record_key, 'null'))"
-          }
-        ],
-        "version": "1.1",
-        "comment": "Quarantined records (payload excluded). Online/inventory stream rejects identified by reason or table.",
-        "dimensions": [
-          {
-            "expr": "source_table"
-          },
-          {
-            "expr": "error_reason"
-          },
-          {
-            "expr": "quarantined_at"
-          },
-          {
-            "expr": "record_key"
-          }
-        ]
-      }
-    },
-    {
-      "name": "d3_recon",
-      "displayName": "Order Reconciliation",
-      "config": {
-        "source": "maven_dev.ops.reconciliation_results",
-        "measures": [
-          {
-            "name": "header_value",
-            "expr": "SUM(source_value)"
-          },
-          {
-            "name": "lines_value",
-            "expr": "SUM(gold_value)"
-          },
-          {
-            "name": "variance",
-            "expr": "SUM(variance)"
-          },
-          {
-            "name": "checks",
-            "expr": "COUNT(1)"
-          }
-        ],
-        "filter": "lower(metric) LIKE '%online%'",
-        "version": "1.1",
-        "comment": "Header vs lines reconciliation for online orders.",
-        "dimensions": [
-          {
-            "expr": "run_ts"
-          },
-          {
-            "expr": "metric"
-          },
-          {
-            "expr": "status"
-          }
-        ]
-      }
     },
     {
       "name": "d3_inventory",
       "displayName": "Inventory Events",
       "config": {
-        "source": "maven_dev.gold.fact_inventory_events",
+        "source": "maven_dev.gold.v_approved_fact_inventory_events",
         "measures": [
           {
             "name": "inventory_events",
@@ -175,114 +72,10 @@
       }
     },
     {
-      "name": "d3_stream_health",
-      "displayName": "Streaming Health",
-      "config": {
-        "source": "SELECT event_id, event_type, order_id, channel, payment_method, event_ts, is_repaired, is_late, _source_feed, _ingest_ts, _silver_processed_ts FROM maven_dev.silver.order_events",
-        "measures": [
-          {
-            "name": "events",
-            "expr": "COUNT(DISTINCT event_id)"
-          },
-          {
-            "name": "late_events",
-            "expr": "COUNT(DISTINCT event_id) FILTER (WHERE is_late)"
-          },
-          {
-            "name": "late_event_pct",
-            "expr": "100.0 * MEASURE(late_events) / NULLIF(MEASURE(events), 0)"
-          },
-          {
-            "name": "repaired_events",
-            "expr": "COUNT(DISTINCT event_id) FILTER (WHERE is_repaired)"
-          },
-          {
-            "name": "avg_ingest_latency_sec",
-            "expr": "AVG(unix_timestamp(_ingest_ts) - unix_timestamp(event_ts))"
-          },
-          {
-            "name": "avg_end_to_end_latency_sec",
-            "expr": "AVG(unix_timestamp(_silver_processed_ts) - unix_timestamp(event_ts))"
-          },
-          {
-            "name": "latest_event_time",
-            "expr": "MAX(event_ts)"
-          },
-          {
-            "name": "latest_processed_time",
-            "expr": "MAX(_silver_processed_ts)"
-          }
-        ],
-        "version": "1.1",
-        "comment": "Order event stream health; event time vs processing time (no PII columns).",
-        "dimensions": [
-          {
-            "expr": "event_ts"
-          },
-          {
-            "name": "ingest_ts",
-            "expr": "_ingest_ts"
-          },
-          {
-            "expr": "event_type"
-          },
-          {
-            "expr": "payment_method"
-          },
-          {
-            "expr": "channel"
-          },
-          {
-            "name": "source_feed",
-            "expr": "_source_feed"
-          },
-          {
-            "name": "arrival_class",
-            "expr": "CASE WHEN is_late THEN 'Late' ELSE 'On time' END"
-          },
-          {
-            "name": "repair_class",
-            "expr": "CASE WHEN is_repaired THEN 'Repaired' ELSE 'Clean' END"
-          }
-        ]
-      }
-    },
-    {
-      "name": "d3_promos",
-      "displayName": "Order Promotions",
-      "config": {
-        "source": "maven_dev.gold.bridge_order_promotions",
-        "measures": [
-          {
-            "name": "promo_applications",
-            "expr": "COUNT(1)"
-          },
-          {
-            "name": "orders_with_promo",
-            "expr": "COUNT(DISTINCT order_id)"
-          },
-          {
-            "name": "distinct_codes",
-            "expr": "COUNT(DISTINCT promo_code)"
-          }
-        ],
-        "version": "1.1",
-        "comment": "Flattened promotion codes per order. Grain order_id + promo_code (no revenue to avoid fan-out).",
-        "dimensions": [
-          {
-            "expr": "promo_code"
-          },
-          {
-            "expr": "order_id"
-          }
-        ]
-      }
-    },
-    {
       "name": "d3_order_lines",
       "displayName": "Online Order Lines",
       "config": {
-        "source": "maven_dev.gold.fact_online_order_lines",
+        "source": "maven_dev.gold.v_approved_fact_online_order_lines",
         "measures": [
           {
             "name": "line_count",
@@ -334,30 +127,67 @@
       }
     },
     {
+      "name": "d3_promos",
+      "displayName": "Order Promotions",
+      "config": {
+        "source": "maven_dev.gold.v_approved_bridge_order_promotions",
+        "measures": [
+          {
+            "name": "promo_applications",
+            "expr": "COUNT(1)"
+          },
+          {
+            "name": "orders_with_promo",
+            "expr": "COUNT(DISTINCT order_id)"
+          },
+          {
+            "name": "distinct_codes",
+            "expr": "COUNT(DISTINCT promo_code)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Flattened promotion codes per order. Grain order_id + promo_code (no revenue to avoid fan-out).",
+        "dimensions": [
+          {
+            "expr": "promo_code"
+          },
+          {
+            "expr": "order_id"
+          }
+        ]
+      }
+    },
+    {
       "name": "approved_live_kafka",
-      "displayName": "Approved Live Kafka",
+      "displayName": "Approved Kafka and labeled master inventory",
       "queryLines": [
-        "WITH independent_kafka AS (\n",
-        "  SELECT 'Independent Kafka update' AS publication_source, feed, minute_utc,\n",
-        "         record_count, gross_order_value, quantity_delta, latest_event_ts,\n",
-        "         published_at, latest_event_to_dashboard_seconds\n",
+        "WITH live AS (\n",
+        "  SELECT 'Approved live snapshot' AS publication_source,\n",
+        "         CASE WHEN lower(feed) IN ('order','orders','online-orders','online_orders') THEN 'Orders'\n",
+        "              WHEN lower(feed) IN ('inventory','inventory-events','inventory_events') THEN 'Inventory'\n",
+        "              ELSE 'Other' END AS feed,\n",
+        "         minute_utc,record_count,CAST(gross_order_value AS DECIMAL(28,2)) AS gross_order_value,\n",
+        "         CAST(quantity_delta AS BIGINT) AS quantity_delta,latest_event_ts,published_at,\n",
+        "         accepted_landed_at,pipeline_update_id,latest_event_to_dashboard_seconds\n",
         "  FROM maven_dev.gold.live_kafka_approved\n",
         "), master_inventory AS (\n",
-        "  SELECT 'Master-approved Kafka inventory' AS publication_source, 'Inventory' AS feed,\n",
-        "         date_trunc('MINUTE', event_ts) AS minute_utc, count(*) AS record_count,\n",
-        "         CAST(NULL AS DECIMAL(28, 2)) AS gross_order_value,\n",
-        "         sum(CAST(quantity_delta AS BIGINT)) AS quantity_delta, max(event_ts) AS latest_event_ts,\n",
-        "         CAST(NULL AS TIMESTAMP) AS published_at,\n",
+        "  SELECT 'Master-approved inventory' AS publication_source,'Inventory' AS feed,\n",
+        "         DATE_TRUNC('MINUTE',event_ts) AS minute_utc,COUNT(*) AS record_count,\n",
+        "         CAST(NULL AS DECIMAL(28,2)) AS gross_order_value,CAST(SUM(quantity_delta) AS BIGINT) AS quantity_delta,\n",
+        "         MAX(event_ts) AS latest_event_ts,CAST(NULL AS TIMESTAMP) AS published_at,\n",
+        "         CAST(NULL AS TIMESTAMP) AS accepted_landed_at,CAST(NULL AS STRING) AS pipeline_update_id,\n",
         "         CAST(NULL AS BIGINT) AS latest_event_to_dashboard_seconds\n",
         "  FROM maven_dev.gold.v_approved_fact_inventory_events\n",
-        "  WHERE event_ts IS NOT NULL AND NOT EXISTS (SELECT 1 FROM independent_kafka)\n",
-        "  GROUP BY date_trunc('MINUTE', event_ts)\n",
+        "  WHERE event_ts IS NOT NULL AND NOT EXISTS (SELECT 1 FROM live)\n",
+        "  GROUP BY DATE_TRUNC('MINUTE',event_ts)\n",
+        "), visible AS (\n",
+        "  SELECT * FROM live UNION ALL SELECT * FROM master_inventory\n",
         ")\n",
-        "SELECT * FROM independent_kafka\n",
-        "UNION ALL\n",
-        "SELECT * FROM master_inventory\n",
-        "ORDER BY minute_utc DESC, feed\n",
-        "LIMIT 200"
+        "SELECT *,CAST(minute_utc AS DATE) AS event_day,\n",
+        "       DATE_FORMAT(minute_utc,'yyyy-MM-dd HH:mm') AS event_minute_label,\n",
+        "       COALESCE(DATE_FORMAT(published_at,'yyyy-MM-dd HH:mm:ss'),'Awaiting live approval') AS publication_label,\n",
+        "       COALESCE(pipeline_update_id,'Master snapshot') AS update_label\n",
+        "FROM visible ORDER BY minute_utc DESC,feed\n"
       ]
     }
   ],
@@ -365,221 +195,42 @@
     {
       "name": "maven_3",
       "displayName": "Real-Time Orders",
+      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "d3_heading_3",
+            "name": "orders_intro",
             "spec": {
-              "widgetType": "text",
               "version": 1,
+              "widgetType": "text",
               "encodings": {
                 "text": {
                   "lines": [
-                    "### Latest recorded minute · across the order feed"
+                    "## Online orders\n",
+                    "\n",
+                    "See approved order volume, net order value, and status. Click a bar to narrow the page. Right-click a mark and choose **Drill to → Order Details** to find the matching orders."
                   ],
                   "fields": []
                 }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E5EEFF",
+                "dark": "#203959"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 0,
-            "width": 6,
-            "height": 1
-          }
-        },
-        {
-          "widget": {
-            "name": "d3_w_3",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_latest_order_minute",
-                  "fields": [
-                    {
-                      "name": "countdistinct(order_id)",
-                      "expression": "COUNT(DISTINCT `order_id`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Orders</span>",
-                  "fields": []
-                }
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "countdistinct(order_id)",
-                  "rowNumber": 0
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 1,
-            "width": 2,
+            "width": 12,
             "height": 2
           }
         },
         {
           "widget": {
-            "name": "d3_w_4",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_latest_order_minute",
-                  "fields": [
-                    {
-                      "name": "sum(net_order_value)",
-                      "expression": "SUM(`net_order_value`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Net revenue</span>",
-                  "fields": []
-                }
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "sum(net_order_value)",
-                  "rowNumber": 0,
-                  "style": {
-                    "rules": [
-                      {
-                        "condition": {
-                          "operator": ">="
-                        },
-                        "foreground": "#087E79"
-                      }
-                    ]
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
-              }
-            }
-          },
-          "position": {
-            "x": 2,
-            "y": 1,
-            "width": 2,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "d3_w_5",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_latest_order_minute",
-                  "fields": [
-                    {
-                      "name": "countdistinct(known_customer_sk)",
-                      "expression": "COUNT(DISTINCT `known_customer_sk`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Active customers</span>",
-                  "fields": []
-                }
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "countdistinct(known_customer_sk)",
-                  "rowNumber": 0,
-                  "style": {
-                    "rules": [
-                      {
-                        "condition": {
-                          "operator": ">="
-                        },
-                        "foreground": "#087E79"
-                      }
-                    ]
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
-              }
-            }
-          },
-          "position": {
-            "x": 4,
-            "y": 1,
-            "width": 2,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "d3_w_7",
+            "name": "orders_count",
             "queries": [
               {
                 "name": "main_query",
@@ -587,7 +238,7 @@
                   "datasetName": "d3_fact_online_orders",
                   "fields": [
                     {
-                      "name": "countdistinct(order_id)",
+                      "name": "Value",
                       "expression": "COUNT(DISTINCT `order_id`)"
                     }
                   ],
@@ -596,46 +247,46 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Total online orders</span>",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "countdistinct(order_id)",
-                  "rowNumber": 0
-                }
-              },
               "data": {
                 "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Online orders",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
               }
             },
             "specExtensions": {
               "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
+                "light": "#E5EEFF",
+                "dark": "#203959"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 3,
+            "y": 2,
             "width": 3,
             "height": 2
           }
         },
         {
           "widget": {
-            "name": "d3_w_6",
+            "name": "orders_net",
             "queries": [
               {
                 "name": "main_query",
@@ -643,8 +294,8 @@
                   "datasetName": "d3_fact_online_orders",
                   "fields": [
                     {
-                      "name": "max(event_ts)",
-                      "expression": "MAX(`event_ts`)"
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`net_order_value`),0)"
                     }
                   ],
                   "disaggregated": false
@@ -652,196 +303,47 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "<span style=\"text-align:center;display:block;\">Latest event time</span>",
-                  "fields": []
-                }
-              },
               "version": 2,
               "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "max(event_ts)",
-                  "rowNumber": 0
-                }
-              },
               "data": {
                 "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Net order value",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
               }
             },
             "specExtensions": {
               "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
+                "light": "#E1F4EF",
+                "dark": "#173B3B"
               }
             }
           },
           "position": {
             "x": 3,
-            "y": 3,
+            "y": 2,
             "width": 3,
             "height": 2
           }
         },
         {
           "widget": {
-            "name": "d3_extra_4",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_series_4",
-                  "fields": [
-                    {
-                      "name": "minute_start",
-                      "expression": "`minute_start`"
-                    },
-                    {
-                      "name": "sum(orders)",
-                      "expression": "SUM(`orders`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Orders per minute",
-                  "fields": []
-                }
-              },
-              "version": 3,
-              "mark": {
-                "colors": [
-                  "#1E88E5"
-                ]
-              },
-              "widgetType": "line",
-              "encodings": {
-                "x": {
-                  "fieldName": "minute_start",
-                  "axis": {
-                    "hideTitle": true
-                  },
-                  "scale": {
-                    "type": "temporal"
-                  }
-                },
-                "y": {
-                  "fieldName": "sum(orders)",
-                  "axis": {
-                    "hideTitle": true
-                  },
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 5,
-            "width": 3,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "d3_extra_5",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_series_4",
-                  "fields": [
-                    {
-                      "name": "minute_start",
-                      "expression": "`minute_start`"
-                    },
-                    {
-                      "name": "sum(revenue)",
-                      "expression": "SUM(`revenue`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Revenue per minute",
-                  "fields": []
-                }
-              },
-              "version": 3,
-              "mark": {
-                "colors": [
-                  "#00A896"
-                ]
-              },
-              "widgetType": "line",
-              "encodings": {
-                "x": {
-                  "fieldName": "minute_start",
-                  "axis": {
-                    "hideTitle": true
-                  },
-                  "scale": {
-                    "type": "temporal"
-                  }
-                },
-                "y": {
-                  "fieldName": "sum(revenue)",
-                  "axis": {
-                    "hideTitle": true
-                  },
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              }
-            }
-          },
-          "position": {
-            "x": 3,
-            "y": 5,
-            "width": 3,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "d3_w_9",
+            "name": "orders_average",
             "queries": [
               {
                 "name": "main_query",
@@ -849,12 +351,8 @@
                   "datasetName": "d3_fact_online_orders",
                   "fields": [
                     {
-                      "name": "countdistinct(order_id)",
-                      "expression": "COUNT(DISTINCT `order_id`)"
-                    },
-                    {
-                      "name": "payment_method",
-                      "expression": "`payment_method`"
+                      "name": "Value",
+                      "expression": "AVG(`net_order_value`)"
                     }
                   ],
                   "disaggregated": false
@@ -862,59 +360,47 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Orders by payment method",
-                  "fields": []
-                }
-              },
-              "version": 3,
-              "mark": {
-                "colors": [
-                  "#FF7043",
-                  "#1E88E5",
-                  "#43A047",
-                  "#8E24AA",
-                  "#FDD835"
-                ]
-              },
-              "widgetType": "pie",
-              "encodings": {
-                "angle": {
-                  "fieldName": "countdistinct(order_id)",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                },
-                "color": {
-                  "fieldName": "payment_method",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                }
-              },
+              "version": 2,
+              "widgetType": "counter",
               "data": {
                 "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Average net order value",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
               }
             },
             "specExtensions": {
               "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
+                "light": "#EEE8FC",
+                "dark": "#3C3057"
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 10,
+            "x": 6,
+            "y": 2,
             "width": 3,
-            "height": 5
+            "height": 2
           }
         },
         {
           "widget": {
-            "name": "d3_w_10",
+            "name": "orders_regions",
             "queries": [
               {
                 "name": "main_query",
@@ -922,11 +408,71 @@
                   "datasetName": "d3_fact_online_orders",
                   "fields": [
                     {
-                      "name": "countdistinct(order_id)",
+                      "name": "Value",
+                      "expression": "COUNT(DISTINCT `sales_region`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Regions with orders",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF2DC",
+                "dark": "#513A22"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "orders_timeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "Period",
+                      "expression": "`order_minute`"
+                    },
+                    {
+                      "name": "Orders",
                       "expression": "COUNT(DISTINCT `order_id`)"
                     },
                     {
-                      "name": "order_status",
+                      "name": "Order status",
                       "expression": "`order_status`"
                     }
                   ],
@@ -935,35 +481,117 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Orders by status",
-                  "fields": []
-                }
-              },
               "version": 3,
-              "mark": {
-                "colors": [
-                  "#8E24AA"
-                ]
-              },
               "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Order volume by minute",
+                "showTitle": true
+              },
               "encodings": {
                 "x": {
-                  "fieldName": "countdistinct(order_id)",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "fieldName": "Period",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Orders",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Order status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Completed",
+                        "color": "#0D8275"
+                      },
+                      {
+                        "value": "Delivered",
+                        "color": "#0D8275"
+                      },
+                      {
+                        "value": "Shipped",
+                        "color": "#3368B2"
+                      },
+                      {
+                        "value": "Pending",
+                        "color": "#8359B2"
+                      },
+                      {
+                        "value": "Cancelled",
+                        "color": "#B74161"
+                      },
+                      {
+                        "value": "Canceled",
+                        "color": "#B74161"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "orders_by_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "Status",
+                      "expression": "`order_status`"
+                    },
+                    {
+                      "name": "Orders",
+                      "expression": "COUNT(DISTINCT `order_id`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(DISTINCT `order_id`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Order outcomes",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Orders",
                   "scale": {
                     "type": "quantitative"
                   }
                 },
                 "y": {
-                  "fieldName": "order_status",
-                  "axis": {
-                    "hideTitle": true
-                  },
+                  "fieldName": "Status",
                   "scale": {
                     "type": "categorical",
                     "sort": {
@@ -971,44 +599,192 @@
                     }
                   }
                 },
-                "label": {
-                  "show": true
+                "color": {
+                  "fieldName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Completed",
+                        "color": "#0D8275"
+                      },
+                      {
+                        "value": "Delivered",
+                        "color": "#0D8275"
+                      },
+                      {
+                        "value": "Shipped",
+                        "color": "#3368B2"
+                      },
+                      {
+                        "value": "Pending",
+                        "color": "#8359B2"
+                      },
+                      {
+                        "value": "Cancelled",
+                        "color": "#B74161"
+                      },
+                      {
+                        "value": "Canceled",
+                        "color": "#B74161"
+                      }
+                    ]
+                  }
                 }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
               }
             }
           },
           "position": {
-            "x": 3,
-            "y": 10,
-            "width": 3,
-            "height": 5
+            "x": 7,
+            "y": 4,
+            "width": 5,
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "d3_w_11",
+            "name": "orders_by_region",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "d3_rank_fact_online_orders",
+                  "datasetName": "d3_fact_online_orders",
                   "fields": [
                     {
-                      "name": "event_ts",
-                      "expression": "`event_ts`"
+                      "name": "Region",
+                      "expression": "`sales_region`"
                     },
+                    {
+                      "name": "Net value (USD)",
+                      "expression": "SUM(`net_order_value`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`net_order_value`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Net order value by region",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Net value (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "orders_by_payment",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "Payment",
+                      "expression": "`payment_method`"
+                    },
+                    {
+                      "name": "Orders",
+                      "expression": "COUNT(DISTINCT `order_id`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(DISTINCT `order_id`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Orders by payment method",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Orders",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Payment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "orders_latest",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
                     {
                       "name": "order_id",
                       "expression": "`order_id`"
+                    },
+                    {
+                      "name": "seen",
+                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
                     },
                     {
                       "name": "sales_region",
@@ -1027,603 +803,169 @@
                       "expression": "`net_order_value`"
                     }
                   ],
-                  "disaggregated": true
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`order_id`"
+                    }
+                  ]
                 }
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "50 most recent online orders · overall",
-                  "fields": []
-                }
-              },
-              "version": 2,
-              "rowsPerPage": 15,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "event_ts",
-                    "displayName": "Event ts"
-                  },
-                  {
-                    "fieldName": "order_id",
-                    "displayName": "Order ID"
-                  },
-                  {
-                    "fieldName": "sales_region",
-                    "displayName": "Sales region"
-                  },
-                  {
-                    "fieldName": "payment_method",
-                    "displayName": "Payment method"
-                  },
-                  {
-                    "fieldName": "order_status",
-                    "displayName": "Order status"
-                  },
-                  {
-                    "fieldName": "net_order_value",
-                    "displayName": "Net order value"
-                  }
-                ]
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 15,
-            "width": 6,
-            "height": 7
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_50",
-            "spec": {
-              "widgetType": "text",
               "version": 1,
-              "encodings": {
-                "text": {
-                  "lines": [
-                    "### Operating detail"
-                  ],
-                  "fields": []
-                }
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 22,
-            "width": 6,
-            "height": 1
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_51",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_fact_online_orders",
-                  "fields": [
-                    {
-                      "name": "countdistinct(payment_method)",
-                      "expression": "COUNT(DISTINCT `payment_method`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Payment methods",
-                  "fields": []
-                }
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "countdistinct(payment_method)",
-                  "rowNumber": 0
-                }
-              },
+              "widgetType": "table",
               "data": {
                 "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
               },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 23,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_52",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_fact_online_orders",
-                  "fields": [
-                    {
-                      "name": "countdistinct(sales_region)",
-                      "expression": "COUNT(DISTINCT `sales_region`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
               "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Regions with orders",
-                  "fields": []
-                }
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "countdistinct(sales_region)",
-                  "rowNumber": 0
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              },
-              "widgetBorderColor": {
-                "light": "#E0E0E0",
-                "dark": "#3A444C"
-              }
-            }
-          },
-          "position": {
-            "x": 3,
-            "y": 23,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_53",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_fact_online_orders",
-                  "fields": [
-                    {
-                      "name": "sum(net_order_value)",
-                      "expression": "SUM(`net_order_value`)"
-                    },
-                    {
-                      "name": "sales_region",
-                      "expression": "`sales_region`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Net online order value by region",
-                  "fields": []
-                }
-              },
-              "version": 3,
-              "mark": {
-                "colors": [
-                  "#F4511E"
-                ]
-              },
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "sum(net_order_value)",
-                  "axis": {
-                    "hideTitle": true
-                  },
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                },
-                "y": {
-                  "fieldName": "sales_region",
-                  "axis": {
-                    "hideTitle": true
-                  },
-                  "scale": {
-                    "type": "categorical",
-                    "categorySize": {
-                      "type": "number-of-categories",
-                      "number": 10
-                    },
-                    "sort": {
-                      "by": "x-reversed"
-                    }
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            },
-            "specExtensions": {
-              "widgetBackgroundColor": {
-                "light": "#FFFFFF",
-                "dark": "#1F272D"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 25,
-            "width": 6,
-            "height": 5
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "name": "global_filters",
-      "displayName": "Global Filters",
-      "layout": [
-        {
-          "widget": {
-            "name": "mv_58",
-            "queries": [
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff0114887780eb7e2f773f7_sales_region",
-                "query": {
-                  "datasetName": "d3_fact_online_orders",
-                  "fields": [
-                    {
-                      "name": "sales_region",
-                      "expression": "`sales_region`"
-                    },
-                    {
-                      "name": "sales_region_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509f94945b6b1fa6a3_sales_region",
-                "query": {
-                  "datasetName": "d3_latest_order_minute",
-                  "fields": [
-                    {
-                      "name": "sales_region",
-                      "expression": "`sales_region`"
-                    },
-                    {
-                      "name": "sales_region_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509911c85920eef77c_sales_region",
-                "query": {
-                  "datasetName": "d3_series_4",
-                  "fields": [
-                    {
-                      "name": "sales_region",
-                      "expression": "`sales_region`"
-                    },
-                    {
-                      "name": "sales_region_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52f3fea150b99ffba562a0890c4_sales_region",
-                "query": {
-                  "datasetName": "d3_inventory",
-                  "fields": [
-                    {
-                      "name": "sales_region",
-                      "expression": "`sales_region`"
-                    },
-                    {
-                      "name": "sales_region_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Sales Region",
-                  "fields": []
-                }
-              },
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "sales_region",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff0114887780eb7e2f773f7_sales_region"
-                  },
-                  {
-                    "fieldName": "sales_region",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509f94945b6b1fa6a3_sales_region"
-                  },
-                  {
-                    "fieldName": "sales_region",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509911c85920eef77c_sales_region"
-                  },
-                  {
-                    "fieldName": "sales_region",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52f3fea150b99ffba562a0890c4_sales_region"
-                  }
-                ]
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 2,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_62",
-            "queries": [
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff0114887780eb7e2f773f7_payment_method",
-                "query": {
-                  "datasetName": "d3_fact_online_orders",
-                  "fields": [
-                    {
-                      "name": "payment_method",
-                      "expression": "`payment_method`"
-                    },
-                    {
-                      "name": "payment_method_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509f94945b6b1fa6a3_payment_method",
-                "query": {
-                  "datasetName": "d3_latest_order_minute",
-                  "fields": [
-                    {
-                      "name": "payment_method",
-                      "expression": "`payment_method`"
-                    },
-                    {
-                      "name": "payment_method_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509911c85920eef77c_payment_method",
-                "query": {
-                  "datasetName": "d3_series_4",
-                  "fields": [
-                    {
-                      "name": "payment_method",
-                      "expression": "`payment_method`"
-                    },
-                    {
-                      "name": "payment_method_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52f401514c7bd18d0a11adbd8f6_payment_method",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "payment_method",
-                      "expression": "`payment_method`"
-                    },
-                    {
-                      "name": "payment_method_associativity",
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Payment Method",
-                  "fields": []
-                }
-              },
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "payment_method",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff0114887780eb7e2f773f7_payment_method"
-                  },
-                  {
-                    "fieldName": "payment_method",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509f94945b6b1fa6a3_payment_method"
-                  },
-                  {
-                    "fieldName": "payment_method",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52e1ff011509911c85920eef77c_payment_method"
-                  },
-                  {
-                    "fieldName": "payment_method",
-                    "queryName": "dashboards/01f1f52e1fef1ccdb109930f053be49f/datasets/01f1f52f401514c7bd18d0a11adbd8f6_payment_method"
-                  }
-                ]
-              }
-            }
-          },
-          "position": {
-            "x": 2,
-            "y": 0,
-            "width": 2,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "mv_66",
-            "queries": [
-              {
-                "name": "mv_63",
-                "query": {
-                  "datasetName": "d3_fact_online_orders",
-                  "fields": [
-                    {
-                      "name": "order_status",
-                      "expression": "`order_status`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "mv_64",
-                "query": {
-                  "datasetName": "d3_latest_order_minute",
-                  "fields": [
-                    {
-                      "name": "order_status",
-                      "expression": "`order_status`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "mv_65",
-                "query": {
-                  "datasetName": "d3_series_4",
-                  "fields": [
-                    {
-                      "name": "order_status",
-                      "expression": "`order_status`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "frame": {
-                "title": "Order Status",
+                "title": "Most recent approved orders",
                 "showTitle": true
               },
               "encodings": {
-                "fields": [
+                "columns": [
                   {
-                    "queryName": "mv_63",
-                    "fieldName": "order_status"
+                    "fieldName": "order_id",
+                    "title": "Order ID",
+                    "displayName": "Order ID",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
                   },
                   {
-                    "queryName": "mv_64",
-                    "fieldName": "order_status"
+                    "fieldName": "seen",
+                    "title": "Event time",
+                    "displayName": "Event time",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
                   },
                   {
-                    "queryName": "mv_65",
-                    "fieldName": "order_status"
+                    "fieldName": "sales_region",
+                    "title": "Sales region",
+                    "displayName": "Sales region",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "payment_method",
+                    "title": "Payment",
+                    "displayName": "Payment",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "order_status",
+                    "title": "Order status",
+                    "displayName": "Order status",
+                    "order": 4,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "net_order_value",
+                    "title": "Net value",
+                    "displayName": "Net value",
+                    "order": 5,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
                   }
                 ]
-              }
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 10
             }
           },
           "position": {
-            "x": 4,
-            "y": 0,
-            "width": 2,
-            "height": 2
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 6
           }
         }
-      ],
-      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
-      "layoutVersion": "GRID_V1"
+      ]
     },
     {
       "name": "inventory",
       "displayName": "Inventory & Restock",
       "layout": [
+        {
+          "widget": {
+            "name": "inventory_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Inventory & restock\n",
+                    "\n",
+                    "Track approved inventory movements by region, store, and event type. Select a chart value to focus the inventory charts and movement pivot."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E1F4EF",
+                "dark": "#173B3B"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
         {
           "widget": {
             "name": "inv_events",
@@ -1662,7 +1004,7 @@
           },
           "position": {
             "x": 0,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -1705,7 +1047,7 @@
           },
           "position": {
             "x": 3,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -1748,7 +1090,7 @@
           },
           "position": {
             "x": 6,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -1791,7 +1133,7 @@
           },
           "position": {
             "x": 9,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -1859,7 +1201,7 @@
           },
           "position": {
             "x": 0,
-            "y": 2,
+            "y": 4,
             "width": 8,
             "height": 6
           }
@@ -1916,7 +1258,7 @@
           },
           "position": {
             "x": 8,
-            "y": 2,
+            "y": 4,
             "width": 4,
             "height": 6
           }
@@ -1980,7 +1322,7 @@
           },
           "position": {
             "x": 0,
-            "y": 8,
+            "y": 10,
             "width": 6,
             "height": 6
           }
@@ -2080,7 +1422,7 @@
           },
           "position": {
             "x": 6,
-            "y": 8,
+            "y": 10,
             "width": 6,
             "height": 6
           }
@@ -2159,532 +1501,9 @@
           },
           "position": {
             "x": 0,
-            "y": 14,
+            "y": 16,
             "width": 12,
             "height": 7
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS",
-      "layoutVersion": "GRID_V1"
-    },
-    {
-      "name": "stream_health",
-      "displayName": "Streaming Health",
-      "layout": [
-        {
-          "widget": {
-            "name": "sh_events",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "measure(events)",
-                      "expression": "MEASURE(`events`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Order events processed"
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "measure(events)",
-                  "rowNumber": 0
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_latency",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "measure(avg_end_to_end_latency_sec)",
-                      "expression": "MEASURE(`avg_end_to_end_latency_sec`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Avg end-to-end latency (sec)"
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "measure(avg_end_to_end_latency_sec)",
-                  "rowNumber": 0
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 3,
-            "y": 0,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_late",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "measure(late_event_pct)",
-                      "expression": "MEASURE(`late_event_pct`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Late event %"
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "measure(late_event_pct)",
-                  "rowNumber": 0
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 0,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_rejected",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_quarantine",
-                  "fields": [
-                    {
-                      "name": "measure(rejected_events)",
-                      "expression": "MEASURE(`rejected_events`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Rejected / quarantined events"
-              },
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "measure(rejected_events)",
-                  "rowNumber": 0
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 9,
-            "y": 0,
-            "width": 3,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_tput",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "arrival_class",
-                      "expression": "`arrival_class`"
-                    },
-                    {
-                      "name": "minutely(event_ts)",
-                      "expression": "DATE_TRUNC(\"MINUTE\", `event_ts`)"
-                    },
-                    {
-                      "name": "measure(events)",
-                      "expression": "MEASURE(`events`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Throughput · events per minute (event time)"
-              },
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "minutely(event_ts)",
-                  "displayName": "Minute",
-                  "scale": {
-                    "type": "temporal"
-                  }
-                },
-                "y": {
-                  "fieldName": "measure(events)",
-                  "displayName": "events",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                },
-                "color": {
-                  "fieldName": "arrival_class",
-                  "displayName": "arrival_class",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 2,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_lat_trend",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "minutely(event_ts)",
-                      "expression": "DATE_TRUNC(\"MINUTE\", `event_ts`)"
-                    },
-                    {
-                      "name": "measure(avg_ingest_latency_sec)",
-                      "expression": "MEASURE(`avg_ingest_latency_sec`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Ingest latency by minute (sec)"
-              },
-              "version": 3,
-              "widgetType": "line",
-              "encodings": {
-                "x": {
-                  "fieldName": "minutely(event_ts)",
-                  "displayName": "Minute",
-                  "scale": {
-                    "type": "temporal"
-                  }
-                },
-                "y": {
-                  "fieldName": "measure(avg_ingest_latency_sec)",
-                  "displayName": "avg_ingest_latency_sec",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 2,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_type",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "source_feed",
-                      "expression": "`source_feed`"
-                    },
-                    {
-                      "name": "event_type",
-                      "expression": "`event_type`"
-                    },
-                    {
-                      "name": "measure(events)",
-                      "expression": "MEASURE(`events`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Events by type and feed"
-              },
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "event_type",
-                  "displayName": "event_type",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
-                  "fieldName": "measure(events)",
-                  "displayName": "events",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                },
-                "color": {
-                  "fieldName": "source_feed",
-                  "displayName": "source_feed",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 8,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_reasons",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_quarantine",
-                  "fields": [
-                    {
-                      "name": "error_reason",
-                      "expression": "`error_reason`"
-                    },
-                    {
-                      "name": "measure(rejected_events)",
-                      "expression": "MEASURE(`rejected_events`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Rejection reasons"
-              },
-              "version": 3,
-              "widgetType": "bar",
-              "encodings": {
-                "x": {
-                  "fieldName": "error_reason",
-                  "displayName": "error_reason",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
-                  "fieldName": "measure(rejected_events)",
-                  "displayName": "rejected_events",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                },
-                "color": {
-                  "fieldName": "error_reason",
-                  "displayName": "error_reason",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "sh_fresh",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_stream_health",
-                  "fields": [
-                    {
-                      "name": "source_feed",
-                      "expression": "`source_feed`"
-                    },
-                    {
-                      "name": "measure(events)",
-                      "expression": "MEASURE(`events`)"
-                    },
-                    {
-                      "name": "measure(late_events)",
-                      "expression": "MEASURE(`late_events`)"
-                    },
-                    {
-                      "name": "measure(repaired_events)",
-                      "expression": "MEASURE(`repaired_events`)"
-                    },
-                    {
-                      "name": "measure(latest_event_time)",
-                      "expression": "MEASURE(`latest_event_time`)"
-                    },
-                    {
-                      "name": "measure(latest_processed_time)",
-                      "expression": "MEASURE(`latest_processed_time`)"
-                    },
-                    {
-                      "name": "measure(avg_end_to_end_latency_sec)",
-                      "expression": "MEASURE(`avg_end_to_end_latency_sec`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Freshness by feed"
-              },
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "source_feed"
-                  },
-                  {
-                    "fieldName": "measure(events)"
-                  },
-                  {
-                    "fieldName": "measure(late_events)"
-                  },
-                  {
-                    "fieldName": "measure(repaired_events)"
-                  },
-                  {
-                    "fieldName": "measure(latest_event_time)"
-                  },
-                  {
-                    "fieldName": "measure(latest_processed_time)"
-                  },
-                  {
-                    "fieldName": "measure(avg_end_to_end_latency_sec)"
-                  }
-                ]
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 14,
-            "width": 12,
-            "height": 6
           }
         }
       ],
@@ -2695,6 +1514,37 @@
       "name": "order_lines",
       "displayName": "Order Lines & Promotions",
       "layout": [
+        {
+          "widget": {
+            "name": "lines_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Order lines & promotions\n",
+                    "\n",
+                    "Explore approved online order lines, product volumes, and promotion use. Select a bar to filter related order-line or promotion visuals."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EEE8FC",
+                "dark": "#3C3057"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
         {
           "widget": {
             "name": "ol_lines",
@@ -2733,7 +1583,7 @@
           },
           "position": {
             "x": 0,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -2776,7 +1626,7 @@
           },
           "position": {
             "x": 3,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -2819,7 +1669,7 @@
           },
           "position": {
             "x": 6,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -2862,7 +1712,7 @@
           },
           "position": {
             "x": 9,
-            "y": 0,
+            "y": 2,
             "width": 3,
             "height": 2
           }
@@ -2926,7 +1776,7 @@
           },
           "position": {
             "x": 0,
-            "y": 2,
+            "y": 4,
             "width": 6,
             "height": 6
           }
@@ -2990,7 +1840,7 @@
           },
           "position": {
             "x": 6,
-            "y": 2,
+            "y": 4,
             "width": 6,
             "height": 6
           }
@@ -3054,86 +1904,7 @@
           },
           "position": {
             "x": 0,
-            "y": 8,
-            "width": 6,
-            "height": 6
-          }
-        },
-        {
-          "widget": {
-            "name": "ol_recon",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "d3_recon",
-                  "fields": [
-                    {
-                      "name": "run_ts",
-                      "expression": "`run_ts`"
-                    },
-                    {
-                      "name": "metric",
-                      "expression": "`metric`"
-                    },
-                    {
-                      "name": "status",
-                      "expression": "`status`"
-                    },
-                    {
-                      "name": "measure(header_value)",
-                      "expression": "MEASURE(`header_value`)"
-                    },
-                    {
-                      "name": "measure(lines_value)",
-                      "expression": "MEASURE(`lines_value`)"
-                    },
-                    {
-                      "name": "measure(variance)",
-                      "expression": "MEASURE(`variance`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Header vs lines reconciliation"
-              },
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "run_ts"
-                  },
-                  {
-                    "fieldName": "metric"
-                  },
-                  {
-                    "fieldName": "status"
-                  },
-                  {
-                    "fieldName": "measure(header_value)"
-                  },
-                  {
-                    "fieldName": "measure(lines_value)"
-                  },
-                  {
-                    "fieldName": "measure(variance)"
-                  }
-                ]
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 8,
+            "y": 10,
             "width": 6,
             "height": 6
           }
@@ -3143,35 +1914,508 @@
       "layoutVersion": "GRID_V1"
     },
     {
-      "name": "approved_live_kafka_page",
-      "displayName": "Live Kafka (Approved)",
+      "name": "order_details",
+      "displayName": "Order Details",
+      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "approved_live_kafka_source_note",
+            "name": "order_detail_intro",
             "spec": {
-              "widgetType": "text",
               "version": 1,
+              "widgetType": "text",
               "encodings": {
                 "text": {
                   "lines": [
-                    "The approved master snapshot supplies Kafka inventory until the independent stream publishes."
+                    "## Inspect approved orders\n",
+                    "\n",
+                    "The selection from Real-Time Orders carries through to this table. Choose an order ID to inspect an individual order. Clear the active selection to return to all matching orders."
                   ],
                   "fields": []
                 }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EEE8FC",
+                "dark": "#3C3057"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 0,
-            "width": 6,
-            "height": 1
+            "width": 12,
+            "height": 2
           }
         },
         {
           "widget": {
-            "name": "approved_live_kafka_table",
+            "name": "detail_id",
+            "queries": [
+              {
+                "name": "detail_id_1",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_id",
+                      "expression": "`order_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Order ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "order_id",
+                    "queryName": "detail_id_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "detail_status",
+            "queries": [
+              {
+                "name": "detail_status_1",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Order status",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "order_status",
+                    "queryName": "detail_status_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "order_detail_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_id",
+                      "expression": "`order_id`"
+                    },
+                    {
+                      "name": "seen",
+                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
+                    },
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    },
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    },
+                    {
+                      "name": "gross_order_value",
+                      "expression": "`gross_order_value`"
+                    },
+                    {
+                      "name": "discount_amount",
+                      "expression": "`discount_amount`"
+                    },
+                    {
+                      "name": "net_order_value",
+                      "expression": "`net_order_value`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`order_id`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Order records",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "order_id",
+                    "title": "Order ID",
+                    "displayName": "Order ID",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "seen",
+                    "title": "Event time",
+                    "displayName": "Event time",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "title": "Sales region",
+                    "displayName": "Sales region",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "order_status",
+                    "title": "Order status",
+                    "displayName": "Order status",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "channel",
+                    "title": "Channel",
+                    "displayName": "Channel",
+                    "order": 4,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "payment_method",
+                    "title": "Payment",
+                    "displayName": "Payment",
+                    "order": 5,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "gross_order_value",
+                    "title": "Gross order value",
+                    "displayName": "Gross order value",
+                    "order": 6,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  },
+                  {
+                    "fieldName": "discount_amount",
+                    "title": "Discount",
+                    "displayName": "Discount",
+                    "order": 7,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  },
+                  {
+                    "fieldName": "net_order_value",
+                    "title": "Net order value",
+                    "displayName": "Net order value",
+                    "order": 8,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 16
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "approved_live_kafka_page",
+      "displayName": "Live Kafka (Approved)",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "kafka_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Kafka activity\n",
+                    "\n",
+                    "Filter by feed, date, or publication. Click a bar to inspect the matching event minutes below. When the live snapshot has no approved rows, this page shows the master-approved Kafka inventory history and labels its source."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E1F4EF",
+                "dark": "#173B3B"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_day",
+            "queries": [
+              {
+                "name": "kafka_day_1",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "event_day",
+                      "expression": "`event_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "frame": {
+                "title": "Event date",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "event_day",
+                    "queryName": "kafka_day_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_feed",
+            "queries": [
+              {
+                "name": "kafka_feed_1",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Feed",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "feed",
+                    "queryName": "kafka_feed_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_publication",
+            "queries": [
+              {
+                "name": "kafka_publication_1",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "publication_source",
+                      "expression": "`publication_source`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Publication",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "publication_source",
+                    "queryName": "kafka_publication_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_order_count",
             "queries": [
               {
                 "name": "main_query",
@@ -3179,24 +2423,710 @@
                   "datasetName": "approved_live_kafka",
                   "fields": [
                     {
-                      "name": "publication_source",
-                      "expression": "`publication_source`"
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Orders' THEN `record_count` END),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Approved Kafka order events",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E5EEFF",
+                "dark": "#203959"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_inventory_count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Inventory' THEN `record_count` END),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Inventory events shown",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E1F4EF",
+                "dark": "#173B3B"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_order_gross",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Orders' THEN `gross_order_value` END),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Approved Kafka gross order value",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EEE8FC",
+                "dark": "#3C3057"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_inventory_delta",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Inventory' THEN `quantity_delta` END),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Net inventory change",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF2DC",
+                "dark": "#513A22"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_snapshot_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "state",
+                      "expression": "CASE WHEN COUNT(`published_at`)>0 THEN 'Approved' WHEN COUNT(`publication_source`)>0 THEN 'Awaiting approval · inventory history shown' ELSE 'No records in this selection' END"
+                    },
+                    {
+                      "name": "event_seen",
+                      "expression": "COALESCE(DATE_FORMAT(MAX(`latest_event_ts`),'yyyy-MM-dd HH:mm:ss'),'Unavailable')"
+                    },
+                    {
+                      "name": "published",
+                      "expression": "COALESCE(DATE_FORMAT(MAX(`published_at`),'yyyy-MM-dd HH:mm:ss'),'Awaiting approval')"
+                    },
+                    {
+                      "name": "delay",
+                      "expression": "COALESCE(CONCAT(CAST(MAX_BY(`latest_event_to_dashboard_seconds`,`latest_event_ts`) AS STRING),' s'),'Awaiting approval')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Publication and freshness in this selection",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "state",
+                    "title": "Live snapshot",
+                    "displayName": "Live snapshot",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "event_seen",
+                    "title": "Latest event",
+                    "displayName": "Latest event",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "published",
+                    "title": "Live publication time",
+                    "displayName": "Live publication time",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "delay",
+                    "title": "Latest event to live publication",
+                    "displayName": "Latest event to live publication",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 1
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_events_timeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Period",
+                      "expression": "`minute_utc`"
+                    },
+                    {
+                      "name": "Events",
+                      "expression": "SUM(`record_count`)"
+                    },
+                    {
+                      "name": "Feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Events by minute and feed",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Period",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Feed",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Orders",
+                        "color": "#275CAD"
+                      },
+                      {
+                        "value": "Inventory",
+                        "color": "#0D8275"
+                      },
+                      {
+                        "value": "Other",
+                        "color": "#607C91"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_by_feed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Feed",
+                      "expression": "`feed`"
+                    },
+                    {
+                      "name": "Events",
+                      "expression": "SUM(`record_count`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`record_count`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Events by feed",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Feed",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "Feed",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Orders",
+                        "color": "#275CAD"
+                      },
+                      {
+                        "value": "Inventory",
+                        "color": "#0D8275"
+                      },
+                      {
+                        "value": "Other",
+                        "color": "#607C91"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 10,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_inventory_timeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Period",
+                      "expression": "`minute_utc`"
+                    },
+                    {
+                      "name": "Net units",
+                      "expression": "SUM(CASE WHEN `feed`='Inventory' THEN `quantity_delta` END)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Net inventory units by minute",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Period",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Net units",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_value_timeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Period",
+                      "expression": "`minute_utc`"
+                    },
+                    {
+                      "name": "Gross value (USD)",
+                      "expression": "SUM(CASE WHEN `feed`='Orders' THEN `gross_order_value` END)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Approved Kafka gross order value by minute",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Period",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Gross value (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_latency_timeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "Period",
+                      "expression": "`minute_utc`"
+                    },
+                    {
+                      "name": "Seconds",
+                      "expression": "MAX(`latest_event_to_dashboard_seconds`)"
+                    },
+                    {
+                      "name": "Feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Event to live publication latency by minute",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Period",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Seconds",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Feed",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Orders",
+                        "color": "#275CAD"
+                      },
+                      {
+                        "value": "Inventory",
+                        "color": "#0D8275"
+                      },
+                      {
+                        "value": "Other",
+                        "color": "#607C91"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_minute_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "fields": [
+                    {
+                      "name": "event_minute_label",
+                      "expression": "`event_minute_label`"
                     },
                     {
                       "name": "feed",
                       "expression": "`feed`"
                     },
                     {
-                      "name": "minute_utc",
-                      "expression": "`minute_utc`"
+                      "name": "publication_source",
+                      "expression": "`publication_source`"
                     },
                     {
                       "name": "record_count",
                       "expression": "`record_count`"
-                    },
-                    {
-                      "name": "latest_event_ts",
-                      "expression": "`latest_event_ts`"
                     },
                     {
                       "name": "gross_order_value",
@@ -3207,114 +3137,460 @@
                       "expression": "`quantity_delta`"
                     },
                     {
-                      "name": "published_at",
-                      "expression": "`published_at`"
+                      "name": "publication_label",
+                      "expression": "`publication_label`"
                     },
                     {
                       "name": "latest_event_to_dashboard_seconds",
                       "expression": "`latest_event_to_dashboard_seconds`"
+                    },
+                    {
+                      "name": "update_label",
+                      "expression": "`update_label`"
                     }
                   ],
-                  "disaggregated": true
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`event_minute_label`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`feed`"
+                    }
+                  ]
                 }
               }
             ],
             "spec": {
-              "version": 2,
+              "version": 1,
               "widgetType": "table",
-              "rowsPerPage": 15,
+              "data": {
+                "queryName": "main_query"
+              },
               "frame": {
-                "showTitle": true,
-                "title": {
-                  "value": "Approved Kafka activity",
-                  "fields": []
-                }
+                "title": "Selected Kafka activity by minute",
+                "showTitle": true
               },
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "publication_source",
-                    "displayName": "Approved source"
+                    "fieldName": "event_minute_label",
+                    "title": "Event minute",
+                    "displayName": "Event minute",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
                   },
                   {
                     "fieldName": "feed",
-                    "displayName": "Feed"
+                    "title": "Feed",
+                    "displayName": "Feed",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
                   },
                   {
-                    "fieldName": "minute_utc",
-                    "displayName": "Event minute (UTC)"
+                    "fieldName": "publication_source",
+                    "title": "Publication",
+                    "displayName": "Publication",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
                   },
                   {
                     "fieldName": "record_count",
-                    "displayName": "Records"
-                  },
-                  {
-                    "fieldName": "latest_event_ts",
-                    "displayName": "Latest event time (UTC)"
+                    "title": "Events",
+                    "displayName": "Events",
+                    "order": 3,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
                   },
                   {
                     "fieldName": "gross_order_value",
-                    "displayName": "Gross order value"
+                    "title": "Gross value",
+                    "displayName": "Gross value",
+                    "order": 4,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
                   },
                   {
                     "fieldName": "quantity_delta",
-                    "displayName": "Inventory change"
+                    "title": "Net units",
+                    "displayName": "Net units",
+                    "order": 5,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
                   },
                   {
-                    "fieldName": "published_at",
-                    "displayName": "Approved at"
+                    "fieldName": "publication_label",
+                    "title": "Published time",
+                    "displayName": "Published time",
+                    "order": 6,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
                   },
                   {
                     "fieldName": "latest_event_to_dashboard_seconds",
-                    "displayName": "Event lag at approval (seconds)"
+                    "title": "Event to publication (sec)",
+                    "displayName": "Event to publication (sec)",
+                    "order": 7,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "update_label",
+                    "title": "Pipeline update",
+                    "displayName": "Pipeline update",
+                    "order": 8,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
                   }
                 ]
               },
-              "data": {
-                "queryName": "main_query"
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 15
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 27,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_help",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## When live metrics update\n",
+                    "\n",
+                    "Live order value and publication latency update after the [DEV Live Streaming job](https://adb-7405611654917779.19.azuredatabricks.net/jobs/580092426108365?o=7405611654917779) publishes an approved update. The charts use records from approved snapshots."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F1F5FA",
+                "dark": "#223246"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 1,
-            "width": 6,
-            "height": 10
+            "y": 34,
+            "width": 12,
+            "height": 2
           }
         }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS"
+      ]
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layout": [
+        {
+          "widget": {
+            "name": "orders_region_filter",
+            "queries": [
+              {
+                "name": "orders_region_filter_1",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "orders_region_filter_2",
+                "query": {
+                  "datasetName": "d3_inventory",
+                  "fields": [
+                    {
+                      "name": "sales_region",
+                      "expression": "`sales_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Sales region",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "orders_region_filter_1"
+                  },
+                  {
+                    "fieldName": "sales_region",
+                    "queryName": "orders_region_filter_2"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "orders_day_filter",
+            "queries": [
+              {
+                "name": "orders_day_filter_1",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "event_ts",
+                      "expression": "`event_ts`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "orders_day_filter_2",
+                "query": {
+                  "datasetName": "d3_inventory",
+                  "fields": [
+                    {
+                      "name": "event_ts",
+                      "expression": "`event_ts`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "frame": {
+                "title": "Order or inventory date",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "event_ts",
+                    "queryName": "orders_day_filter_1"
+                  },
+                  {
+                    "fieldName": "event_ts",
+                    "queryName": "orders_day_filter_2"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "orders_status_filter",
+            "queries": [
+              {
+                "name": "orders_status_filter_1",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "order_status",
+                      "expression": "`order_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Order status",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "order_status",
+                    "queryName": "orders_status_filter_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "orders_payment_filter",
+            "queries": [
+              {
+                "name": "orders_payment_filter_1",
+                "query": {
+                  "datasetName": "d3_fact_online_orders",
+                  "fields": [
+                    {
+                      "name": "payment_method",
+                      "expression": "`payment_method`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Payment method",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "payment_method",
+                    "queryName": "orders_payment_filter_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        }
+      ]
     }
   ],
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#E9EFF4",
-        "dark": "#101C29"
+        "light": "#EEF3F9",
+        "dark": "#131F30"
       },
       "widgetBackgroundColor": {
         "light": "#FFFFFF",
         "dark": "#162635"
       },
       "widgetBorderColor": {
-        "light": "#91A6B9",
-        "dark": "#536D83"
+        "light": "#C6D6E5",
+        "dark": "#536A81"
       },
       "selectionColor": {
-        "light": "#2272B4",
-        "dark": "#2272B4"
+        "light": "#2B5DA7",
+        "dark": "#6EA6EC"
       },
       "visualizationColors": [
-        "#24558C",
-        "#087E79",
-        "#BE771E",
-        "#BC4057",
-        "#5678C4",
-        "#8768AC",
-        "#539BB9"
+        "#275CAD",
+        "#0D8275",
+        "#8359B2",
+        "#B74161",
+        "#A56613",
+        "#607C91"
       ],
       "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
-      "widgetCornerRadius": 10,
+      "widgetCornerRadius": 12,
       "fontSettings": {
         "base": {
           "fontFamily": "Inter"
@@ -3325,59 +3601,55 @@
       },
       "visualizationColorMappings": [
         {
-          "value": "SUCCEEDED",
-          "color": "#087E79"
+          "value": "Orders",
+          "color": "#275CAD"
         },
         {
-          "value": "COMPLETED",
-          "color": "#087E79"
+          "value": "Inventory",
+          "color": "#0D8275"
         },
         {
-          "value": "FAILED",
-          "color": "#BC4057"
+          "value": "Other",
+          "color": "#607C91"
         },
         {
-          "value": "CANCELED",
-          "color": "#BE771E"
+          "value": "Completed",
+          "color": "#0D8275"
         },
         {
-          "value": "IN PROGRESS",
-          "color": "#5678C4"
+          "value": "Delivered",
+          "color": "#0D8275"
         },
         {
-          "value": "Revenue",
-          "color": "#24558C"
+          "value": "Shipped",
+          "color": "#3368B2"
         },
         {
-          "value": "Gross profit",
-          "color": "#087E79"
+          "value": "Pending",
+          "color": "#8359B2"
         },
         {
-          "value": "Passed",
-          "color": "#087E79"
+          "value": "Cancelled",
+          "color": "#B74161"
         },
         {
-          "value": "Failed",
-          "color": "#BC4057"
+          "value": "Canceled",
+          "color": "#B74161"
         },
         {
-          "value": "Bronze",
-          "color": "#B57543"
+          "value": "FAIL",
+          "color": "#B74161"
         },
         {
-          "value": "Silver",
-          "color": "#8195A6"
+          "value": "WARN",
+          "color": "#A56613"
         },
         {
-          "value": "Golden",
-          "color": "#CAA231"
-        },
-        {
-          "value": "Normal",
-          "color": "#24558C"
+          "value": "DROP",
+          "color": "#486FB5"
         }
       ]
     },
-    "applyModeEnabled": false
+    "applyModeEnabled": true
   }
 }

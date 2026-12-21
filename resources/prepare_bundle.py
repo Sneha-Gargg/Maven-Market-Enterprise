@@ -13,8 +13,8 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
 REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "1b01418f3b96b6b60640a3c126dfc781039c2b1bc164db0797fcb8dcf9b90581",
     "dashboard/02_Customers_and_Products.lvdash.json": "f585d4773030f2d5ac4452d2f67913ffc9efa337df41ce9e2517a022e03cb469",
-    "dashboard/03_Real_Time_Orders.lvdash.json": "b02b9ab5227bfbf81174e60f8df02a335ebcd4cdb559ecab69bfb2250050769a",
-    "dashboard/05_Data_Quality.lvdash.json": "f591188999af9b3218ff28b4db987ecf7be2bb21ecb36b4e2c35b680c7630cec",
+    "dashboard/03_Real_Time_Orders.lvdash.json": "8d27a4c5ec79cb5c7902c64d5460e26815307fef59bb40bd778a56d7072f8b80",
+    "dashboard/05_Data_Quality.lvdash.json": "30e4b5532d9a1017f7c1753c4d1992abfc7bc3a2f5442391037d66d03e62e9cd",
     "dashboard/06_Platform_Operations.lvdash.json": "bca91bb539c6614f37d443e8d9b04ea077c858472f5c9163934aa17e04268146",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "da618cd74c0a85998d4a86bb9ee19729c5620e6c6db150c303eaf69cdcad59ae",
     "governance/01_UC_Governance_Admin_Setup.py": "a98d43613f0967820ddf0fefb7b0bf74bedd1cb2fcc5734ecce4cca87046fe54",
@@ -52,6 +52,18 @@ COST_BINDINGS = {
     "900 AS freshness_slo_seconds": "${var.dashboard_freshness_seconds} AS freshness_slo_seconds",
     "300 AS streaming_slo_seconds": "${var.stream_freshness_seconds} AS streaming_slo_seconds",
     "5 AS budget_usd": "${var.daily_cost_budget_usd} AS budget_usd",
+}
+QUALITY_ALERT_BINDINGS = {
+    "https://adb-7405611654917779.19.azuredatabricks.net": "${workspace.host}",
+    "7405611654917779": "${var.workspace_id}",
+    "1601660400749382": "${resources.alerts.maven_data_quality.id}",
+    "1601660400749383": "${resources.alerts.maven_quarantine_review.id}",
+    "1601660400749393": "${resources.alerts.maven_dashboard_freshness.id}",
+}
+LIVE_KAFKA_BINDINGS = {
+    "https://adb-7405611654917779.19.azuredatabricks.net": "${workspace.host}",
+    "7405611654917779": "${var.workspace_id}",
+    "580092426108365": "${resources.jobs.maven_live_streaming.id}",
 }
 MONITORING_BINDINGS = {
     "https://adb-7405611654917779.19.azuredatabricks.net": "${workspace.host}",
@@ -106,24 +118,6 @@ def bind_monitoring_dashboard(dashboard, *, live_kafka):
     return bound
 
 
-def business_viewer_dashboard(dashboard):
-    """Keep viewer dashboards within approved Gold. Operations has its own dashboards."""
-    staff_pages = {"stream_health"}
-    staff_datasets = {"d3_stream_health", "d3_stream_quarantine", "d3_recon"}
-    return {
-        **dashboard,
-        "datasets": [dataset for dataset in dashboard["datasets"] if dataset["name"] not in staff_datasets],
-        "pages": [
-            {**page, "layout": [
-                entry for entry in page["layout"]
-                if not any(query["query"].get("datasetName") in staff_datasets
-                           for query in entry["widget"].get("queries", []))
-            ]}
-            for page in dashboard["pages"] if page["name"] not in staff_pages
-        ],
-    }
-
-
 def main():
     manifest = json.loads((ROOT / "resources/source_manifest.json").read_text(encoding="utf-8"))
     # Resolve the eight managed dashboards by number, even after a rename.
@@ -157,6 +151,7 @@ def main():
     dev["data_quality"] = {
         "permissions": [{"group_name": "maven_engineers", "level": "CAN_READ"}]
     }
+    dashboard_bindings = {"cost_monitoring": COST_BINDINGS, "data_quality": QUALITY_ALERT_BINDINGS}
     for number, key in enumerate(KEYS, 1):
         source = sources[number]
         dashboard = json.loads(source.read_text(encoding="utf-8-sig"))
@@ -172,26 +167,24 @@ def main():
             )}
             dashboard = bind_monitoring_dashboard(dashboard, live_kafka=False)
         else:
-            dashboard = bind(dashboard, COST_BINDINGS if key == "cost_monitoring" else None)
+            dashboard = bind(dashboard, dashboard_bindings.get(key))
         serialized = json.dumps(dashboard, ensure_ascii=False)
-        if key in ("commercial_performance", "customers_products"):
+        if key in ("commercial_performance", "customers_products", "real_time_orders"):
             # The workspace Git copy opens directly in DEV. The bundle uses
             # each target's Gold surfaces, with the approved override below.
             serialized = APPROVED_GOLD_SOURCE.sub(r"\1\2", serialized)
         if key in ("commercial_performance", "customers_products", "real_time_orders", "regional_manager"):
             # TEST and PROD can switch after their first approved snapshot exists.
-            viewer_source = (json.dumps(business_viewer_dashboard(dashboard), ensure_ascii=False)
-                             if key == "real_time_orders" else serialized)
             viewer_resource = settings["resources"]["dashboards"][key]
             viewer_resource["serialized_dashboard"] = GOLD_SOURCE.sub(
-                lambda match: approved_source(match, "${var.dashboard_gold_prefix}"), viewer_source
+                lambda match: approved_source(match, "${var.dashboard_gold_prefix}"), serialized
             )
             if key != "regional_manager":
                 viewer_resource["permissions"] = "${var.business_dashboard_viewers}"
             approved = json.loads(GOLD_SOURCE.sub(approved_source, serialized))
             if key == "real_time_orders":
                 approved["datasets"].append(bind(kafka_dataset))
-                approved["pages"].append(kafka_page)
+                approved["pages"].insert(-1, bind(kafka_page, LIVE_KAFKA_BINDINGS))
             dev[key] = {"serialized_dashboard": json.dumps(approved, ensure_ascii=False)}
         else:
             settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized

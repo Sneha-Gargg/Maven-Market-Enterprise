@@ -94,26 +94,6 @@
       ]
     },
     {
-      "name": "ranked",
-      "displayName": "09 · Top Ops violations · rolling 30 days",
-      "queryLines": [
-        "WITH rejected AS (\n",
-        " SELECT dataset AS source_table, CAST(first_seen_ts AS DATE) AS event_day,\n",
-        "        sha2(quarantine_id,256) AS incident_id,\n",
-        "        array_distinct(transform(rule_names, s -> trim(s))) AS reasons\n",
-        " FROM maven_dev.ops.dq_quarantine\n",
-        " WHERE first_seen_ts >= current_timestamp() - INTERVAL 30 DAYS\n",
-        "   AND first_seen_ts <= current_timestamp()\n",
-        "), violations AS (\n",
-        " SELECT event_day,coalesce(source_table,'Unknown') AS source_table, incident_id,reason\n",
-        " FROM rejected LATERAL VIEW explode(reasons) v AS reason\n",
-        " WHERE reason <> ''\n",
-        ")\n",
-        "SELECT reason AS rule_name,COUNT(*) AS failures FROM violations\n",
-        "GROUP BY reason ORDER BY failures DESC,reason LIMIT 10\n"
-      ]
-    },
-    {
       "name": "rule_kpis",
       "displayName": "01A · Latest checks",
       "queryLines": [
@@ -166,17 +146,23 @@
           "widget": {
             "name": "dq_1",
             "spec": {
-              "widgetType": "text",
               "version": 1,
+              "widgetType": "text",
               "encodings": {
                 "text": {
                   "lines": [
-                    "## Data quality  \n",
+                    "## Data quality overview\n",
                     "\n",
-                    "Below 99% or any critical failure requires review. Open Value checks to inspect the source numbers."
+                    "Review the latest rule results, quarantine, freshness and reconciliation. Right-click a rule bar and choose **Drill to → Rule Severity & Health**. Use the pass-rate trend to drill to **Evaluation History**."
                   ],
                   "fields": []
                 }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E5EEFF",
+                "dark": "#203959"
               }
             }
           },
@@ -794,66 +780,58 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ranked",
+                  "datasetName": "current_rules",
                   "fields": [
                     {
-                      "name": "sum(failures)",
-                      "expression": "SUM(`failures`)"
+                      "name": "Rule",
+                      "expression": "`rule_name`"
                     },
                     {
-                      "name": "rule_name",
-                      "expression": "`rule_name`"
+                      "name": "Failed evaluations",
+                      "expression": "SUM(`failed`)"
                     }
                   ],
                   "disaggregated": false,
                   "orders": [
                     {
                       "direction": "DESC",
-                      "expression": "SUM(`failures`)"
+                      "expression": "SUM(`failed`)"
                     }
-                  ]
+                  ],
+                  "limit": 10
                 }
               }
             ],
             "spec": {
               "version": 3,
               "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
               "frame": {
-                "showTitle": true,
-                "title": "Top 10 quarantine rules · 30 days · all sources"
+                "title": "Top failing rules in the latest collection",
+                "showTitle": true
               },
               "encodings": {
                 "x": {
-                  "fieldName": "sum(failures)",
+                  "fieldName": "Failed evaluations",
                   "scale": {
                     "type": "quantitative"
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
                 },
                 "y": {
-                  "fieldName": "rule_name",
+                  "fieldName": "Rule",
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "x-reversed"
                     }
-                  },
-                  "axis": {
-                    "hideTitle": true
                   }
-                },
-                "label": {
-                  "show": true
                 }
-              },
-              "data": {
-                "queryName": "main_query"
               },
               "mark": {
                 "colors": [
-                  "#D54E71"
+                  "#B74161"
                 ]
               }
             }
@@ -2407,15 +2385,23 @@
           "widget": {
             "name": "dq_45",
             "spec": {
-              "widgetType": "text",
               "version": 1,
+              "widgetType": "text",
               "encodings": {
                 "text": {
                   "lines": [
-                    "## Quarantine investigation  ·  Rolling 30 days\nGlobal quarantine filters apply here and on Data Quality. Each incident contributes once per distinct nonblank rule. A record can fail multiple rules."
+                    "## Quarantine investigation\n",
+                    "\n",
+                    "Use the date, source and rule filters to narrow the last 30 days. Right-click a source or reason bar and choose **Drill to → Incident Detail** to see matching daily counts."
                   ],
                   "fields": []
                 }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF2DC",
+                "dark": "#513A22"
               }
             }
           },
@@ -3817,15 +3803,23 @@
           "widget": {
             "name": "dq_16",
             "spec": {
-              "widgetType": "text",
               "version": 1,
+              "widgetType": "text",
               "encodings": {
                 "text": {
                   "lines": [
-                    "## Evaluation history\nTotals include every collection in the selection. Repeated checks of the same record count separately."
+                    "## Evaluation history\n",
+                    "\n",
+                    "Drill from the Overview trend to see the selected daily snapshot. Use source, severity, date or rule to investigate the full evaluation history below."
                   ],
                   "fields": []
                 }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E5EEFF",
+                "dark": "#203959"
               }
             }
           },
@@ -3834,6 +3828,146 @@
             "y": 0,
             "width": 12,
             "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_daily_snapshot",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "daily",
+                  "fields": [
+                    {
+                      "name": "collection_day",
+                      "expression": "DATE_FORMAT(`event_day`,'yyyy-MM-dd')"
+                    },
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    },
+                    {
+                      "name": "pass_pct",
+                      "expression": "`pass_pct`"
+                    },
+                    {
+                      "name": "target_pct",
+                      "expression": "`target_pct`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`event_day`,'yyyy-MM-dd')"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Daily quality snapshots",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "collection_day",
+                    "title": "Collection date",
+                    "displayName": "Collection date",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "environment",
+                    "title": "Environment",
+                    "displayName": "Environment",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "failed",
+                    "title": "Failed evaluations",
+                    "displayName": "Failed evaluations",
+                    "order": 2,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "pass_pct",
+                    "title": "Pass rate (%)",
+                    "displayName": "Pass rate (%)",
+                    "order": 3,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "target_pct",
+                    "title": "Target (%)",
+                    "displayName": "Target (%)",
+                    "order": 4,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 7
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 5
           }
         },
         {
@@ -3873,7 +4007,7 @@
           },
           "position": {
             "x": 0,
-            "y": 2,
+            "y": 7,
             "width": 3,
             "height": 2
           }
@@ -3915,7 +4049,7 @@
           },
           "position": {
             "x": 3,
-            "y": 2,
+            "y": 7,
             "width": 3,
             "height": 2
           }
@@ -3957,7 +4091,7 @@
           },
           "position": {
             "x": 6,
-            "y": 2,
+            "y": 7,
             "width": 3,
             "height": 2
           }
@@ -3999,7 +4133,7 @@
           },
           "position": {
             "x": 9,
-            "y": 2,
+            "y": 7,
             "width": 3,
             "height": 2
           }
@@ -4041,7 +4175,7 @@
           },
           "position": {
             "x": 0,
-            "y": 4,
+            "y": 9,
             "width": 3,
             "height": 2
           }
@@ -4083,7 +4217,7 @@
           },
           "position": {
             "x": 3,
-            "y": 4,
+            "y": 9,
             "width": 3,
             "height": 2
           }
@@ -4125,7 +4259,7 @@
           },
           "position": {
             "x": 6,
-            "y": 4,
+            "y": 9,
             "width": 3,
             "height": 2
           }
@@ -4167,7 +4301,7 @@
           },
           "position": {
             "x": 9,
-            "y": 4,
+            "y": 9,
             "width": 3,
             "height": 2
           }
@@ -4216,7 +4350,7 @@
           },
           "position": {
             "x": 0,
-            "y": 6,
+            "y": 11,
             "width": 3,
             "height": 2
           }
@@ -4265,7 +4399,7 @@
           },
           "position": {
             "x": 3,
-            "y": 6,
+            "y": 11,
             "width": 3,
             "height": 2
           }
@@ -4325,7 +4459,7 @@
           },
           "position": {
             "x": 6,
-            "y": 6,
+            "y": 11,
             "width": 3,
             "height": 2
           }
@@ -4385,7 +4519,7 @@
           },
           "position": {
             "x": 9,
-            "y": 6,
+            "y": 11,
             "width": 3,
             "height": 2
           }
@@ -4463,7 +4597,7 @@
           },
           "position": {
             "x": 0,
-            "y": 8,
+            "y": 13,
             "width": 7,
             "height": 5
           }
@@ -4541,7 +4675,7 @@
           },
           "position": {
             "x": 7,
-            "y": 8,
+            "y": 13,
             "width": 5,
             "height": 5
           }
@@ -4724,7 +4858,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 18,
             "width": 12,
             "height": 7
           }
@@ -4741,15 +4875,23 @@
           "widget": {
             "name": "dq_76",
             "spec": {
-              "widgetType": "text",
               "version": 1,
+              "widgetType": "text",
               "encodings": {
                 "text": {
                   "lines": [
-                    "## Engineering review\nOnly maven_engineers can retrieve these references with viewer credentials. Payloads and record keys are excluded."
+                    "## Quarantine incident detail\n",
+                    "\n",
+                    "Selections from Quarantine Investigation narrow the summary by source and reason. Engineers can use the filters below it to inspect individual incident records."
                   ],
                   "fields": []
                 }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FBEAF0",
+                "dark": "#4F2B43"
               }
             }
           },
@@ -4758,6 +4900,130 @@
             "y": 0,
             "width": 12,
             "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_incident_breakdown",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quarantine",
+                  "fields": [
+                    {
+                      "name": "incident_date",
+                      "expression": "DATE_FORMAT(`event_day`,'yyyy-MM-dd')"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "reason",
+                      "expression": "`reason`"
+                    },
+                    {
+                      "name": "distinct_incidents",
+                      "expression": "COUNT(DISTINCT `incident_id`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`event_day`,'yyyy-MM-dd')"
+                    },
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(DISTINCT `incident_id`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Selected quarantine counts by day and source",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "incident_date",
+                    "title": "First observed date",
+                    "displayName": "First observed date",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "title": "Source",
+                    "displayName": "Source",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "reason",
+                    "title": "Rule or reason",
+                    "displayName": "Rule or reason",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "distinct_incidents",
+                    "title": "Distinct incident references",
+                    "displayName": "Distinct incident references",
+                    "order": 3,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 9
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 6
           }
         },
         {
@@ -4797,7 +5063,7 @@
           },
           "position": {
             "x": 0,
-            "y": 2,
+            "y": 8,
             "width": 3,
             "height": 2
           }
@@ -4839,7 +5105,7 @@
           },
           "position": {
             "x": 3,
-            "y": 2,
+            "y": 8,
             "width": 3,
             "height": 2
           }
@@ -4881,7 +5147,7 @@
           },
           "position": {
             "x": 6,
-            "y": 2,
+            "y": 8,
             "width": 3,
             "height": 2
           }
@@ -4923,7 +5189,7 @@
           },
           "position": {
             "x": 9,
-            "y": 2,
+            "y": 8,
             "width": 3,
             "height": 2
           }
@@ -5072,7 +5338,7 @@
           },
           "position": {
             "x": 0,
-            "y": 4,
+            "y": 10,
             "width": 12,
             "height": 10
           }
@@ -5507,6 +5773,137 @@
       ],
       "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "dq_alert_evidence",
+      "displayName": "Alert Evidence",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "dq_alert_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Quality alert evidence\n",
+                    "\n",
+                    "Open a Databricks alert to inspect its current schedule, evaluation history, and configured subscribers. The bundle deploys these schedules in the paused state."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F1F5FA",
+                "dark": "#223246"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_alert_quality",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Quality and reconciliation\n",
+                    "\n",
+                    "Triggers below 99% pass rate, on any critical failure, at or above 0.01 unexplained variance, or when results are missing.\n\n[Open alert and evaluation history](https://adb-7405611654917779.19.azuredatabricks.net/sql/alerts-v2/1601660400749382?o=7405611654917779)"
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FBEAF0",
+                "dark": "#4F2B43"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_alert_quarantine",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Quarantine review\n",
+                    "\n",
+                    "Triggers when the distinct count of records awaiting reprocessing exceeds the configured quarantine threshold.\n\n[Open alert and evaluation history](https://adb-7405611654917779.19.azuredatabricks.net/sql/alerts-v2/1601660400749383?o=7405611654917779)"
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF2DC",
+                "dark": "#513A22"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_alert_freshness",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Dashboard freshness\n",
+                    "\n",
+                    "Triggers when the latest completed pipeline update or quality snapshot exceeds the configured freshness threshold, or when either timestamp is missing.\n\n[Open alert and evaluation history](https://adb-7405611654917779.19.azuredatabricks.net/sql/alerts-v2/1601660400749393?o=7405611654917779)"
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E5EEFF",
+                "dark": "#203959"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 4
+          }
+        }
+      ]
     },
     {
       "name": "global_filters",
