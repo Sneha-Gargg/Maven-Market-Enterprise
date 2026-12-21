@@ -489,10 +489,60 @@ def _clean_promo_groups_expr(promo_groups_col, single_promo_col=None):
     return F.when(promo_groups_col.isNotNull(), cleaned_nested).otherwise(F.array())
 
 
-def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> DataFrame:
-    kafka_rescued_err = _rescued_error_expr(df_kafka_raw)
-    amend_rescued_err = _rescued_error_expr(df_amend_raw)
+def _finalize_order_events(df: DataFrame) -> DataFrame:
+    """Shared validation & error-reason tagging for both Kafka and amendment order streams."""
+    return (
+        df
+        .withColumn(
+            "has_missing_item_product",
+            F.coalesce(
+                F.exists("items", lambda i: i.isNull() | i.product_id.isNull() | (F.trim(i.product_id) == "")),
+                F.lit(False),
+            ),
+        )
+        .withColumn(
+            "has_invalid_item",
+            F.coalesce(
+                F.exists(
+                    "items",
+                    lambda i: i.isNull()
+                    | i.product_id.isNull()
+                    | (F.trim(i.product_id) == "")
+                    | i.qty.isNull()
+                    | (i.qty <= 0)
+                    | i.unit_price.isNull()
+                    | (i.unit_price <= 0),
+                ),
+                F.lit(False),
+            ),
+        )
+        .withColumn("_error_reasons", F.array_compact(F.array(
+            F.col("_rescued_err"),
+            F.when(F.col("_corrupt").isNotNull(), F.lit("MALFORMED_JSON")),
+            F.when(F.col("event_id").isNull() | (F.trim("event_id") == ""), F.lit("MISSING_EVENT_ID")),
+            F.when(F.col("event_type").isNull() | (F.trim("event_type") == ""), F.lit("MISSING_EVENT_TYPE")),
+            F.when(F.col("order_id").isNull(), F.lit("MISSING_ORDER_ID")),
+            F.when(F.col("event_ts").isNull(), F.lit("INVALID_EVENT_TIME")),
+            F.when(
+                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled")
+                & (F.col("items").isNull() | (F.size("items") == 0)),
+                F.lit("EMPTY_OR_NULL_ITEMS"),
+            ),
+            F.when(
+                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & F.col("has_missing_item_product"),
+                F.lit("MISSING_ITEM_PRODUCT_ID"),
+            ),
+            F.when(
+                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & F.col("has_invalid_item"),
+                F.lit("INVALID_ITEM_QTY_OR_PRICE"),
+            ),
+        )))
+        .drop("_rescued_err")
+    )
 
+
+def repair_kafka_orders_stream(df_kafka_raw: DataFrame) -> DataFrame:
+    kafka_rescued_err = _rescued_error_expr(df_kafka_raw)
     df_kafka = (
         df_kafka_raw
         .withColumn("raw_clean", F.trim("raw_payload"))
@@ -541,7 +591,11 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             "_batch_id",
         )
     )
+    return _finalize_order_events(df_kafka)
 
+
+def repair_amendment_orders_stream(df_amend_raw: DataFrame) -> DataFrame:
+    amend_rescued_err = _rescued_error_expr(df_amend_raw)
     df_amend = (
         df_amend_raw
         .withColumn("raw_clean", F.trim("raw_payload"))
@@ -587,54 +641,13 @@ def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> D
             "_batch_id",
         )
     )
+    return _finalize_order_events(df_amend)
 
-    return (
-        df_kafka.unionByName(df_amend)
-        .withColumn(
-            "has_missing_item_product",
-            F.coalesce(
-                F.exists("items", lambda i: i.isNull() | i.product_id.isNull() | (F.trim(i.product_id) == "")),
-                F.lit(False),
-            ),
-        )
-        .withColumn(
-            "has_invalid_item",
-            F.coalesce(
-                F.exists(
-                    "items",
-                    lambda i: i.isNull()
-                    | i.product_id.isNull()
-                    | (F.trim(i.product_id) == "")
-                    | i.qty.isNull()
-                    | (i.qty <= 0)
-                    | i.unit_price.isNull()
-                    | (i.unit_price <= 0),
-                ),
-                F.lit(False),
-            ),
-        )
-        .withColumn("_error_reasons", F.array_compact(F.array(
-            F.col("_rescued_err"),
-            F.when(F.col("_corrupt").isNotNull(), F.lit("MALFORMED_JSON")),
-            F.when(F.col("event_id").isNull() | (F.trim("event_id") == ""), F.lit("MISSING_EVENT_ID")),
-            F.when(F.col("event_type").isNull() | (F.trim("event_type") == ""), F.lit("MISSING_EVENT_TYPE")),
-            F.when(F.col("order_id").isNull(), F.lit("MISSING_ORDER_ID")),
-            F.when(F.col("event_ts").isNull(), F.lit("INVALID_EVENT_TIME")),
-            F.when(
-                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled")
-                & (F.col("items").isNull() | (F.size("items") == 0)),
-                F.lit("EMPTY_OR_NULL_ITEMS"),
-            ),
-            F.when(
-                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & F.col("has_missing_item_product"),
-                F.lit("MISSING_ITEM_PRODUCT_ID"),
-            ),
-            F.when(
-                (F.coalesce(F.col("event_type"), F.lit("")) != "order_cancelled") & F.col("has_invalid_item"),
-                F.lit("INVALID_ITEM_QTY_OR_PRICE"),
-            ),
-        )))
-        .drop("_rescued_err")
+
+def repair_unified_orders(df_kafka_raw: DataFrame, df_amend_raw: DataFrame) -> DataFrame:
+    """Batch/unit-test wrapper combining Kafka and amendment order repairs."""
+    return repair_kafka_orders_stream(df_kafka_raw).unionByName(
+        repair_amendment_orders_stream(df_amend_raw)
     )
 
 
