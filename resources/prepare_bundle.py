@@ -12,6 +12,7 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
 # Pin reviewed changes separately from the original archive and unit evidence.
 REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "81f9ffa65f15b74519811d6a1ae82ebf014b4736cc5accaf0a854f1b800334f5",
+    "dashboard/03_Real_Time_Orders.lvdash.json": "f4bbc1a754e78b9829f99d6f84c08e16da1b3232936a1fc042bcbd92450cc15d",
     "dashboard/05_Data_Quality.lvdash.json": "f591188999af9b3218ff28b4db987ecf7be2bb21ecb36b4e2c35b680c7630cec",
     "dashboard/06_Platform_Operations.lvdash.json": "f7c9e8c4997d5649b92e876b18a62edf1cc9443fd5ca8ec466eccf59ff42eafa",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "32445ea4f7c39947c53b6c9c65be5d912147051ec8302b9bc613863aa34c769d",
@@ -97,44 +98,6 @@ def bind_monitoring_dashboard(dashboard, *, live_kafka):
     return bound
 
 
-def add_live_page(dashboard):
-    dataset = "approved_live_kafka"
-    columns = {
-        "feed": "Feed",
-        "minute_utc": "Event minute (UTC)",
-        "record_count": "Records",
-        "gross_order_value": "Gross order value",
-        "quantity_delta": "Inventory change",
-        "published_at": "Approved at",
-        "latest_event_to_dashboard_seconds": "Event lag at approval (seconds)",
-    }
-    dashboard["datasets"].append({
-        "name": dataset, "displayName": "Approved Live Kafka",
-        "queryLines": [f"SELECT {', '.join(columns)}\n",
-                       "FROM ${var.catalog}.gold.live_kafka_approved\n",
-                       "ORDER BY minute_utc DESC, feed LIMIT 200"],
-    })
-    dashboard["pages"].append({
-        "name": "approved_live_kafka_page", "displayName": "Live Kafka (Approved)",
-        "layout": [{
-            "position": {"x": 0, "y": 0, "width": 6, "height": 10},
-            "widget": {
-                "name": "approved_live_kafka_table",
-                "queries": [{"name": "main_query", "query": {
-                    "datasetName": dataset, "disaggregated": True,
-                    "fields": [{"name": key, "expression": f"`{key}`"} for key in columns],
-                }}],
-                "spec": {
-                    "version": 2, "widgetType": "table", "rowsPerPage": 15,
-                    "frame": {"showTitle": True, "title": {"value": "Approved live Kafka results", "fields": []}},
-                    "encodings": {"columns": [{"fieldName": k, "displayName": v} for k, v in columns.items()]},
-                    "data": {"queryName": "main_query"},
-                },
-            },
-        }],
-    })
-
-
 def business_viewer_dashboard(dashboard, key):
     """Keep viewer dashboards within approved Gold. Operations has its own dashboards."""
     if key == "customers_products":
@@ -193,6 +156,12 @@ def main():
     for number, key in enumerate(KEYS, 1):
         source = sources[number]
         dashboard = json.loads(source.read_text(encoding="utf-8-sig"))
+        if key == "real_time_orders":
+            # The independent Kafka pipeline publishes this dataset in DEV.
+            kafka_dataset = next(d for d in dashboard["datasets"] if d["name"] == "approved_live_kafka")
+            kafka_page = next(p for p in dashboard["pages"] if p["name"] == "approved_live_kafka_page")
+            dashboard["datasets"].remove(kafka_dataset)
+            dashboard["pages"].remove(kafka_page)
         if key == "platform_operations":
             dev[key] = {"serialized_dashboard": json.dumps(
                 bind_monitoring_dashboard(dashboard, live_kafka=True), ensure_ascii=False
@@ -217,7 +186,8 @@ def main():
                 viewer_resource["permissions"] = "${var.business_dashboard_viewers}"
             approved = json.loads(GOLD_SOURCE.sub(approved_source, serialized))
             if key == "real_time_orders":
-                add_live_page(approved)  # independently gated five-minute workflow
+                approved["datasets"].append(bind(kafka_dataset))
+                approved["pages"].append(kafka_page)
             dev[key] = {"serialized_dashboard": json.dumps(approved, ensure_ascii=False)}
         else:
             settings["resources"]["dashboards"][key]["serialized_dashboard"] = serialized

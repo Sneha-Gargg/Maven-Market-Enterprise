@@ -332,6 +332,15 @@
           }
         ]
       }
+    },
+    {
+      "name": "approved_live_kafka",
+      "displayName": "Approved Live Kafka",
+      "queryLines": [
+        "SELECT feed, minute_utc, record_count, gross_order_value, quantity_delta, published_at, latest_event_to_dashboard_seconds\n",
+        "FROM maven_dev.gold.live_kafka_approved\n",
+        "ORDER BY minute_utc DESC, feed LIMIT 200"
+      ]
     }
   ],
   "pages": [
@@ -3114,6 +3123,109 @@
       ],
       "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "approved_live_kafka_page",
+      "displayName": "Live Kafka (Approved)",
+      "layout": [
+        {
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 10
+          },
+          "widget": {
+            "name": "approved_live_kafka_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_live_kafka",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    },
+                    {
+                      "name": "minute_utc",
+                      "expression": "`minute_utc`"
+                    },
+                    {
+                      "name": "record_count",
+                      "expression": "`record_count`"
+                    },
+                    {
+                      "name": "gross_order_value",
+                      "expression": "`gross_order_value`"
+                    },
+                    {
+                      "name": "quantity_delta",
+                      "expression": "`quantity_delta`"
+                    },
+                    {
+                      "name": "published_at",
+                      "expression": "`published_at`"
+                    },
+                    {
+                      "name": "latest_event_to_dashboard_seconds",
+                      "expression": "`latest_event_to_dashboard_seconds`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "rowsPerPage": 15,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Approved live Kafka results",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed"
+                  },
+                  {
+                    "fieldName": "minute_utc",
+                    "displayName": "Event minute (UTC)"
+                  },
+                  {
+                    "fieldName": "record_count",
+                    "displayName": "Records"
+                  },
+                  {
+                    "fieldName": "gross_order_value",
+                    "displayName": "Gross order value"
+                  },
+                  {
+                    "fieldName": "quantity_delta",
+                    "displayName": "Inventory change"
+                  },
+                  {
+                    "fieldName": "published_at",
+                    "displayName": "Approved at"
+                  },
+                  {
+                    "fieldName": "latest_event_to_dashboard_seconds",
+                    "displayName": "Event lag at approval (seconds)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          }
+        }
+      ]
     }
   ],
   "uiSettings": {
