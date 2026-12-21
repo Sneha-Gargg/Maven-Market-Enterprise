@@ -69,10 +69,12 @@ jobs:
           DATABRICKS_CLIENT_ID: e231da3c-411f-4e1a-81e7-21eb07daddf2
           DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
         run: |
+          DATABRICKS_CLIENT_SECRET="$(python -c 'import os; print(os.environ.get("DATABRICKS_CLIENT_SECRET", "").strip())')"
           : "${DATABRICKS_CLIENT_SECRET:?Set DATABRICKS_CLIENT_SECRET to the Databricks OAuth secret value for sp_mm_dev_deployer}"
           if [[ "$DATABRICKS_CLIENT_SECRET" =~ [[:space:]] ]]; then
-            echo "::error::DATABRICKS_CLIENT_SECRET contains whitespace. Paste the OAuth secret value directly into GitHub Actions secrets."
+            echo "::error::DATABRICKS_CLIENT_SECRET contains whitespace inside the value. Paste the OAuth secret value directly into GitHub Actions secrets."
             exit 1
           fi
+          printf '::add-mask::%s\n' "$DATABRICKS_CLIENT_SECRET"
           databricks bundle validate -t dev
           databricks bundle validate -t test
