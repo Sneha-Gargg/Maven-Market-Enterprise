@@ -387,7 +387,6 @@
     {
       "name": "overview",
       "displayName": "Overview",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -825,8 +824,8 @@
                   "disaggregated": false,
                   "orders": [
                     {
-                      "expression": "SUM(`priced_usd`)",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "SUM(`priced_usd`)"
                     }
                   ]
                 }
@@ -925,8 +924,8 @@
                   "disaggregated": false,
                   "orders": [
                     {
-                      "expression": "SUM(`priced_usd`)",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "SUM(`priced_usd`)"
                     }
                   ]
                 }
@@ -1037,8 +1036,8 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "expression": "`cost_scope`",
-                      "direction": "ASC"
+                      "direction": "ASC",
+                      "expression": "`cost_scope`"
                     }
                   ]
                 }
@@ -1347,12 +1346,12 @@
             "height": 2
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     },
     {
       "name": "resources",
       "displayName": "Resources",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -1803,8 +1802,8 @@
                   "disaggregated": false,
                   "orders": [
                     {
-                      "expression": "SUM(`priced_usd`)",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "SUM(`priced_usd`)"
                     }
                   ]
                 }
@@ -2018,12 +2017,12 @@
                   "disaggregated": false,
                   "orders": [
                     {
-                      "expression": "COALESCE(SUM(`priced_usd`),0)",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`priced_usd`),0)"
                     },
                     {
-                      "expression": "`workload`",
-                      "direction": "ASC"
+                      "direction": "ASC",
+                      "expression": "`workload`"
                     }
                   ]
                 }
@@ -2207,12 +2206,12 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "expression": "`priced_usd`",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "`priced_usd`"
                     },
                     {
-                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
                     }
                   ]
                 }
@@ -2410,12 +2409,12 @@
             "height": 2
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     },
     {
       "name": "operations",
       "displayName": "Operations",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -2944,8 +2943,8 @@
                   "disaggregated": false,
                   "orders": [
                     {
-                      "expression": "COALESCE(SUM(`failed`),0)",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`failed`),0)"
                     }
                   ]
                 }
@@ -3048,8 +3047,8 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "expression": "`signal`",
-                      "direction": "ASC"
+                      "direction": "ASC",
+                      "expression": "`signal`"
                     }
                   ]
                 }
@@ -3338,8 +3337,8 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "expression": "`completed_at`",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "`completed_at`"
                     }
                   ]
                 }
@@ -3650,12 +3649,12 @@
             "height": 3
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     },
     {
       "name": "estimate",
       "displayName": "Budget & Optimization",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -4034,8 +4033,8 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "expression": "`cost_scope`",
-                      "direction": "ASC"
+                      "direction": "ASC",
+                      "expression": "`cost_scope`"
                     }
                   ]
                 }
@@ -4310,12 +4309,12 @@
                   "disaggregated": true,
                   "orders": [
                     {
-                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')",
-                      "direction": "DESC"
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
                     },
                     {
-                      "expression": "`cost_scope`",
-                      "direction": "ASC"
+                      "direction": "ASC",
+                      "expression": "`cost_scope`"
                     }
                   ]
                 }
@@ -4657,7 +4656,8 @@
             "height": 3
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
     }
   ],
   "uiSettings": {
