@@ -1,0 +1,2562 @@
+{
+  "datasets": [
+    {
+      "name": "approved_customer_activity",
+      "displayName": "Approved customer activity",
+      "queryLines": [
+        "WITH loyalty AS (\n",
+        "  SELECT\n",
+        "    customer_id,\n",
+        "    MAX_BY(\n",
+        "      named_struct('tier', loyalty_tier, 'country', country),\n",
+        "      named_struct('baskets', baskets, 'ltv', customer_ltv, 'tier', loyalty_tier, 'country', country)\n",
+        "    ) AS profile,\n",
+        "    MAX(baskets) AS baskets,\n",
+        "    MAX(total_units) AS units,\n",
+        "    MAX(customer_ltv) AS observed_ltv\n",
+        "  FROM maven_dev.gold.v_approved_agg_customer_loyalty\n",
+        "  WHERE customer_id <> -1 AND baskets > 0\n",
+        "  GROUP BY customer_id\n",
+        "), segments AS (\n",
+        "  SELECT customer_id,\n",
+        "    MAX_BY(rfm_segment, named_struct('date', last_purchase_date, 'segment', rfm_segment)) AS rfm_segment\n",
+        "  FROM maven_dev.gold.v_approved_agg_customer_rfm_segments\n",
+        "  WHERE customer_id <> -1\n",
+        "  GROUP BY customer_id\n",
+        "), cohorts AS (\n",
+        "  SELECT c.customer_id,\n",
+        "    DATE_FORMAT(MIN(TRY_TO_TIMESTAMP(CAST(f.date_key AS STRING), 'yyyyMMdd')), 'yyyy-MM') AS first_purchase_month\n",
+        "  FROM maven_dev.gold.v_approved_fact_sales f\n",
+        "  JOIN maven_dev.gold.v_approved_dim_customer c ON c.customer_sk = f.customer_sk\n",
+        "  WHERE c.customer_id <> -1\n",
+        "  GROUP BY c.customer_id\n",
+        "), customer_activity AS (\n",
+        "  SELECT\n",
+        "    COALESCE(NULLIF(TRIM(l.profile.tier), ''), 'Unassigned') AS loyalty_tier,\n",
+        "    COALESCE(NULLIF(TRIM(l.profile.country), ''), 'Unknown') AS country,\n",
+        "    COALESCE(s.rfm_segment, 'Unclassified') AS rfm_segment,\n",
+        "    COALESCE(c.first_purchase_month, 'Unknown') AS first_purchase_month,\n",
+        "    l.baskets, l.units, l.observed_ltv,\n",
+        "    TRY_DIVIDE(l.observed_ltv, l.baskets) AS customer_avg_basket,\n",
+        "    CASE WHEN l.baskets > 1 THEN 1 ELSE 0 END AS is_repeat\n",
+        "  FROM loyalty l\n",
+        "  LEFT JOIN segments s ON s.customer_id = l.customer_id\n",
+        "  LEFT JOIN cohorts c ON c.customer_id = l.customer_id\n",
+        ")\n",
+        "SELECT *,\n",
+        "  CASE WHEN is_repeat = 1 THEN 'Repeat shopper' ELSE 'One basket' END AS repeat_behavior,\n",
+        "  CASE WHEN baskets = 1 THEN '1'\n",
+        "    WHEN baskets <= 5 THEN '2-5'\n",
+        "    WHEN baskets <= 10 THEN '6-10'\n",
+        "    WHEN baskets <= 20 THEN '11-20'\n",
+        "    WHEN baskets <= 40 THEN '21-40'\n",
+        "    ELSE '41+' END AS basket_frequency,\n",
+        "  CASE WHEN customer_avg_basket IS NULL THEN 'Unknown'\n",
+        "    WHEN customer_avg_basket < 3 THEN 'Under $3'\n",
+        "    WHEN customer_avg_basket < 5 THEN '$3 to under $5'\n",
+        "    WHEN customer_avg_basket < 10 THEN '$5 to under $10'\n",
+        "    WHEN customer_avg_basket < 20 THEN '$10 to under $20'\n",
+        "    ELSE '$20+' END AS basket_value_band,\n",
+        "  CASE WHEN observed_ltv IS NULL THEN 'Unknown'\n",
+        "    WHEN observed_ltv < 10 THEN 'Under $10'\n",
+        "    WHEN observed_ltv < 25 THEN '$10 to under $25'\n",
+        "    WHEN observed_ltv < 50 THEN '$25 to under $50'\n",
+        "    WHEN observed_ltv < 100 THEN '$50 to under $100'\n",
+        "    ELSE '$100+' END AS ltv_band\n",
+        "FROM customer_activity"
+      ],
+      "columns": [
+        {
+          "displayName": "avg_basket_value",
+          "expression": "ROUND(TRY_DIVIDE(SUM(observed_ltv), SUM(baskets)), 2)"
+        },
+        {
+          "displayName": "repeat_rate_pct",
+          "expression": "ROUND(100.0 * AVG(is_repeat), 2)"
+        },
+        {
+          "displayName": "avg_observed_ltv",
+          "expression": "ROUND(AVG(observed_ltv), 2)"
+        },
+        {
+          "displayName": "avg_baskets",
+          "expression": "ROUND(AVG(baskets), 2)"
+        },
+        {
+          "displayName": "items_per_basket",
+          "expression": "ROUND(TRY_DIVIDE(SUM(units), SUM(baskets)), 2)"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "maven_2",
+      "displayName": "Customer Analytics",
+      "layout": [
+        {
+          "widget": {
+            "name": "purchasing_customers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Purchasing customers",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "customer_count",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EBF2FF",
+                "dark": "#1B324D"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "average_basket",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "avg_basket_value",
+                      "expression": "MEASURE(`avg_basket_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average basket value",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_basket_value",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E2F7F1",
+                "dark": "#173B39"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "repeat_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "repeat_rate_pct",
+                      "expression": "MEASURE(`repeat_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Repeat customer rate",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "repeat_rate_pct",
+                  "rowNumber": 0,
+                  "formatTemplate": "{{ @formatted }}%"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F1EAFC",
+                "dark": "#37264D"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "avg_lifetime_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "avg_observed_ltv",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average observed LTV",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_observed_ltv",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF2DE",
+                "dark": "#453220"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "customer_drill_help",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "Right-click a loyalty, country, or segment mark and choose **Drill to** to carry that selection into a detail tab."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "loyalty_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customer loyalty mix",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "angle": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "rfm_overview",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customers by RFM segment",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 3,
+            "width": 7,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "country_overview",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Purchasing customers by country",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "country",
+                  "displayName": "Country",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "country",
+                  "displayName": "Country",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "country_repeat",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "repeat_rate_pct",
+                      "expression": "MEASURE(`repeat_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`repeat_rate_pct`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Repeat customer rate by country",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "repeat_rate_pct",
+                  "displayName": "Repeat customer rate (%)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "country",
+                  "displayName": "Country",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "country",
+                  "displayName": "Country",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "loyalty_and_segments",
+      "displayName": "Loyalty & Segments",
+      "layout": [
+        {
+          "widget": {
+            "name": "tier_population",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customers by loyalty tier",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "tier_segments",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "RFM segment mix by loyalty tier",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 0,
+            "width": 7,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "avg_observed_ltv",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average observed LTV by RFM segment",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_observed_ltv",
+                  "displayName": "Avg. observed LTV",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "tier_basket_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "avg_basket_value",
+                      "expression": "MEASURE(`avg_basket_value`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`avg_basket_value`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average basket value by loyalty tier",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_basket_value",
+                  "displayName": "Avg. basket value",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "repeat_rate_pct",
+                      "expression": "MEASURE(`repeat_rate_pct`)"
+                    },
+                    {
+                      "name": "avg_basket_value",
+                      "expression": "MEASURE(`avg_basket_value`)"
+                    },
+                    {
+                      "name": "avg_observed_ltv",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customer metrics by loyalty tier, segment, and country",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "loyalty_tier",
+                    "displayName": "Loyalty tier"
+                  },
+                  {
+                    "fieldName": "rfm_segment",
+                    "displayName": "RFM segment"
+                  },
+                  {
+                    "fieldName": "country",
+                    "displayName": "Country"
+                  },
+                  {
+                    "fieldName": "customer_count",
+                    "displayName": "Customers"
+                  },
+                  {
+                    "fieldName": "repeat_rate_pct",
+                    "displayName": "Repeat customer rate (%)"
+                  },
+                  {
+                    "fieldName": "avg_basket_value",
+                    "displayName": "Avg. basket value",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_observed_ltv",
+                    "displayName": "Avg. observed LTV",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "rowsPerPage": 10
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "repeat_and_cohorts",
+      "displayName": "Repeat & Cohorts",
+      "layout": [
+        {
+          "widget": {
+            "name": "repeat_customers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "repeat_customers",
+                      "expression": "SUM(`is_repeat`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Repeat customers",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "repeat_customers",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E2F7F1",
+                "dark": "#173B39"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "basket_activity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "basket_count",
+                      "expression": "SUM(`baskets`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Total baskets",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "basket_count",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EBF2FF",
+                "dark": "#1B324D"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cohort_drill_help",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "Cohorts use each customer's first recorded purchase month. Right-click a month and drill to **Basket & Customer Value** to see its spending profile."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "cohort_size",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "first_purchase_month",
+                      "expression": "`first_purchase_month`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`first_purchase_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customers by first purchase month",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "first_purchase_month",
+                  "displayName": "First purchase month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "cohort_repeat_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "first_purchase_month",
+                      "expression": "`first_purchase_month`"
+                    },
+                    {
+                      "name": "repeat_rate_pct",
+                      "expression": "MEASURE(`repeat_rate_pct`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`first_purchase_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Repeat share of each cohort to date",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "first_purchase_month",
+                  "displayName": "First purchase month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "repeat_rate_pct",
+                  "displayName": "Repeat customer rate (%)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#008778"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "basket_frequency",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "basket_frequency",
+                      "expression": "`basket_frequency`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Customer distribution by basket count",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "basket_frequency",
+                  "displayName": "Baskets per customer",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#7546B3"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "repeat_behavior_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "repeat_behavior",
+                      "expression": "`repeat_behavior`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "One-basket and repeat customers",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "repeat_behavior",
+                  "displayName": "Repeat behavior",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "angle": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "cohort_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "first_purchase_month",
+                      "expression": "`first_purchase_month`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "repeat_customers",
+                      "expression": "SUM(`is_repeat`)"
+                    },
+                    {
+                      "name": "repeat_rate_pct",
+                      "expression": "MEASURE(`repeat_rate_pct`)"
+                    },
+                    {
+                      "name": "avg_baskets",
+                      "expression": "MEASURE(`avg_baskets`)"
+                    },
+                    {
+                      "name": "avg_observed_ltv",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`first_purchase_month`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "First-purchase cohort detail",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "first_purchase_month",
+                    "displayName": "First purchase month"
+                  },
+                  {
+                    "fieldName": "customer_count",
+                    "displayName": "Customers"
+                  },
+                  {
+                    "fieldName": "repeat_customers",
+                    "displayName": "Repeat customers"
+                  },
+                  {
+                    "fieldName": "repeat_rate_pct",
+                    "displayName": "Repeat customer rate (%)"
+                  },
+                  {
+                    "fieldName": "avg_baskets",
+                    "displayName": "Avg. baskets per customer"
+                  },
+                  {
+                    "fieldName": "avg_observed_ltv",
+                    "displayName": "Avg. observed LTV",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "rowsPerPage": 10
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "basket_and_value",
+      "displayName": "Basket & Customer Value",
+      "layout": [
+        {
+          "widget": {
+            "name": "basket_definition",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "A basket groups purchases by customer, store, and day. Observed LTV is recorded sales revenue per customer."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "basket_value_distribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "basket_value_band",
+                      "expression": "`basket_value_band`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Distribution of customers by average basket value",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "basket_value_band",
+                  "displayName": "Average basket value",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#008778"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "ltv_distribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "ltv_band",
+                      "expression": "`ltv_band`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COUNT(*)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Distribution of customers by observed LTV",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_count",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "ltv_band",
+                  "displayName": "Observed LTV",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#7546B3"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "frequency_vs_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "avg_baskets",
+                      "expression": "MEASURE(`avg_baskets`)"
+                    },
+                    {
+                      "name": "avg_observed_ltv",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Purchase frequency vs. observed LTV by segment",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_baskets",
+                  "displayName": "Avg. baskets per customer",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg_observed_ltv",
+                  "displayName": "Avg. observed LTV",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "rfm_segment",
+                  "displayName": "RFM segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "items_by_tier",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "items_per_basket",
+                      "expression": "MEASURE(`items_per_basket`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`items_per_basket`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average items per basket by loyalty tier",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "items_per_basket",
+                  "displayName": "Avg. items per basket",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "loyalty_tier",
+                  "displayName": "Loyalty tier",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hide": true
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "mark": {
+                "colors": [
+                  "#2563EB",
+                  "#008778",
+                  "#7546B3",
+                  "#AD660D",
+                  "#AD396E",
+                  "#08769D",
+                  "#6C7725"
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 6,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "basket_spend_detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "customer_count",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "basket_count",
+                      "expression": "SUM(`baskets`)"
+                    },
+                    {
+                      "name": "avg_basket_value",
+                      "expression": "MEASURE(`avg_basket_value`)"
+                    },
+                    {
+                      "name": "items_per_basket",
+                      "expression": "MEASURE(`items_per_basket`)"
+                    },
+                    {
+                      "name": "avg_observed_ltv",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`avg_observed_ltv`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Basket and customer value by country and tier",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "country",
+                    "displayName": "Country"
+                  },
+                  {
+                    "fieldName": "loyalty_tier",
+                    "displayName": "Loyalty tier"
+                  },
+                  {
+                    "fieldName": "customer_count",
+                    "displayName": "Customers"
+                  },
+                  {
+                    "fieldName": "basket_count",
+                    "displayName": "Baskets"
+                  },
+                  {
+                    "fieldName": "avg_basket_value",
+                    "displayName": "Avg. basket value",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "items_per_basket",
+                    "displayName": "Avg. items per basket"
+                  },
+                  {
+                    "fieldName": "avg_observed_ltv",
+                    "displayName": "Avg. observed LTV",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "rowsPerPage": 10
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_loyalty_tier",
+            "queries": [
+              {
+                "name": "loyalty_tier_options",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "loyalty_tier",
+                      "expression": "`loyalty_tier`"
+                    },
+                    {
+                      "name": "loyalty_tier_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Loyalty tier",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "loyalty_tier",
+                    "queryName": "loyalty_tier_options"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_rfm_segment",
+            "queries": [
+              {
+                "name": "rfm_segment_options",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "rfm_segment",
+                      "expression": "`rfm_segment`"
+                    },
+                    {
+                      "name": "rfm_segment_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "RFM segment",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "rfm_segment",
+                    "queryName": "rfm_segment_options"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_country",
+            "queries": [
+              {
+                "name": "country_options",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "country_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Country",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "country",
+                    "queryName": "country_options"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_first_purchase_month",
+            "queries": [
+              {
+                "name": "first_purchase_month_options",
+                "query": {
+                  "datasetName": "approved_customer_activity",
+                  "fields": [
+                    {
+                      "name": "first_purchase_month",
+                      "expression": "`first_purchase_month`"
+                    },
+                    {
+                      "name": "first_purchase_month_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "First purchase month",
+                  "fields": []
+                }
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "first_purchase_month",
+                    "queryName": "first_purchase_month_options"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F3F5FB",
+        "dark": "#101725"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#1E293B"
+      },
+      "widgetBorderColor": {
+        "light": "#D9E2F2",
+        "dark": "#37445F"
+      },
+      "selectionColor": {
+        "light": "#5B37CB",
+        "dark": "#B9A1FF"
+      },
+      "visualizationColors": [
+        "#2563EB",
+        "#008778",
+        "#7546B3",
+        "#AD660D",
+        "#AD396E",
+        "#08769D",
+        "#6C7725"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetPadding": 16,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 12,
+      "widgetShadow": 20,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#08141A",
+            "dark": "#EBEBEB"
+          }
+        },
+        "widgetTitle": {
+          "fontColor": {
+            "light": "#1E293B",
+            "dark": "#E2E8F0"
+          },
+          "fontSize": 15,
+          "fontWeight": 600
+        }
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "Normal",
+          "color": "#2563EB"
+        },
+        {
+          "value": "Bronze",
+          "color": "#AD660D"
+        },
+        {
+          "value": "Silver",
+          "color": "#7546B3"
+        },
+        {
+          "value": "Golden",
+          "color": "#008778"
+        },
+        {
+          "value": "Champions",
+          "color": "#008778"
+        },
+        {
+          "value": "Loyal Customers",
+          "color": "#2563EB"
+        },
+        {
+          "value": "Potential Loyalists",
+          "color": "#08769D"
+        },
+        {
+          "value": "Need Attention",
+          "color": "#AD660D"
+        },
+        {
+          "value": "At Risk",
+          "color": "#AD396E"
+        },
+        {
+          "value": "Hibernating",
+          "color": "#7546B3"
+        },
+        {
+          "value": "Canada",
+          "color": "#7546B3"
+        },
+        {
+          "value": "Mexico",
+          "color": "#008778"
+        },
+        {
+          "value": "USA",
+          "color": "#2563EB"
+        },
+        {
+          "value": "Repeat shopper",
+          "color": "#008778"
+        },
+        {
+          "value": "One basket",
+          "color": "#AD660D"
+        }
+      ]
+    },
+    "applyModeEnabled": false
+  }
+}

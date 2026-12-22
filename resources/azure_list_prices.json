@@ -1,0 +1,5407 @@
+{
+  "captured_at": "2026-12-20T06:39:36.924486+00:00",
+  "source": "system.billing.list_prices",
+  "scope": "Public Azure USD list prices, current and last 30 days; excludes account IDs, negotiated discounts and all usage records.",
+  "prices": [
+    {
+      "sku_name": "DATABRICKS_INTER_AZ_EGRESS",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.010000000000000000"
+    },
+    {
+      "sku_name": "DATABRICKS_INTER_CONTINENTAL_EGRESS_AFRICA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "DATABRICKS_INTER_CONTINENTAL_EGRESS_ASIA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "DATABRICKS_INTER_CONTINENTAL_EGRESS_EUROPE",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.050000000000000000"
+    },
+    {
+      "sku_name": "DATABRICKS_INTER_CONTINENTAL_EGRESS_MIDDLE_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "DATABRICKS_INTER_CONTINENTAL_EGRESS_NORTH_AMERICA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.050000000000000000"
+    },
+    {
+      "sku_name": "DATABRICKS_INTER_CONTINENTAL_EGRESS_OCEANIA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "DATABRICKS_INTER_CONTINENTAL_EGRESS_SOUTH_AMERICA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.160000000000000000"
+    },
+    {
+      "sku_name": "ENHANCED_SECURITY_AND_COMPLIANCE_FOR_WORKSPACES_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "PRODUCT_LIST_PRICE_CONSUMPTION",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.100000000000000000"
+    },
+    {
+      "sku_name": "INTERNET_EGRESS_AFRICA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "INTERNET_EGRESS_ASIA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "INTERNET_EGRESS_EUROPE",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.087000000000000000"
+    },
+    {
+      "sku_name": "INTERNET_EGRESS_MIDDLE_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "INTERNET_EGRESS_NORTH_AMERICA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.087000000000000000"
+    },
+    {
+      "sku_name": "INTERNET_EGRESS_OCEANIA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "INTERNET_EGRESS_SOUTH_AMERICA",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.180000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.160000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.080000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.160000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.160000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "INTER_REGION_EGRESS_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.027400000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.026000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.031800000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.022200000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.022200000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.022400000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023800000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023400000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023800000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.021000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.028200000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025600000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.048400000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025600000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025800000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.026000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_MALAYSIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-12-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.022400000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.022000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.028600000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024600000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.028000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.021200000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.031200000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.040600000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024400000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024200000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.022600000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023400000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.020000000000000000"
+    },
+    {
+      "sku_name": "MANAGED_DISASTER_RECOVERY_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-05 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024000000000000000"
+    },
+    {
+      "sku_name": "MCT_INTERNAL_RND_USAGE",
+      "cloud": "AZURE",
+      "usage_unit": "GPU_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2023-11-01 07:00:00",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "MCT_MODEL_TRAINING_IN_CUSTOMER_TENANCY",
+      "cloud": "AZURE",
+      "usage_unit": "GPU_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2023-11-01 07:00:00",
+      "price_end_time": null,
+      "price_usd": "0.400000000000000000"
+    },
+    {
+      "sku_name": "MISSION_CRITICAL",
+      "cloud": "AZURE",
+      "usage_unit": "PRODUCT_LIST_PRICE_CONSUMPTION",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.300000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_COMPUTE_(DLT)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_COMPUTE_(PHOTON)_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.790000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.790000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.050000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.050000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.090000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.050000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "2.190000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.980000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.050000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.050000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.050000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.140000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ALL_PURPOSE_SERVERLESS_COMPUTE_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ANTHROPIC_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-03-26 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.105000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ANTHROPIC_MODEL_SERVING_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.341000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_CLEAN_ROOMS_COLLABORATOR",
+      "cloud": "AZURE",
+      "usage_unit": "DAY",
+      "currency_code": "USD",
+      "price_start_time": "2024-10-07 00:00:00",
+      "price_end_time": null,
+      "price_usd": "50.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.710000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.630000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.630000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.680000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.830000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.580000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.580000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.580000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.630000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.610000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.630000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.590000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.730000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.660000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-12-04 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.357000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.630000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.670000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.630000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.570000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.640000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.900000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.640000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.600000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.630000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.590000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.620000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.610000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABASE_SERVERLESS_COMPUTE_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-07-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.620000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.030000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.041000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.030000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.058000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2025-09-15 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.029000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.027000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.027000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.027000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.035000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.025000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.024000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.026000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.026000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.026000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DATABRICKS_STORAGE_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DSU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.023000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DEEPSEEK_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-08-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_ADVANCED_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.540000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_ADVANCED_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.540000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_ADVANCED_COMPUTE_(PHOTON)_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.750000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_ADVANCED_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.750000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_CORE_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.300000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_CORE_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.300000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_CORE_COMPUTE_(PHOTON)_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.970000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_CORE_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.970000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_PRO_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.380000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_PRO_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.380000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_PRO_COMPUTE_(PHOTON)_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.240000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_DLT_PRO_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.240000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_GEMINI_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2019-03-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.300000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.300000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_COMPUTE_(PHOTON)_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.970000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.970000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_LIGHT_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.220000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.590000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.470000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.470000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.470000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.470000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.540000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.080000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.480000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-12-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.520000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.470000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.560000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.470000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.450000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.450000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.450000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.470000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.450000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.450000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_JOBS_SERVERLESS_COMPUTE_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.500000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.960000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.880000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.880000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.880000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.880000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.110000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.830000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.820000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.830000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.990000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.900000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.900000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.900000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_MALAYSIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.770000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.860000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.980000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.090000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.420000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.810000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.790000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.840000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.820000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_LAKEHOUSE_SERVERLESS_COMPUTE_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-11-10 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.840000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.110000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.110000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.960000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_MALAYSIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.820000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.717000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.930000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_C_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.960000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-12-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_SERVERLESS_GPU_COMPUTE_PROVISIONED_CAPACITY",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-11-19 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_SERVERLESS_GPU_COMPUTE_PROVISIONED_CAPACITY_C",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-09-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MODEL_TRAINING_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-12-18 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.650000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_MOONSHOT_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-08-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_OPENAI_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2025-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_RESERVED_PROVISIONED_THROUGHPUT",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-12 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.096000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.088000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.088000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.088000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.088000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.091000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.112000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.078000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.078000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.078000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.084000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.082000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.084000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.074000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.099000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.090000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.170000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-11-15 08:00:00",
+      "price_end_time": null,
+      "price_usd": "0.090000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.090000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.086000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.088000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.088000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.112000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.078000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.078000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.084000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.074000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.081000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.079000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.084000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_LAUNCH_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.082000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-11-06 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.077000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.092000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-12-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.100000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.093000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2023-11-15 08:00:00",
+      "price_end_time": null,
+      "price_usd": "0.074000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.092000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.086000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.081000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.085000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.079000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.084000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.082000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.880000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.090000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.790000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.790000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-08-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-08-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.770000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.880000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.880000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.770000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.000000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-11-06 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.770000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-12-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.860000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-08-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.910000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.090000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-12-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.420000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-08-09 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.950000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SERVERLESS_SQL_COMPUTE_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-09-23 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.700000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.220000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.720000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.620000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.620000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.720000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.720000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.720000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.720000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.610000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.690000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-06-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "1.980000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.780000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.610000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.720000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.720000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.850000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.960000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.740000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_SQL_PRO_COMPUTE_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_THINKING_MACHINES_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-08-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_TYPESAFE_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PREMIUM_ZHIPU_MODEL_SERVING",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2026-08-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_CONNECTIVITY_ENDPOINT",
+      "cloud": "AZURE",
+      "usage_unit": "HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2024-08-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.010000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_CONNECTIVITY_INBOUND_DATA_PROCESSED",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.010000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_CONNECTIVITY_OUTBOUND_DATA_PROCESSED",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.010000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_DATA_PROCESSED",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.015000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_ASIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.138000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_ASIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.125000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_AUSTRALIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.125000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_AUSTRALIA_CENTRAL_2",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.125000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_AUSTRALIA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.125000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_AUSTRALIA_SOUTHEAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.130000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_BRAZIL_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.159000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_CANADA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.111000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_CANADA_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.111000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_EU_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.111000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_EU_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_FRANCE_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.117000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_GERMANY_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_INDIA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.105000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_INDIA_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.141000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_INDIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.128000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_IN_WEST_JIO",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.105000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_JAPAN_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.129000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_JAPAN_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.129000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_KOREA_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.123000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_MALAYSIA_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.113000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_MEXICO_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.110000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_NORWAY_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.132000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_QATAR_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.123000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_SOUTH_AFRICA_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.132000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_SWEDEN_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.106000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_SWITZERLAND_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.132000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_SWITZERLAND_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.171000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_UAE_NORTH",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.123000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_UK_SOUTH",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.116000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_UK_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.121000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.113000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_EAST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.100000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_EAST_2",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.100000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_NORTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.100000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_SOUTH_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_WEST",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.117000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_WEST_2",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.100000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_WEST_3",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.100000000000000000"
+    },
+    {
+      "sku_name": "PRIVATE_NETWORK_GATEWAY_ENDPOINT_US_WEST_CENTRAL",
+      "cloud": "AZURE",
+      "usage_unit": "GBPS_HOUR",
+      "currency_code": "USD",
+      "price_start_time": "2026-10-14 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.120000000000000000"
+    },
+    {
+      "sku_name": "PUBLIC_CONNECTIVITY_DATA_PROCESSED",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.045000000000000000"
+    },
+    {
+      "sku_name": "PUBLIC_CONNECTIVITY_DATA_PROCESSED_US_GOV",
+      "cloud": "AZURE",
+      "usage_unit": "GB",
+      "currency_code": "USD",
+      "price_start_time": "2025-04-30 23:59:59",
+      "price_end_time": null,
+      "price_usd": "0.056200000000000000"
+    },
+    {
+      "sku_name": "STANDARD_ALL_PURPOSE_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.400000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_ALL_PURPOSE_COMPUTE_(DLT)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.400000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_ALL_PURPOSE_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.400000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_DLT_ADVANCED_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.540000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_DLT_ADVANCED_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.540000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_DLT_CORE_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.300000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_DLT_CORE_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.300000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_DLT_PRO_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.380000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_DLT_PRO_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.380000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_JOBS_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2019-03-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.150000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_JOBS_COMPUTE_(PHOTON)",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2021-05-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.150000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_JOBS_LIGHT_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.070000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_SERVERLESS_SQL_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2024-02-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.550000000000000000"
+    },
+    {
+      "sku_name": "STANDARD_SQL_COMPUTE",
+      "cloud": "AZURE",
+      "usage_unit": "DBU",
+      "currency_code": "USD",
+      "price_start_time": "2013-01-01 00:00:00",
+      "price_end_time": null,
+      "price_usd": "0.220000000000000000"
+    }
+  ]
+}

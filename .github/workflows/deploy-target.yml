@@ -1,0 +1,78 @@
+name: Deploy and verify a paused target
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy and verify ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: ${{ inputs.target == 'prod' && 'production' || 'test' }}
+    env:
+      TARGET: ${{ inputs.target }}
+      DATABRICKS_HOST: https://adb-7405611654917779.19.azuredatabricks.net
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_TOKEN_AUDIENCE: 282eb7be-b7b0-4dd9-95d4-5b84a9aa73df
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release commit and preserve the bundle branch
+        shell: bash
+        run: |
+          test "$TARGET" = test || test "$TARGET" = prod
+          release_commit=$(git rev-parse "$GITHUB_SHA^{commit}")
+          test "$(git rev-parse HEAD)" = "$release_commit"
+          git merge-base --is-ancestor "$release_commit" refs/remotes/origin/newupdated.feature
+          git switch -C newupdated.feature "$release_commit"
+          test -n "$DATABRICKS_CLIENT_ID"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python resources/prepare_bundle.py
+      - name: Install the pinned Databricks CLI
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 'https://github.com/databricks/cli/releases/download/v1.32.0/databricks_cli_1.32.0_linux_amd64.zip' -o /tmp/databricks-cli.zip
+          unzip -q /tmp/databricks-cli.zip -d /tmp/databricks-cli
+          echo "/tmp/databricks-cli" >> "$GITHUB_PATH"
+          mkdir -p reports
+      - run: databricks bundle validate -t "$TARGET"
+      - name: Plan an update of the existing deployment
+        shell: bash
+        run: |
+          databricks bundle plan -t "$TARGET" -o json > reports/deployment-plan.json
+          python resources/check_deployment.py "$TARGET" --plan reports/deployment-plan.json
+      - run: databricks bundle deploy -t "$TARGET" --plan reports/deployment-plan.json --auto-approve
+      - name: Smoke-check the catalog and deployed permissions
+        shell: bash
+        run: |
+          set -o pipefail
+          python resources/check_deployment.py "$TARGET" | tee reports/deployment-smoke.log
+      - name: Execute the master once
+        shell: bash
+        run: |
+          set -o pipefail
+          databricks bundle run -t "$TARGET" maven_refresh 2>&1 | tee reports/verification-run.log
+      - name: Record successful monitoring evidence
+        run: python resources/finalize_run.py --target "$TARGET" --run-log reports/verification-run.log
+      - name: Record the deployed commit
+        if: always()
+        shell: bash
+        run: git rev-parse HEAD > reports/release-commit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bundle-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/

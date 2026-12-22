@@ -154,7 +154,7 @@ def calculate_pos_line_measures(df: DataFrame) -> DataFrame:
 
 def calculate_capped_order_discount(df: DataFrame) -> DataFrame:
     """Computes flat + percentage promo discount capped at gross_order_value so net_order_value >= 0."""
-    gross_col = F.col("h.gross_order_value").cast("decimal(18,2)")
+    gross_col = F.coalesce(F.col("h.gross_order_value"), F.lit(0)).cast("decimal(18,2)")
     calc_disc = F.least(
         gross_col,
         F.greatest(
