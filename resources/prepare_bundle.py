@@ -15,8 +15,8 @@ REVIEWED_HASHES = {
     "dashboard/02_Customers_and_Products.lvdash.json": "0edf2d4ac20ebe484ce56b6d5f3ed4a60e069c57bbb1da2edc235ac48431503a",
     "dashboard/03_Real_Time_Orders.lvdash.json": "ec955e2ae0d07b759a71f8bbf14bc09539e775177c41e3ca4e9359206def8263",
     "dashboard/05_Data_Quality.lvdash.json": "9ae54a3afae1aef6535bc1e465b59ea53a7f1358a61410a8d2ae6dc88b08d4c0",
-    "dashboard/06_Platform_Operations.lvdash.json": "1e62936b878e53e15062ccf599ed749045026fceea95a6c689f4eecdda841117",
-    "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "0d0f0c8bc14d1025dce179d02579d7d6b65a6aec917aedef8ce3329310293989",
+    "dashboard/06_Platform_Operations.lvdash.json": "ccae0cdee2c0cec1a02d786c0cbf56cff50fd468fae8769f09dfe433a2b3b131",
+    "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "f36d53015a501730a2adfaf118f164674d751b372ff1e27c3a2516374598d5c6",
     "governance/01_UC_Governance_Admin_Setup.py": "59e6c3f07b19467ee5cfc2754f17e79b5715a2c129fc12fcc505d98e11d772dc",
     "governance/02_UC_Governance_Examiner_Persona_Demo.py": "dfef7fc589fb8550dee86353e86b5a80488789d0079cfaf4032ba3f47a98ece2",
     "src/gold/01_gold_dimensions.ipynb": "6472567c18f7e2be3401cc418563895f35f9ef8cf1551335841dad81e2c48b2e",
@@ -105,16 +105,17 @@ def bind(value, replacements=None):
     return value
 
 
-def bind_monitoring_dashboard(dashboard, *, live_kafka):
+def bind_monitoring_dashboard(dashboard):
     """The workspace export spans Maven environments; each bundle sees its own logs."""
     bound = bind(dashboard, MONITORING_BINDINGS)
 
     def target_event_sources(match):
         branches = match[2].split("\n  UNION ALL\n")
-        if len(branches) != 4 or "${var.pipeline_event_log_name}" not in branches[0]:
+        if len(branches) != 3 or "${var.pipeline_event_log_name}" not in branches[0]:
             raise ValueError("Unexpected event log sources in the monitoring dashboard")
-        sources = branches[:2] if live_kafka else branches[:1]
-        return match[1] + "\n  UNION ALL\n".join(sources) + match[3]
+        # The paused streaming pipeline creates its own event log only after it runs,
+        # so the dashboard must not depend on that table.
+        return match[1] + branches[0] + match[3]
 
     for dataset in bound["datasets"]:
         if "queryLines" in dataset:
@@ -167,10 +168,7 @@ def main():
             dashboard["datasets"].remove(kafka_dataset)
             dashboard["pages"].remove(kafka_page)
         if key == "platform_operations":
-            dev[key] = {"serialized_dashboard": json.dumps(
-                bind_monitoring_dashboard(dashboard, live_kafka=True), ensure_ascii=False
-            )}
-            dashboard = bind_monitoring_dashboard(dashboard, live_kafka=False)
+            dashboard = bind_monitoring_dashboard(dashboard)
         else:
             dashboard = bind(dashboard, dashboard_bindings.get(key))
         serialized = json.dumps(dashboard, ensure_ascii=False)

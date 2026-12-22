@@ -173,11 +173,6 @@
         "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
         "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
         "         get(error.exceptions,0).class_name AS exception_class\n",
-        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
-        "  UNION ALL\n",
-        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
-        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
-        "         get(error.exceptions,0).class_name AS exception_class\n",
         "  FROM maven_test.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
         "  UNION ALL\n",
         "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
@@ -269,11 +264,6 @@
         "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
         "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
         "         get(error.exceptions,0).class_name AS exception_class\n",
-        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
-        "  UNION ALL\n",
-        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
-        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
-        "         get(error.exceptions,0).class_name AS exception_class\n",
         "  FROM maven_test.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
         "  UNION ALL\n",
         "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
@@ -337,11 +327,6 @@
         "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
         "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
         "         get(error.exceptions,0).class_name AS exception_class\n",
-        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
-        "  UNION ALL\n",
-        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
-        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
-        "         get(error.exceptions,0).class_name AS exception_class\n",
         "  FROM maven_test.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
         "  UNION ALL\n",
         "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
@@ -392,11 +377,6 @@
         "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
         "         get(error.exceptions,0).class_name AS exception_class\n",
         "  FROM maven_dev.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
-        "  UNION ALL\n",
-        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
-        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
-        "         get(error.exceptions,0).class_name AS exception_class\n",
-        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
         "  UNION ALL\n",
         "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
         "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
@@ -738,8 +718,8 @@
                   "datasetName": "d8_job_runs",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`failed_run`),0)"
+                      "name": "sum(failed_run)",
+                      "expression": "SUM(`failed_run`)"
                     }
                   ],
                   "disaggregated": false
@@ -758,7 +738,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(failed_run)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -906,8 +886,8 @@
                   "datasetName": "d8_job_runs",
                   "fields": [
                     {
-                      "name": "completion",
-                      "expression": "COALESCE(MAX(`successful_run_at`), 'No success in selection')"
+                      "name": "max(successful_run_at)",
+                      "expression": "MAX(`successful_run_at`)"
                     }
                   ],
                   "disaggregated": false
@@ -915,8 +895,8 @@
               }
             ],
             "spec": {
-              "version": 1,
-              "widgetType": "table",
+              "version": 2,
+              "widgetType": "counter",
               "data": {
                 "queryName": "main_query"
               },
@@ -925,26 +905,11 @@
                 "showTitle": true
               },
               "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "completion",
-                    "displayName": "Completed",
-                    "title": "Completed",
-                    "order": 0,
-                    "visible": true,
-                    "type": "string",
-                    "displayAs": "string",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  }
-                ]
-              },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "itemsPerPage": 1
+                "value": {
+                  "fieldName": "max(successful_run_at)",
+                  "rowNumber": 0
+                }
+              }
             },
             "specExtensions": {
               "widgetBackgroundColor": {
@@ -970,8 +935,8 @@
                   "datasetName": "d8_job_runs",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`failed_task_attempts`),0)"
+                      "name": "sum(failed_task_attempts)",
+                      "expression": "SUM(`failed_task_attempts`)"
                     }
                   ],
                   "disaggregated": false
@@ -990,7 +955,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(failed_task_attempts)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -1026,8 +991,8 @@
                   "datasetName": "d8_job_runs",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`retry_run`),0)"
+                      "name": "sum(retry_run)",
+                      "expression": "SUM(`retry_run`)"
                     }
                   ],
                   "disaggregated": false
@@ -1046,7 +1011,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(retry_run)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -1747,8 +1712,8 @@
                   "datasetName": "d9_pipeline_updates",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`failed_update`),0)"
+                      "name": "sum(failed_update)",
+                      "expression": "SUM(`failed_update`)"
                     }
                   ],
                   "disaggregated": false
@@ -1767,7 +1732,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(failed_update)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -1859,8 +1824,8 @@
                   "datasetName": "d9_pipeline_updates",
                   "fields": [
                     {
-                      "name": "completion",
-                      "expression": "COALESCE(MAX(`successful_update_at`), 'No success in selection')"
+                      "name": "max(successful_update_at)",
+                      "expression": "MAX(`successful_update_at`)"
                     }
                   ],
                   "disaggregated": false
@@ -1868,8 +1833,8 @@
               }
             ],
             "spec": {
-              "version": 1,
-              "widgetType": "table",
+              "version": 2,
+              "widgetType": "counter",
               "data": {
                 "queryName": "main_query"
               },
@@ -1878,26 +1843,11 @@
                 "showTitle": true
               },
               "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "completion",
-                    "displayName": "Completed",
-                    "title": "Completed",
-                    "order": 0,
-                    "visible": true,
-                    "type": "string",
-                    "displayAs": "string",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ]
-                  }
-                ]
-              },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "itemsPerPage": 1
+                "value": {
+                  "fieldName": "max(successful_update_at)",
+                  "rowNumber": 0
+                }
+              }
             },
             "specExtensions": {
               "widgetBackgroundColor": {
