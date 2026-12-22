@@ -67,7 +67,10 @@
         "  LEFT JOIN pipeline_names p ON ch.resource_type='Pipeline' AND ch.resource_id=p.pipeline_id\n",
         ")\n",
         "\n",
-        "SELECT billing_day,max(reported_day) AS reported_day,cost_scope,resource_type,resource_id,\n",
+        "SELECT billing_day,date_format(billing_day,'yyyy-MM-dd') AS billed_date,max(reported_day) AS reported_day,\n",
+        "       nullif(resource_id,'Unattributed') AS attributed_resource,\n",
+        "       CAST(CASE WHEN cost_scope='Project' THEN coalesce(SUM(list_usd),0) ELSE 0 END AS DECIMAL(24,6)) AS project_usd,\n",
+        "       cost_scope,resource_type,resource_id,\n",
         "       resource_name,execution_id,product,owner_tag,sku,unit,compute_type,\n",
         "       concat(resource_name,' · ',resource_type) AS workload,\n",
         "       CAST(SUM(dbus) AS DECIMAL(24,6)) AS dbus,\n",
@@ -142,6 +145,7 @@
         "  SELECT *, 5 AS budget_usd FROM daily\n",
         ")\n",
         "SELECT *,\n",
+        "       date_format(billing_day,'yyyy-MM-dd') AS billed_date,\n",
         "       int(coalesce(priced_usd > budget_usd,false)) AS above_budget,\n",
         "       CASE WHEN priced_usd IS NULL THEN 'No price match'\n",
         "            WHEN priced_usd > budget_usd THEN 'Above threshold'\n",
@@ -320,6 +324,8 @@
         "  WHERE l.result_state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR','SUCCEEDED','COMPLETED','SUCCESS','CANCELED','CANCELLED','SKIPPED')\n",
         ")\n",
         "SELECT *,to_date(ended_at) AS activity_day,\n",
+        "       int(resource_type='Job' AND upper(result_state) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')) AS failed_job_run,\n",
+        "       int(resource_type='Pipeline' AND upper(result_state) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')) AS failed_pipeline_update,\n",
         "       date_format(ended_at,'yyyy-MM-dd HH:mm') AS completed_at,\n",
         "       substring_index(resource_name,'] ',-1) AS workload,\n",
         "       CASE WHEN upper(result_state) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR') THEN 'Failed'\n",
@@ -429,8 +435,8 @@
                   "datasetName": "usage",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope`='Project' THEN `priced_usd` END),0)"
+                      "name": "sum(project_usd)",
+                      "expression": "SUM(`project_usd`)"
                     }
                   ],
                   "disaggregated": false
@@ -449,7 +455,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(project_usd)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -486,8 +492,8 @@
                   "datasetName": "usage",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`dbus`),0)"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     }
                   ],
                   "disaggregated": false
@@ -506,7 +512,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(dbus)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -542,8 +548,8 @@
                   "datasetName": "budget_daily",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(MAX(`priced_usd`),0)"
+                      "name": "max(priced_usd)",
+                      "expression": "MAX(`priced_usd`)"
                     }
                   ],
                   "disaggregated": false
@@ -562,7 +568,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "max(priced_usd)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -599,8 +605,8 @@
                   "datasetName": "executions",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`failed_last_day`),0)"
+                      "name": "sum(failed_last_day)",
+                      "expression": "SUM(`failed_last_day`)"
                     }
                   ],
                   "disaggregated": false
@@ -619,7 +625,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(failed_last_day)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -1562,8 +1568,8 @@
                   "datasetName": "usage",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`priced_usd`),0)"
+                      "name": "sum(priced_usd)",
+                      "expression": "SUM(`priced_usd`)"
                     }
                   ],
                   "disaggregated": false
@@ -1582,7 +1588,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(priced_usd)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -1619,8 +1625,8 @@
                   "datasetName": "usage",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`dbus`),0)"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     }
                   ],
                   "disaggregated": false
@@ -1639,7 +1645,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(dbus)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -1675,8 +1681,8 @@
                   "datasetName": "usage",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COUNT(DISTINCT CASE WHEN `resource_id` <> 'Unattributed' THEN `resource_id` END)"
+                      "name": "countdistinct(attributed_resource)",
+                      "expression": "COUNT(DISTINCT `attributed_resource`)"
                     }
                   ],
                   "disaggregated": false
@@ -1695,7 +1701,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "countdistinct(attributed_resource)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -1731,8 +1737,8 @@
                   "datasetName": "usage",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`unpriced`),0)"
+                      "name": "sum(unpriced)",
+                      "expression": "SUM(`unpriced`)"
                     }
                   ],
                   "disaggregated": false
@@ -1751,7 +1757,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(unpriced)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -1998,27 +2004,27 @@
                       "expression": "`owner_tag`"
                     },
                     {
-                      "name": "usd",
-                      "expression": "COALESCE(SUM(`priced_usd`),0)"
+                      "name": "sum(priced_usd)",
+                      "expression": "SUM(`priced_usd`)"
                     },
                     {
-                      "name": "total_dbus",
-                      "expression": "COALESCE(SUM(`dbus`),0)"
+                      "name": "sum(dbus)",
+                      "expression": "SUM(`dbus`)"
                     },
                     {
-                      "name": "amount_unpriced",
-                      "expression": "COALESCE(SUM(`unpriced`),0)"
+                      "name": "sum(unpriced)",
+                      "expression": "SUM(`unpriced`)"
                     },
                     {
-                      "name": "latest_billed",
-                      "expression": "DATE_FORMAT(MAX(`billing_day`),'yyyy-MM-dd')"
+                      "name": "max(billed_date)",
+                      "expression": "MAX(`billed_date`)"
                     }
                   ],
                   "disaggregated": false,
                   "orders": [
                     {
                       "direction": "DESC",
-                      "expression": "COALESCE(SUM(`priced_usd`),0)"
+                      "expression": "SUM(`priced_usd`)"
                     },
                     {
                       "direction": "ASC",
@@ -2029,7 +2035,7 @@
               }
             ],
             "spec": {
-              "version": 1,
+              "version": 2,
               "widgetType": "table",
               "data": {
                 "queryName": "main_query"
@@ -2042,112 +2048,57 @@
                 "columns": [
                   {
                     "fieldName": "workload",
-                    "displayName": "Resource",
-                    "title": "Resource",
-                    "order": 0,
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "displayName": "Resource"
                   },
                   {
                     "fieldName": "cost_scope",
-                    "displayName": "Scope",
-                    "title": "Scope",
-                    "order": 1,
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "displayName": "Scope"
                   },
                   {
                     "fieldName": "owner_tag",
-                    "displayName": "Owner tag",
-                    "title": "Owner tag",
-                    "order": 2,
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "displayName": "Owner tag"
                   },
                   {
-                    "fieldName": "usd",
+                    "fieldName": "sum(priced_usd)",
                     "displayName": "List cost",
-                    "title": "List cost",
-                    "order": 3,
-                    "type": "float",
-                    "displayAs": "number",
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false,
-                    "numberFormat": "$0,0.00"
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
                   },
                   {
-                    "fieldName": "total_dbus",
+                    "fieldName": "sum(dbus)",
                     "displayName": "DBUs",
-                    "title": "DBUs",
-                    "order": 4,
-                    "type": "float",
-                    "displayAs": "number",
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false,
-                    "numberFormat": "0,0.0"
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
                   },
                   {
-                    "fieldName": "amount_unpriced",
+                    "fieldName": "sum(unpriced)",
                     "displayName": "Unpriced",
-                    "title": "Unpriced",
-                    "order": 5,
-                    "type": "integer",
-                    "displayAs": "number",
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false,
-                    "numberFormat": "0,0"
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      }
+                    }
                   },
                   {
-                    "fieldName": "latest_billed",
-                    "displayName": "Last billed",
-                    "title": "Last billed",
-                    "order": 6,
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "fieldName": "max(billed_date)",
+                    "displayName": "Last billed"
                   }
                 ]
               },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "itemsPerPage": 10,
-              "withRowNumber": false
+              "rowsPerPage": 10
             }
           },
           "position": {
@@ -2168,7 +2119,7 @@
                   "fields": [
                     {
                       "name": "billed_date",
-                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                      "expression": "`billed_date`"
                     },
                     {
                       "name": "workload",
@@ -2211,7 +2162,7 @@
                     },
                     {
                       "direction": "DESC",
-                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                      "expression": "`billed_date`"
                     }
                   ]
                 }
@@ -2625,8 +2576,8 @@
                   "datasetName": "executions",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COUNT_IF(`resource_type`='Job' AND `outcome`='Failed')"
+                      "name": "sum(failed_job_run)",
+                      "expression": "SUM(`failed_job_run`)"
                     }
                   ],
                   "disaggregated": false
@@ -2645,7 +2596,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(failed_job_run)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -2681,8 +2632,8 @@
                   "datasetName": "executions",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COUNT_IF(`resource_type`='Pipeline' AND `outcome`='Failed')"
+                      "name": "sum(failed_pipeline_update)",
+                      "expression": "SUM(`failed_pipeline_update`)"
                     }
                   ],
                   "disaggregated": false
@@ -2701,7 +2652,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(failed_pipeline_update)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -2793,8 +2744,8 @@
                   "datasetName": "freshness",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`needs_review`),0)"
+                      "name": "sum(needs_review)",
+                      "expression": "SUM(`needs_review`)"
                     }
                   ],
                   "disaggregated": false
@@ -2813,7 +2764,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(needs_review)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -2932,8 +2883,8 @@
                       "expression": "`workload`"
                     },
                     {
-                      "name": "Failures",
-                      "expression": "COALESCE(SUM(`failed`),0)"
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
                     },
                     {
                       "name": "Type",
@@ -2944,7 +2895,7 @@
                   "orders": [
                     {
                       "direction": "DESC",
-                      "expression": "COALESCE(SUM(`failed`),0)"
+                      "expression": "SUM(`failed`)"
                     }
                   ]
                 }
@@ -2971,7 +2922,7 @@
                   }
                 },
                 "x": {
-                  "fieldName": "Failures",
+                  "fieldName": "sum(failed)",
                   "scale": {
                     "type": "quantitative"
                   }
@@ -3754,8 +3705,8 @@
                   "datasetName": "budget_daily",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`above_budget`),0)"
+                      "name": "sum(above_budget)",
+                      "expression": "SUM(`above_budget`)"
                     }
                   ],
                   "disaggregated": false
@@ -3774,7 +3725,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(above_budget)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -3810,8 +3761,8 @@
                   "datasetName": "budget_daily",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`excess_usd`),0)"
+                      "name": "sum(excess_usd)",
+                      "expression": "SUM(`excess_usd`)"
                     }
                   ],
                   "disaggregated": false
@@ -3830,7 +3781,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(excess_usd)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -3867,8 +3818,8 @@
                   "datasetName": "budget_daily",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`unpriced`),0)"
+                      "name": "sum(unpriced)",
+                      "expression": "SUM(`unpriced`)"
                     }
                   ],
                   "disaggregated": false
@@ -3887,7 +3838,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(unpriced)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -4278,8 +4229,8 @@
                   "datasetName": "budget_daily",
                   "fields": [
                     {
-                      "name": "day",
-                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                      "name": "billed_date",
+                      "expression": "`billed_date`"
                     },
                     {
                       "name": "cost_scope",
@@ -4310,7 +4261,7 @@
                   "orders": [
                     {
                       "direction": "DESC",
-                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                      "expression": "`billed_date`"
                     },
                     {
                       "direction": "ASC",
@@ -4333,7 +4284,7 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "day",
+                    "fieldName": "billed_date",
                     "displayName": "Billing date",
                     "title": "Billing date",
                     "order": 0,
