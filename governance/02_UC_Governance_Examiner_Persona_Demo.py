@@ -3,36 +3,6 @@
 # [tool.databricks.environment]
 # environment_version = "6"
 # ///
-# MAGIC %md
-# MAGIC # Notebook 2: Live Examiner Persona Verification Suite (Run As Any Persona)
-# MAGIC **Run As:** Any synthetic test persona in an Incognito window (`Lakshay`, `Latika`, `Kriti`, `Harshit`, `Hardik`, `Riddhi`, or `engineer@...`), or any Admin (`Sneha`, `Anuj`, `Dhruv`, `Ansh`).
-# MAGIC
-# MAGIC | Persona Login | Account Group | Expected Live Output Across Checks 1–7 |
-# MAGIC | :--- | :--- | :--- |
-# MAGIC | **Sneha / Anuj / Dhruv / Ansh** | `maven_admins` | Full access · Cleartext PII · All Regions + Profit **VISIBLE** · `maven_prod` Write **ALLOWED** |
-# MAGIC | **Synthetic Engineer** (`engineer@...`) | `maven_engineers` | Silver **ALLOWED** · PII **`MASKED` (`NULL` on `-1`)** · All Regions + Profit **VISIBLE** · `maven_prod` Write **BLOCKED** |
-# MAGIC | **Kriti** (`kriti@...`) | `maven_pii` | Silver **BLOCKED** · PII **CLEARTEXT (`Libby`, `NULL` on `-1`)** · `fact_sales` **BLOCKED** · Quarantine **BLOCKED** |
-# MAGIC | **Lakshay** (`lakshay@...`) | `maven_region_south_west` | Silver **BLOCKED** · PII **`MASKED`** · **`South West` ONLY + `NULL` Profit/Margin** · Quarantine **BLOCKED** |
-# MAGIC | **Latika** (`latika@...`) | `maven_region_mexico` | Silver **BLOCKED** · PII **`MASKED`** · **`Mexico*` ONLY + `NULL` Profit/Margin** · Quarantine **BLOCKED** |
-# MAGIC | **Harshit** (`harshit@...`) | `maven_analysts` | Silver **BLOCKED** · PII **`MASKED`** · Raw `fact_sales` **BLOCKED** · `v_approved_sales_units` **ALLOWED** |
-# MAGIC | **Hardik** (`hardik@...`) | `maven_executives` | Silver **BLOCKED** · PII **`MASKED`** · **All Regions + Unmasked Profit/Margin** · Quarantine **BLOCKED** |
-# MAGIC | **Riddhi** (`riddhi@...`) | *(Unassigned)* | `fact_sales` succeeds with **0 ROWS RETURNED (Default-Deny RLS)** |
-
-# COMMAND ----------
-
-# Databricks notebook source
-# MAGIC %md
-# MAGIC ### Live Persona, RLS (`sales_region` + `country`), CLS Masking & Audit Verification
-# MAGIC Run interactively as **Lavanya (Canada Manager)**, **Second Regional Manager (Mexico / North West / USA)**, **Analyst**, **PII Reader**, **Engineer**, or **Unassigned User** to capture live persona evidence (Reqs M70, M72, M149–M152).
-
-# COMMAND ----------
-
-VALID_CATALOGS = ["maven_dev", "maven_test", "maven_prod"]
-dbutils.widgets.dropdown("catalog", "maven_dev", VALID_CATALOGS)
-raw_cat = dbutils.widgets.get("catalog").strip()
-CATALOG = raw_cat if raw_cat in VALID_CATALOGS else "maven_dev"
-
-# 1. Inspect Active Session Identity & Group Memberships (Flags Accidental Admin/Exec Overlaps)
 GROUPS_TO_CHECK = [
     "maven_admins", "maven_executives", "maven_engineers", "maven_analysts", "maven_pii_readers",
     "maven_region_canada", "region_canada", "maven_canada", "maven_region_canada_west",
@@ -60,9 +30,6 @@ if bypass_overlap and any("region" in g or g in ("maven_canada", "maven_mexico",
         f"[WARNING] User belongs to BOTH a regional group AND global bypass group {sorted(bypass_overlap)}! "
         "Remove this user from maven_admins/maven_executives/maven_engineers in Account Console so RLS restricts them."
     )
-
-# COMMAND ----------
-
 # 2. Negative Access Test: Bronze & Silver Must Be DENIED for Analysts, PII Readers & Regional Managers
 for restricted_tbl in [f"{CATALOG}.bronze.mongo_customers", f"{CATALOG}.silver.customers_scd2"]:
     try:
@@ -70,9 +37,6 @@ for restricted_tbl in [f"{CATALOG}.bronze.mongo_customers", f"{CATALOG}.silver.c
         print(f"[ALLOWED] {restricted_tbl} -> {cnt:,} rows (expected ONLY for Admins / Engineers)")
     except Exception as e:
         print(f"[DENIED AS EXPECTED] {restricted_tbl} -> {str(e).splitlines()[0]}")
-
-# COMMAND ----------
-
 # 3. Verify sales_region RLS (Store / Sales Tables)
 print("=== Distinct sales_region visible in gold.agg_revenue_region_month ===")
 display(spark.sql(f"""
@@ -90,9 +54,6 @@ display(spark.sql(f"""
     GROUP BY sales_region
     ORDER BY sales_region
 """))
-
-# COMMAND ----------
-
 # 4. Verify country RLS on Customer Loyalty & RFM Tables (Exact Visual From Lavanya's Dashboard)
 print("=== Distinct country visible in gold.agg_customer_loyalty & gold.agg_customer_rfm_segments ===")
 display(spark.sql(f"""
@@ -119,9 +80,6 @@ display(spark.sql(f"""
     ORDER BY l.customer_ltv DESC
     LIMIT 15
 """))
-
-# COMMAND ----------
-
 # 5. Verify PII Dynamic Column Masking & NULL Preservation on gold.dim_customer (Req M149)
 display(spark.sql(f"""
     SELECT
@@ -139,9 +97,6 @@ display(spark.sql(f"""
     ORDER BY CASE WHEN customer_sk = -1 THEN 0 ELSE 1 END, customer_id
     LIMIT 12
 """))
-
-# COMMAND ----------
-
 # 6. Admin Policy Metadata & Audit Log Evidence (Reqs M72, M146, M152 — Run as Admin)
 try:
     display(spark.sql(f"""
