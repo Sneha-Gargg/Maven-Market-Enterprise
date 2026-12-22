@@ -1,0 +1,4775 @@
+{
+  "datasets": [
+    {
+      "name": "usage",
+      "displayName": "Billed resources and executions",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         'dev' AS target_environment, '88267ce6d68e6365' AS warehouse_id\n",
+        "), charges AS (\n",
+        "  SELECT u.usage_date AS billing_day, u.ingestion_date AS reported_day,\n",
+        "         CASE WHEN u.usage_metadata.warehouse_id = c.warehouse_id THEN 'Shared warehouse'\n",
+        "              ELSE 'Project' END AS cost_scope,\n",
+        "         CASE WHEN u.usage_metadata.warehouse_id IS NOT NULL THEN 'Warehouse'\n",
+        "              WHEN u.usage_metadata.dlt_pipeline_id IS NOT NULL THEN 'Pipeline'\n",
+        "              WHEN u.usage_metadata.job_id IS NOT NULL THEN 'Job'\n",
+        "              WHEN u.usage_metadata.cluster_id IS NOT NULL THEN 'Cluster'\n",
+        "              ELSE 'Other' END AS resource_type,\n",
+        "         coalesce(u.usage_metadata.warehouse_id, u.usage_metadata.dlt_pipeline_id,\n",
+        "                  u.usage_metadata.job_id, u.usage_metadata.cluster_id, 'Unattributed') AS resource_id,\n",
+        "         coalesce(u.usage_metadata.dlt_update_id, u.usage_metadata.job_run_id,\n",
+        "                  'Not recorded') AS execution_id,\n",
+        "         coalesce(u.billing_origin_product, 'Other') AS product,\n",
+        "         nullif(trim(u.usage_metadata.job_name), '') AS billing_job_name,\n",
+        "         coalesce(u.custom_tags['owner'], 'Untagged') AS owner_tag,\n",
+        "         u.sku_name AS sku, u.usage_unit AS unit,\n",
+        "         CASE WHEN u.product_features.is_serverless THEN 'Serverless'\n",
+        "              WHEN u.product_features.is_serverless = false THEN 'Classic'\n",
+        "              ELSE 'Other or unknown' END AS compute_type,\n",
+        "         CASE WHEN u.usage_unit = 'DBU' THEN u.usage_quantity ELSE 0 END AS dbus,\n",
+        "         u.usage_quantity * p.price_usd AS list_usd,\n",
+        "         CASE WHEN p.price_usd IS NULL THEN 1 ELSE 0 END AS unpriced\n",
+        "  FROM system.billing_by_principal.usage u\n",
+        "  CROSS JOIN config c\n",
+        "  LEFT JOIN maven_dev.ops.dabs_list_price_snapshot p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND p.currency_code = 'USD' AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "  WHERE u.workspace_id = c.workspace_id\n",
+        "    AND u.usage_date BETWEEN date_sub(current_date(), 29) AND current_date()\n",
+        "    AND CASE WHEN u.usage_metadata.warehouse_id = c.warehouse_id THEN c.target_environment = 'dev'\n",
+        "             ELSE u.custom_tags['project'] = c.project_tag\n",
+        "              AND u.custom_tags['environment'] = c.target_environment END\n",
+        "  QUALIFY row_number() OVER (PARTITION BY u.record_id\n",
+        "      ORDER BY p.price_start_time DESC NULLS LAST, p.price_end_time DESC NULLS FIRST,\n",
+        "               p.price_usd DESC NULLS LAST) = 1\n",
+        ") , job_names AS (\n",
+        "  SELECT job_id, name\n",
+        "  FROM system.lakeflow_by_principal.jobs j CROSS JOIN config c\n",
+        "  WHERE j.workspace_id=c.workspace_id\n",
+        "  QUALIFY row_number() OVER (PARTITION BY job_id ORDER BY change_time DESC)=1\n",
+        "), pipeline_names AS (\n",
+        "  SELECT pipeline_id, name\n",
+        "  FROM system.lakeflow_by_principal.pipelines p CROSS JOIN config c\n",
+        "  WHERE p.workspace_id=c.workspace_id\n",
+        "  QUALIFY row_number() OVER (PARTITION BY pipeline_id ORDER BY change_time DESC)=1\n",
+        "), labeled AS (\n",
+        "  SELECT ch.*,\n",
+        "    CASE WHEN resource_id='88267ce6d68e6365' THEN 'Shared SQL warehouse'\n",
+        "         WHEN resource_id='186323462572210' THEN 'Master orchestrator'\n",
+        "         WHEN resource_id='8495d97b-046e-4893-a7b5-c451b7b46fe4' THEN 'Medallion pipeline'\n",
+        "         WHEN resource_id='Unattributed' THEN concat('Unattributed · ',product)\n",
+        "         ELSE coalesce(nullif(substring_index(coalesce(j.name,p.name,billing_job_name),'] ',-1),''),\n",
+        "                       concat(resource_type,' ',left(resource_id,12))) END AS resource_name\n",
+        "  FROM charges ch\n",
+        "  LEFT JOIN job_names j ON ch.resource_type='Job' AND ch.resource_id=j.job_id\n",
+        "  LEFT JOIN pipeline_names p ON ch.resource_type='Pipeline' AND ch.resource_id=p.pipeline_id\n",
+        ")\n",
+        "\n",
+        "SELECT billing_day,max(reported_day) AS reported_day,cost_scope,resource_type,resource_id,\n",
+        "       resource_name,execution_id,product,owner_tag,sku,unit,compute_type,\n",
+        "       concat(resource_name,' · ',resource_type) AS workload,\n",
+        "       CAST(SUM(dbus) AS DECIMAL(24,6)) AS dbus,\n",
+        "       CAST(SUM(list_usd) AS DECIMAL(24,6)) AS priced_usd,\n",
+        "       SUM(unpriced) AS unpriced,COUNT(*) AS billing_rows,\n",
+        "       CASE WHEN resource_type='Job' AND execution_id <> 'Not recorded'\n",
+        "              THEN concat('https://adb-7405611654917779.19.azuredatabricks.net/jobs/',resource_id,'/runs/',execution_id,'?o=7405611654917779')\n",
+        "            WHEN resource_type='Job' THEN concat('https://adb-7405611654917779.19.azuredatabricks.net/jobs/',resource_id,'?o=7405611654917779')\n",
+        "            WHEN resource_type='Pipeline' THEN concat('https://adb-7405611654917779.19.azuredatabricks.net/pipelines/',resource_id,'?o=7405611654917779')\n",
+        "            WHEN resource_type='Warehouse' THEN concat('https://adb-7405611654917779.19.azuredatabricks.net/sql/warehouses/',resource_id,'?o=7405611654917779')\n",
+        "       END AS workload_url\n",
+        "FROM labeled\n",
+        "GROUP BY billing_day,cost_scope,resource_type,resource_id,resource_name,execution_id,\n",
+        "         product,owner_tag,sku,unit,compute_type\n",
+        "ORDER BY billing_day DESC, priced_usd DESC NULLS LAST, resource_name\n"
+      ]
+    },
+    {
+      "name": "budget_daily",
+      "displayName": "Daily budget by scope",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         'dev' AS target_environment, '88267ce6d68e6365' AS warehouse_id\n",
+        "), charges AS (\n",
+        "  SELECT u.usage_date AS billing_day, u.ingestion_date AS reported_day,\n",
+        "         CASE WHEN u.usage_metadata.warehouse_id = c.warehouse_id THEN 'Shared warehouse'\n",
+        "              ELSE 'Project' END AS cost_scope,\n",
+        "         CASE WHEN u.usage_metadata.warehouse_id IS NOT NULL THEN 'Warehouse'\n",
+        "              WHEN u.usage_metadata.dlt_pipeline_id IS NOT NULL THEN 'Pipeline'\n",
+        "              WHEN u.usage_metadata.job_id IS NOT NULL THEN 'Job'\n",
+        "              WHEN u.usage_metadata.cluster_id IS NOT NULL THEN 'Cluster'\n",
+        "              ELSE 'Other' END AS resource_type,\n",
+        "         coalesce(u.usage_metadata.warehouse_id, u.usage_metadata.dlt_pipeline_id,\n",
+        "                  u.usage_metadata.job_id, u.usage_metadata.cluster_id, 'Unattributed') AS resource_id,\n",
+        "         coalesce(u.usage_metadata.dlt_update_id, u.usage_metadata.job_run_id,\n",
+        "                  'Not recorded') AS execution_id,\n",
+        "         coalesce(u.billing_origin_product, 'Other') AS product,\n",
+        "         nullif(trim(u.usage_metadata.job_name), '') AS billing_job_name,\n",
+        "         coalesce(u.custom_tags['owner'], 'Untagged') AS owner_tag,\n",
+        "         u.sku_name AS sku, u.usage_unit AS unit,\n",
+        "         CASE WHEN u.product_features.is_serverless THEN 'Serverless'\n",
+        "              WHEN u.product_features.is_serverless = false THEN 'Classic'\n",
+        "              ELSE 'Other or unknown' END AS compute_type,\n",
+        "         CASE WHEN u.usage_unit = 'DBU' THEN u.usage_quantity ELSE 0 END AS dbus,\n",
+        "         u.usage_quantity * p.price_usd AS list_usd,\n",
+        "         CASE WHEN p.price_usd IS NULL THEN 1 ELSE 0 END AS unpriced\n",
+        "  FROM system.billing_by_principal.usage u\n",
+        "  CROSS JOIN config c\n",
+        "  LEFT JOIN maven_dev.ops.dabs_list_price_snapshot p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND p.currency_code = 'USD' AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "  WHERE u.workspace_id = c.workspace_id\n",
+        "    AND u.usage_date BETWEEN date_sub(current_date(), 29) AND current_date()\n",
+        "    AND CASE WHEN u.usage_metadata.warehouse_id = c.warehouse_id THEN c.target_environment = 'dev'\n",
+        "             ELSE u.custom_tags['project'] = c.project_tag\n",
+        "              AND u.custom_tags['environment'] = c.target_environment END\n",
+        "  QUALIFY row_number() OVER (PARTITION BY u.record_id\n",
+        "      ORDER BY p.price_start_time DESC NULLS LAST, p.price_end_time DESC NULLS FIRST,\n",
+        "               p.price_usd DESC NULLS LAST) = 1\n",
+        ")\n",
+        "\n",
+        ", daily AS (\n",
+        "  SELECT billing_day,cost_scope,\n",
+        "         CAST(SUM(list_usd) AS DECIMAL(24,6)) AS priced_usd,\n",
+        "         CAST(SUM(dbus) AS DECIMAL(24,6)) AS dbus,\n",
+        "         SUM(unpriced) AS unpriced,COUNT(*) AS billing_rows,\n",
+        "         MAX(reported_day) AS latest_reported_day\n",
+        "  FROM charges GROUP BY billing_day,cost_scope\n",
+        "), measured AS (\n",
+        "  SELECT *, 5 AS budget_usd FROM daily\n",
+        ")\n",
+        "SELECT *,\n",
+        "       int(coalesce(priced_usd > budget_usd,false)) AS above_budget,\n",
+        "       CASE WHEN priced_usd IS NULL THEN 'No price match'\n",
+        "            WHEN priced_usd > budget_usd THEN 'Above threshold'\n",
+        "            WHEN unpriced > 0 THEN 'Partial pricing'\n",
+        "            ELSE 'Within threshold' END AS budget_status,\n",
+        "       CASE WHEN priced_usd IS NOT NULL THEN greatest(priced_usd-budget_usd,0) END AS excess_usd\n",
+        "FROM measured\n",
+        "ORDER BY billing_day DESC,cost_scope\n"
+      ]
+    },
+    {
+      "name": "cost_status",
+      "displayName": "Billing coverage and outlook",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         'dev' AS target_environment, '88267ce6d68e6365' AS warehouse_id\n",
+        "), daily_cost AS (\n",
+        "    WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         'dev' AS target_environment, '88267ce6d68e6365' AS warehouse_id\n",
+        "), charges AS (\n",
+        "  SELECT u.usage_date AS billing_day, u.ingestion_date AS reported_day,\n",
+        "         CASE WHEN u.usage_metadata.warehouse_id = c.warehouse_id THEN 'Shared warehouse'\n",
+        "              ELSE 'Project' END AS cost_scope,\n",
+        "         CASE WHEN u.usage_metadata.warehouse_id IS NOT NULL THEN 'Warehouse'\n",
+        "              WHEN u.usage_metadata.dlt_pipeline_id IS NOT NULL THEN 'Pipeline'\n",
+        "              WHEN u.usage_metadata.job_id IS NOT NULL THEN 'Job'\n",
+        "              WHEN u.usage_metadata.cluster_id IS NOT NULL THEN 'Cluster'\n",
+        "              ELSE 'Other' END AS resource_type,\n",
+        "         coalesce(u.usage_metadata.warehouse_id, u.usage_metadata.dlt_pipeline_id,\n",
+        "                  u.usage_metadata.job_id, u.usage_metadata.cluster_id, 'Unattributed') AS resource_id,\n",
+        "         coalesce(u.usage_metadata.dlt_update_id, u.usage_metadata.job_run_id,\n",
+        "                  'Not recorded') AS execution_id,\n",
+        "         coalesce(u.billing_origin_product, 'Other') AS product,\n",
+        "         nullif(trim(u.usage_metadata.job_name), '') AS billing_job_name,\n",
+        "         coalesce(u.custom_tags['owner'], 'Untagged') AS owner_tag,\n",
+        "         u.sku_name AS sku, u.usage_unit AS unit,\n",
+        "         CASE WHEN u.product_features.is_serverless THEN 'Serverless'\n",
+        "              WHEN u.product_features.is_serverless = false THEN 'Classic'\n",
+        "              ELSE 'Other or unknown' END AS compute_type,\n",
+        "         CASE WHEN u.usage_unit = 'DBU' THEN u.usage_quantity ELSE 0 END AS dbus,\n",
+        "         u.usage_quantity * p.price_usd AS list_usd,\n",
+        "         CASE WHEN p.price_usd IS NULL THEN 1 ELSE 0 END AS unpriced\n",
+        "  FROM system.billing_by_principal.usage u\n",
+        "  CROSS JOIN config c\n",
+        "  LEFT JOIN maven_dev.ops.dabs_list_price_snapshot p\n",
+        "    ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit\n",
+        "    AND p.currency_code = 'USD' AND u.usage_start_time >= p.price_start_time\n",
+        "    AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)\n",
+        "  WHERE u.workspace_id = c.workspace_id\n",
+        "    AND u.usage_date BETWEEN date_sub(current_date(), 29) AND current_date()\n",
+        "    AND CASE WHEN u.usage_metadata.warehouse_id = c.warehouse_id THEN c.target_environment = 'dev'\n",
+        "             ELSE u.custom_tags['project'] = c.project_tag\n",
+        "              AND u.custom_tags['environment'] = c.target_environment END\n",
+        "  QUALIFY row_number() OVER (PARTITION BY u.record_id\n",
+        "      ORDER BY p.price_start_time DESC NULLS LAST, p.price_end_time DESC NULLS FIRST,\n",
+        "               p.price_usd DESC NULLS LAST) = 1\n",
+        ")\n",
+        "\n",
+        ", daily AS (\n",
+        "  SELECT billing_day,cost_scope,\n",
+        "         CAST(SUM(list_usd) AS DECIMAL(24,6)) AS priced_usd,\n",
+        "         CAST(SUM(dbus) AS DECIMAL(24,6)) AS dbus,\n",
+        "         SUM(unpriced) AS unpriced,COUNT(*) AS billing_rows,\n",
+        "         MAX(reported_day) AS latest_reported_day\n",
+        "  FROM charges GROUP BY billing_day,cost_scope\n",
+        "), measured AS (\n",
+        "  SELECT *, 5 AS budget_usd FROM daily\n",
+        ")\n",
+        "SELECT *,\n",
+        "       int(coalesce(priced_usd > budget_usd,false)) AS above_budget,\n",
+        "       CASE WHEN priced_usd IS NULL THEN 'No price match'\n",
+        "            WHEN priced_usd > budget_usd THEN 'Above threshold'\n",
+        "            WHEN unpriced > 0 THEN 'Partial pricing'\n",
+        "            ELSE 'Within threshold' END AS budget_status,\n",
+        "       CASE WHEN priced_usd IS NOT NULL THEN greatest(priced_usd-budget_usd,0) END AS excess_usd\n",
+        "FROM measured\n",
+        "ORDER BY billing_day DESC,cost_scope\n",
+        "    ), summary AS (\n",
+        "      SELECT cost_scope,COUNT(*) AS days_with_data,\n",
+        "             COUNT_IF(billing_day < current_date()) AS prior_days,\n",
+        "             SUM(billing_rows) AS billing_records,SUM(unpriced) AS unpriced,\n",
+        "             SUM(priced_usd) AS priced_usd,\n",
+        "             SUM(CASE WHEN billing_day < current_date() THEN priced_usd END) AS prior_usd,\n",
+        "             SUM(CASE WHEN billing_day < current_date() THEN unpriced ELSE 0 END) AS prior_unpriced,\n",
+        "             MAX(billing_day) AS latest_billing_day,MAX(latest_reported_day) AS latest_reported_day\n",
+        "      FROM daily_cost GROUP BY cost_scope\n",
+        "    ), scopes AS (\n",
+        "      SELECT 'Project' AS cost_scope\n",
+        "      UNION ALL SELECT 'Shared warehouse' FROM config WHERE target_environment='dev'\n",
+        "    ), price_card AS (\n",
+        "      SELECT MAX(captured_at) AS captured_at FROM maven_dev.ops.dabs_list_price_snapshot\n",
+        "    )\n",
+        "    SELECT s.cost_scope,\n",
+        "           5 AS budget_usd,\n",
+        "           coalesce(su.days_with_data,0) AS days_with_data,\n",
+        "           coalesce(su.billing_records,0) AS billing_records,\n",
+        "           coalesce(su.unpriced,0) AS unpriced,\n",
+        "           coalesce(DATE_FORMAT(su.latest_billing_day,'yyyy-MM-dd'),'Awaiting billing data') AS latest_billing_day,\n",
+        "           coalesce(DATE_FORMAT(su.latest_reported_day,'yyyy-MM-dd'),'Awaiting billing data') AS latest_reported_day,\n",
+        "           coalesce(DATE_FORMAT(r.captured_at,'yyyy-MM-dd'),'Unavailable') AS rate_card_date,\n",
+        "           CASE WHEN su.days_with_data IS NULL THEN 'Awaiting billing data'\n",
+        "                WHEN su.priced_usd IS NULL THEN 'No price match'\n",
+        "                WHEN r.captured_at IS NULL OR r.captured_at < CURRENT_TIMESTAMP()-INTERVAL 30 DAYS THEN 'Review price snapshot'\n",
+        "                WHEN su.unpriced > 0 THEN 'Partial pricing'\n",
+        "                ELSE 'Priced' END AS pricing_status,\n",
+        "           CASE WHEN su.priced_usd IS NULL THEN 'Unavailable'\n",
+        "                ELSE concat('$',format_number(su.priced_usd,2)) END AS observed_list_cost,\n",
+        "           CASE WHEN r.captured_at IS NULL OR r.captured_at < CURRENT_TIMESTAMP()-INTERVAL 30 DAYS\n",
+        "                  THEN 'Review price snapshot'\n",
+        "                WHEN coalesce(su.prior_days,0) < 7\n",
+        "                  THEN concat('Awaiting history (',coalesce(su.prior_days,0),'/7 days)')\n",
+        "                WHEN su.prior_unpriced > 0 THEN 'Unpriced history'\n",
+        "                ELSE concat('$',format_number(30*try_divide(su.prior_usd,su.prior_days),2))\n",
+        "           END AS projected_list_cost\n",
+        "    FROM scopes s LEFT JOIN summary su ON su.cost_scope=s.cost_scope CROSS JOIN price_card r\n"
+      ]
+    },
+    {
+      "name": "executions",
+      "displayName": "Job and pipeline outcomes",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         'dev' AS target_environment, '88267ce6d68e6365' AS warehouse_id\n",
+        "), jobs AS (\n",
+        "  SELECT j.job_id, j.name, j.tags FROM system.lakeflow_by_principal.jobs j\n",
+        "  CROSS JOIN config c WHERE j.workspace_id = c.workspace_id\n",
+        "  QUALIFY row_number() OVER (PARTITION BY j.job_id ORDER BY j.change_time DESC) = 1\n",
+        "), pipelines AS (\n",
+        "  SELECT p.pipeline_id, p.name, p.tags FROM system.lakeflow_by_principal.pipelines p\n",
+        "  CROSS JOIN config c WHERE p.workspace_id = c.workspace_id\n",
+        "  QUALIFY row_number() OVER (PARTITION BY p.pipeline_id ORDER BY p.change_time DESC) = 1\n",
+        "), job_runs AS (\n",
+        "  SELECT 'Job' AS resource_type, cast(t.job_id AS STRING) AS resource_id,\n",
+        "         coalesce(j.name, concat('Job ', t.job_id)) AS resource_name,\n",
+        "         cast(t.run_id AS STRING) AS execution_id, t.period_end_time AS ended_at, t.result_state\n",
+        "  FROM system.lakeflow_by_principal.job_run_timeline t\n",
+        "  LEFT JOIN jobs j ON j.job_id = t.job_id\n",
+        "  CROSS JOIN config c\n",
+        "  WHERE t.workspace_id = c.workspace_id AND t.period_end_time >= date_sub(current_date(), 29)\n",
+        "    AND t.result_state IS NOT NULL\n",
+        "    AND (cast(t.job_id AS STRING) = '186323462572210' OR\n",
+        "         (j.tags['project'] = c.project_tag AND j.tags['environment'] = c.target_environment))\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.job_id, t.run_id ORDER BY t.period_end_time DESC) = 1\n",
+        "), pipeline_updates AS (\n",
+        "  SELECT 'Pipeline' AS resource_type, t.pipeline_id AS resource_id,\n",
+        "         coalesce(p.name, concat('Pipeline ', left(t.pipeline_id, 12))) AS resource_name,\n",
+        "         t.update_id AS execution_id, t.period_end_time AS ended_at, t.result_state\n",
+        "  FROM system.lakeflow_by_principal.pipeline_update_timeline t\n",
+        "  LEFT JOIN pipelines p ON p.pipeline_id = t.pipeline_id\n",
+        "  CROSS JOIN config c\n",
+        "  WHERE t.workspace_id = c.workspace_id AND t.period_end_time >= date_sub(current_date(), 29)\n",
+        "    AND t.result_state IS NOT NULL\n",
+        "    AND (t.pipeline_id = '8495d97b-046e-4893-a7b5-c451b7b46fe4' OR\n",
+        "         (p.tags['project'] = c.project_tag AND p.tags['environment'] = c.target_environment))\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.pipeline_id, t.update_id ORDER BY t.period_end_time DESC) = 1\n",
+        ")\n",
+        "\n",
+        ", log_updates AS (\n",
+        "  SELECT cast(origin.pipeline_id AS STRING) AS resource_id,cast(origin.update_id AS STRING) AS execution_id,\n",
+        "         timestamp AS ended_at,upper(cast(details:update_progress.state AS STRING)) AS result_state\n",
+        "  FROM maven_dev.ops.event_log_maven_medallion_pipeline\n",
+        "  WHERE event_type='update_progress' AND timestamp >= date_sub(current_date(),29)\n",
+        "    AND cast(origin.pipeline_id AS STRING)='8495d97b-046e-4893-a7b5-c451b7b46fe4'\n",
+        "    AND cast(origin.update_id AS STRING) IS NOT NULL\n",
+        "  QUALIFY row_number() OVER (PARTITION BY origin.update_id ORDER BY timestamp DESC,id DESC)=1\n",
+        "), terminal AS (\n",
+        "  SELECT * FROM job_runs\n",
+        "  UNION ALL SELECT * FROM pipeline_updates\n",
+        "  UNION ALL\n",
+        "  SELECT 'Pipeline',l.resource_id,'Medallion pipeline',l.execution_id,l.ended_at,l.result_state\n",
+        "  FROM log_updates l LEFT ANTI JOIN pipeline_updates t\n",
+        "    ON l.resource_id=t.resource_id AND l.execution_id=t.execution_id\n",
+        "  WHERE l.result_state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR','SUCCEEDED','COMPLETED','SUCCESS','CANCELED','CANCELLED','SKIPPED')\n",
+        ")\n",
+        "SELECT *,to_date(ended_at) AS activity_day,\n",
+        "       date_format(ended_at,'yyyy-MM-dd HH:mm') AS completed_at,\n",
+        "       substring_index(resource_name,'] ',-1) AS workload,\n",
+        "       CASE WHEN upper(result_state) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR') THEN 'Failed'\n",
+        "            WHEN upper(result_state) IN ('SUCCEEDED','COMPLETED','SUCCESS') THEN 'Succeeded'\n",
+        "            WHEN upper(result_state) IN ('CANCELED','CANCELLED','SKIPPED') THEN 'Canceled or skipped'\n",
+        "            ELSE initcap(replace(lower(result_state),'_',' ')) END AS outcome,\n",
+        "       int(upper(result_state) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')) AS failed,\n",
+        "       int(ended_at >= current_timestamp()-INTERVAL 1 DAY AND upper(result_state) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')) AS failed_last_day,\n",
+        "       CASE WHEN resource_type='Job' THEN concat('https://adb-7405611654917779.19.azuredatabricks.net/jobs/',resource_id,'/runs/',execution_id,'?o=7405611654917779')\n",
+        "            ELSE concat('https://adb-7405611654917779.19.azuredatabricks.net/pipelines/',resource_id,'?o=7405611654917779') END AS workload_url\n",
+        "FROM terminal\n",
+        "ORDER BY ended_at DESC,execution_id\n"
+      ]
+    },
+    {
+      "name": "freshness",
+      "displayName": "Freshness and telemetry age",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         'dev' AS target_environment, '88267ce6d68e6365' AS warehouse_id\n",
+        ")\n",
+        "\n",
+        ", latest_stream AS (\n",
+        "  SELECT stream_name,latest_event_ts,measured_at\n",
+        "  FROM maven_dev.ops.stream_health h CROSS JOIN config c WHERE h.env=c.target_environment\n",
+        "  QUALIFY row_number() OVER (PARTITION BY stream_name ORDER BY measured_at DESC)=1\n",
+        "), signals AS (\n",
+        "  SELECT 'Medallion completion' AS signal,MAX(timestamp) AS observed_at,\n",
+        "         CAST(NULL AS TIMESTAMP) AS measured_at,900 AS freshness_slo_seconds\n",
+        "  FROM maven_dev.ops.event_log_maven_medallion_pipeline\n",
+        "  WHERE event_type='update_progress' AND cast(origin.pipeline_id AS STRING)='8495d97b-046e-4893-a7b5-c451b7b46fe4'\n",
+        "    AND cast(details:update_progress.state AS STRING)='COMPLETED'\n",
+        "  UNION ALL\n",
+        "  SELECT 'Data quality snapshot',MAX(event_ts),CAST(NULL AS TIMESTAMP),900 AS freshness_slo_seconds\n",
+        "  FROM maven_dev.ops.dq_rule_results q CROSS JOIN config c WHERE q.env=c.target_environment\n",
+        "  UNION ALL\n",
+        "  SELECT concat('Kafka · ',stream_name),latest_event_ts,measured_at,300 AS streaming_slo_seconds\n",
+        "  FROM latest_stream\n",
+        "  UNION ALL\n",
+        "  SELECT 'Kafka · stream health',NULL,NULL,300 AS streaming_slo_seconds\n",
+        "  FROM config WHERE NOT EXISTS (SELECT 1 FROM latest_stream)\n",
+        "), ages AS (\n",
+        "  SELECT *,greatest(0,timestampdiff(SECOND,observed_at,current_timestamp())) AS age_seconds\n",
+        "  FROM signals\n",
+        ")\n",
+        "SELECT signal,\n",
+        "       coalesce(date_format(observed_at,'yyyy-MM-dd HH:mm'),'Awaiting telemetry') AS last_observed,\n",
+        "       CASE WHEN observed_at IS NULL THEN 'Unavailable'\n",
+        "            WHEN age_seconds >= 86400 THEN concat(format_number(age_seconds/86400.0,1),' days')\n",
+        "            WHEN age_seconds >= 3600 THEN concat(format_number(age_seconds/3600.0,1),' hr')\n",
+        "            ELSE concat(format_number(age_seconds/60.0,1),' min') END AS age,\n",
+        "       concat(cast(freshness_slo_seconds/60 AS INT),' min') AS target,\n",
+        "       CASE WHEN observed_at IS NULL THEN 'Awaiting telemetry'\n",
+        "            WHEN measured_at < current_timestamp()-INTERVAL 30 MINUTES THEN 'Stale sample'\n",
+        "            WHEN age_seconds > freshness_slo_seconds THEN 'Stale'\n",
+        "            ELSE 'Within target' END AS freshness_status,\n",
+        "       int(observed_at IS NULL OR age_seconds > freshness_slo_seconds OR\n",
+        "           coalesce(measured_at < current_timestamp()-INTERVAL 30 MINUTES,false)) AS needs_review\n",
+        "FROM ages ORDER BY needs_review DESC,signal\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "overview_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Maven Market | Cost & Operations\n",
+                    "\n",
+                    "Track billed usage, expensive workloads, and operational health for the last 30 billing days. Today’s usage can arrive late. The shared SQL warehouse appears separately in DEV."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7EFFF",
+                "dark": "#193457"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "project_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(CASE WHEN `cost_scope`='Project' THEN `priced_usd` END),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Priced project subtotal (USD)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7EFFF",
+                "dark": "#193457"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "scope_dbus",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`dbus`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Billed DBUs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E3F5F1",
+                "dark": "#183C42"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "peak_daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "budget_daily",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(MAX(`priced_usd`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Peak daily cost per scope (USD)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0EAFB",
+                "dark": "#393057"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "recent_failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`failed_last_day`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failures in the last 24 hours",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FDEBF0",
+                "dark": "#502940"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "spend_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Billing date",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "List cost (USD)",
+                      "expression": "SUM(`priced_usd`)"
+                    },
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Daily list cost by scope",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Billing date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "List cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "Scope",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Project",
+                        "color": "#2458A6"
+                      },
+                      {
+                        "value": "Shared warehouse",
+                        "color": "#0B8475"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "usage_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Billing date",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "DBUs",
+                      "expression": "SUM(`dbus`)"
+                    },
+                    {
+                      "name": "Scope",
+                      "expression": "`cost_scope`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Daily billed DBUs",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Billing date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "DBUs",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Scope",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Project",
+                        "color": "#2458A6"
+                      },
+                      {
+                        "value": "Shared warehouse",
+                        "color": "#0B8475"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 5,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "spend_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Type",
+                      "expression": "`resource_type`"
+                    },
+                    {
+                      "name": "List cost (USD)",
+                      "expression": "SUM(`priced_usd`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`priced_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Spend by workload type",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "Type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "List cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "Type",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Job",
+                        "color": "#2458A6"
+                      },
+                      {
+                        "value": "Pipeline",
+                        "color": "#7654AC"
+                      },
+                      {
+                        "value": "Warehouse",
+                        "color": "#0B8475"
+                      },
+                      {
+                        "value": "Cluster",
+                        "color": "#B7782B"
+                      },
+                      {
+                        "value": "Other",
+                        "color": "#64768B"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "compute_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Compute",
+                      "expression": "`compute_type`"
+                    },
+                    {
+                      "name": "List cost (USD)",
+                      "expression": "SUM(`priced_usd`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`priced_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Spend by compute model",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "Compute",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "List cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "Compute",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Serverless",
+                        "color": "#247E8F"
+                      },
+                      {
+                        "value": "Classic",
+                        "color": "#7654AC"
+                      },
+                      {
+                        "value": "Other or unknown",
+                        "color": "#64768B"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "coverage_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_status",
+                  "fields": [
+                    {
+                      "name": "cost_scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "latest_billing_day",
+                      "expression": "`latest_billing_day`"
+                    },
+                    {
+                      "name": "latest_reported_day",
+                      "expression": "`latest_reported_day`"
+                    },
+                    {
+                      "name": "rate_card_date",
+                      "expression": "`rate_card_date`"
+                    },
+                    {
+                      "name": "days_with_data",
+                      "expression": "`days_with_data`"
+                    },
+                    {
+                      "name": "unpriced",
+                      "expression": "`unpriced`"
+                    },
+                    {
+                      "name": "pricing_status",
+                      "expression": "`pricing_status`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`cost_scope`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Billing and pricing coverage",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "cost_scope",
+                    "displayName": "Cost scope",
+                    "title": "Cost scope",
+                    "order": 0,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "latest_billing_day",
+                    "displayName": "Usage through",
+                    "title": "Usage through",
+                    "order": 1,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "latest_reported_day",
+                    "displayName": "Last posted",
+                    "title": "Last posted",
+                    "order": 2,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "rate_card_date",
+                    "displayName": "Rate snapshot",
+                    "title": "Rate snapshot",
+                    "order": 3,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "days_with_data",
+                    "displayName": "Billed days",
+                    "title": "Billed days",
+                    "order": 4,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "unpriced",
+                    "displayName": "Unpriced records",
+                    "title": "Unpriced records",
+                    "order": 5,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "pricing_status",
+                    "displayName": "Pricing status",
+                    "title": "Pricing status",
+                    "order": 6,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "cellFormat": {
+                      "rules": [
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Priced"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Within threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Within target"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Succeeded"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Failed"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Above threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Stale"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Stale sample"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Canceled or skipped"
+                          },
+                          "value": {
+                            "foregroundColor": "#835710"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "No price match"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Partial pricing"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Review price snapshot"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Awaiting billing data"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Awaiting telemetry"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 4,
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "overview_context",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Explore a change in spend\n",
+                    "\n",
+                    "Right-click a mark and choose **Drill to → Resources** for the matching usage. Cost is in USD at Databricks list rates. Use the coverage table to see delayed or unpriced usage."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F4F7FB",
+                "dark": "#233246"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "resources",
+      "displayName": "Resources",
+      "layout": [
+        {
+          "widget": {
+            "name": "resources_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Workload cost explorer\n",
+                    "\n",
+                    "Choose Job, Pipeline, or Warehouse under Resource type and click **Apply**. Select a bar to narrow the usage charts and tables to that workload."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E3F5F1",
+                "dark": "#183C42"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "billing_date",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "billing_day",
+                      "expression": "`billing_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "billing_day",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Billing date",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "resource_type",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "resource_type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "resource_type",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Resource type",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "resource_name",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "workload",
+                      "expression": "`workload`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "workload",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Resource",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "sku_filter",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "sku",
+                      "expression": "`sku`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "sku",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Billing SKU",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "selected_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`priced_usd`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Selected list cost (USD)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7EFFF",
+                "dark": "#193457"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "selected_dbus",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`dbus`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Selected DBUs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E3F5F1",
+                "dark": "#183C42"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "resource_count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COUNT(DISTINCT CASE WHEN `resource_id` <> 'Unattributed' THEN `resource_id` END)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Billed resources",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0EAFB",
+                "dark": "#393057"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "unpriced_records",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`unpriced`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Records without a price",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF1D9",
+                "dark": "#4A371D"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "most_expensive",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Workload",
+                      "expression": "`workload`"
+                    },
+                    {
+                      "name": "List cost (USD)",
+                      "expression": "SUM(`priced_usd`)"
+                    },
+                    {
+                      "name": "Type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`priced_usd`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Workloads ranked by estimated cost",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "Workload",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "List cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "Type",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Job",
+                        "color": "#2458A6"
+                      },
+                      {
+                        "value": "Pipeline",
+                        "color": "#7654AC"
+                      },
+                      {
+                        "value": "Warehouse",
+                        "color": "#0B8475"
+                      },
+                      {
+                        "value": "Cluster",
+                        "color": "#B7782B"
+                      },
+                      {
+                        "value": "Other",
+                        "color": "#64768B"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 7,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "workload_use_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "Billing date",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "List cost (USD)",
+                      "expression": "SUM(`priced_usd`)"
+                    },
+                    {
+                      "name": "Type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Daily spend for selected resources",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Billing date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "List cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "Type",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Job",
+                        "color": "#2458A6"
+                      },
+                      {
+                        "value": "Pipeline",
+                        "color": "#7654AC"
+                      },
+                      {
+                        "value": "Warehouse",
+                        "color": "#0B8475"
+                      },
+                      {
+                        "value": "Cluster",
+                        "color": "#B7782B"
+                      },
+                      {
+                        "value": "Other",
+                        "color": "#64768B"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 6,
+            "width": 5,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "resource_rank_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "workload",
+                      "expression": "`workload`"
+                    },
+                    {
+                      "name": "cost_scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "owner_tag",
+                      "expression": "`owner_tag`"
+                    },
+                    {
+                      "name": "usd",
+                      "expression": "COALESCE(SUM(`priced_usd`),0)"
+                    },
+                    {
+                      "name": "total_dbus",
+                      "expression": "COALESCE(SUM(`dbus`),0)"
+                    },
+                    {
+                      "name": "amount_unpriced",
+                      "expression": "COALESCE(SUM(`unpriced`),0)"
+                    },
+                    {
+                      "name": "latest_billed",
+                      "expression": "DATE_FORMAT(MAX(`billing_day`),'yyyy-MM-dd')"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`priced_usd`),0)"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`workload`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Resource cost ranking",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "workload",
+                    "displayName": "Resource",
+                    "title": "Resource",
+                    "order": 0,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "cost_scope",
+                    "displayName": "Scope",
+                    "title": "Scope",
+                    "order": 1,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "owner_tag",
+                    "displayName": "Owner tag",
+                    "title": "Owner tag",
+                    "order": 2,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "usd",
+                    "displayName": "List cost",
+                    "title": "List cost",
+                    "order": 3,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  },
+                  {
+                    "fieldName": "total_dbus",
+                    "displayName": "DBUs",
+                    "title": "DBUs",
+                    "order": 4,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0.0"
+                  },
+                  {
+                    "fieldName": "amount_unpriced",
+                    "displayName": "Unpriced",
+                    "title": "Unpriced",
+                    "order": 5,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "latest_billed",
+                    "displayName": "Last billed",
+                    "title": "Last billed",
+                    "order": 6,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 10,
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "execution_allocation",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "billed_date",
+                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                    },
+                    {
+                      "name": "workload",
+                      "expression": "`workload`"
+                    },
+                    {
+                      "name": "execution_id",
+                      "expression": "`execution_id`"
+                    },
+                    {
+                      "name": "sku",
+                      "expression": "`sku`"
+                    },
+                    {
+                      "name": "compute_type",
+                      "expression": "`compute_type`"
+                    },
+                    {
+                      "name": "dbus",
+                      "expression": "`dbus`"
+                    },
+                    {
+                      "name": "priced_usd",
+                      "expression": "`priced_usd`"
+                    },
+                    {
+                      "name": "unpriced",
+                      "expression": "`unpriced`"
+                    },
+                    {
+                      "name": "workload_url",
+                      "expression": "`workload_url`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`priced_usd`"
+                    },
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Billed execution details and SKU attribution",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "billed_date",
+                    "displayName": "Billing date",
+                    "title": "Billing date",
+                    "order": 0,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "workload",
+                    "displayName": "Resource",
+                    "title": "Resource",
+                    "order": 1,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "execution_id",
+                    "displayName": "Run or update ID",
+                    "title": "Run or update ID",
+                    "order": 2,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "sku",
+                    "displayName": "SKU",
+                    "title": "SKU",
+                    "order": 3,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "compute_type",
+                    "displayName": "Compute",
+                    "title": "Compute",
+                    "order": 4,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "dbus",
+                    "displayName": "DBUs",
+                    "title": "DBUs",
+                    "order": 5,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0.0"
+                  },
+                  {
+                    "fieldName": "priced_usd",
+                    "displayName": "List cost",
+                    "title": "List cost",
+                    "order": 6,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  },
+                  {
+                    "fieldName": "unpriced",
+                    "displayName": "Unpriced",
+                    "title": "Unpriced",
+                    "order": 7,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "workload_url",
+                    "displayName": "Databricks",
+                    "title": "Databricks",
+                    "order": 8,
+                    "type": "string",
+                    "displayAs": "link",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "Open",
+                    "linkTitleTemplate": "Open this workload in Databricks",
+                    "linkOpenInNewTab": true
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12,
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "resources_context",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Read the resource ranking\n",
+                    "\n",
+                    "Check unpriced records before comparing totals. Cost by run or update appears where billing includes an execution ID. Open the associated Databricks resource from the last column."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F4F7FB",
+                "dark": "#233246"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "operations",
+      "displayName": "Operations",
+      "layout": [
+        {
+          "widget": {
+            "name": "ops_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Failures & freshness\n",
+                    "\n",
+                    "Review job and pipeline outcomes alongside pipeline, data quality, and streaming timestamps. Click a Failed bar segment, or choose an outcome below and click **Apply**."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FDEBF0",
+                "dark": "#502940"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "activity_date",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity_day",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Activity date",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ops_type",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "resource_type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "resource_type",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Workload type",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ops_resource",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "workload",
+                      "expression": "`workload`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "workload",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Resource",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ops_outcome",
+            "queries": [
+              {
+                "name": "filter_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "outcome",
+                    "queryName": "filter_query"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Outcome",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "job_failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COUNT_IF(`resource_type`='Job' AND `outcome`='Failed')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed job runs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FDEBF0",
+                "dark": "#502940"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline_failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COUNT_IF(`resource_type`='Pipeline' AND `outcome`='Failed')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed pipeline updates",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FDEBF0",
+                "dark": "#502940"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "terminal",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Finished executions",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7EFFF",
+                "dark": "#193457"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "stale_signals",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`needs_review`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Freshness signals to review",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF1D9",
+                "dark": "#4A371D"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "operation_timeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Date",
+                      "expression": "`activity_day`"
+                    },
+                    {
+                      "name": "Executions",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "Outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Execution outcomes over time",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Executions",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Outcome",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Succeeded",
+                        "color": "#0B8475"
+                      },
+                      {
+                        "value": "Failed",
+                        "color": "#B74161"
+                      },
+                      {
+                        "value": "Canceled or skipped",
+                        "color": "#A9711F"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "incident_workloads",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "Workload",
+                      "expression": "`workload`"
+                    },
+                    {
+                      "name": "Failures",
+                      "expression": "COALESCE(SUM(`failed`),0)"
+                    },
+                    {
+                      "name": "Type",
+                      "expression": "`resource_type`"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "COALESCE(SUM(`failed`),0)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed executions by workload",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "Workload",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "Failures",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Type",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Job",
+                        "color": "#2458A6"
+                      },
+                      {
+                        "value": "Pipeline",
+                        "color": "#7654AC"
+                      },
+                      {
+                        "value": "Warehouse",
+                        "color": "#0B8475"
+                      },
+                      {
+                        "value": "Cluster",
+                        "color": "#B7782B"
+                      },
+                      {
+                        "value": "Other",
+                        "color": "#64768B"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 6,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "signal_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "fields": [
+                    {
+                      "name": "signal",
+                      "expression": "`signal`"
+                    },
+                    {
+                      "name": "last_observed",
+                      "expression": "`last_observed`"
+                    },
+                    {
+                      "name": "age",
+                      "expression": "`age`"
+                    },
+                    {
+                      "name": "target",
+                      "expression": "`target`"
+                    },
+                    {
+                      "name": "freshness_status",
+                      "expression": "`freshness_status`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`signal`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Freshness now · independent of the history filters",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "signal",
+                    "displayName": "Signal",
+                    "title": "Signal",
+                    "order": 0,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "last_observed",
+                    "displayName": "Last observed",
+                    "title": "Last observed",
+                    "order": 1,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "age",
+                    "displayName": "Age",
+                    "title": "Age",
+                    "order": 2,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "target",
+                    "displayName": "Target",
+                    "title": "Target",
+                    "order": 3,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "freshness_status",
+                    "displayName": "Status",
+                    "title": "Status",
+                    "order": 4,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "cellFormat": {
+                      "rules": [
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Priced"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Within threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Within target"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Succeeded"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Failed"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Above threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Stale"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Stale sample"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Canceled or skipped"
+                          },
+                          "value": {
+                            "foregroundColor": "#835710"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "No price match"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Partial pricing"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Review price snapshot"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Awaiting billing data"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "freshness_status",
+                            "fn": "==",
+                            "literal": "Awaiting telemetry"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 6,
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "execution_log",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "executions",
+                  "fields": [
+                    {
+                      "name": "completed_at",
+                      "expression": "`completed_at`"
+                    },
+                    {
+                      "name": "resource_type",
+                      "expression": "`resource_type`"
+                    },
+                    {
+                      "name": "workload",
+                      "expression": "`workload`"
+                    },
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "result_state",
+                      "expression": "`result_state`"
+                    },
+                    {
+                      "name": "execution_id",
+                      "expression": "`execution_id`"
+                    },
+                    {
+                      "name": "workload_url",
+                      "expression": "`workload_url`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`completed_at`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Execution log",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "completed_at",
+                    "displayName": "Finished",
+                    "title": "Finished",
+                    "order": 0,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "resource_type",
+                    "displayName": "Type",
+                    "title": "Type",
+                    "order": 1,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "workload",
+                    "displayName": "Resource",
+                    "title": "Resource",
+                    "order": 2,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "outcome",
+                    "displayName": "Outcome",
+                    "title": "Outcome",
+                    "order": 3,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "cellFormat": {
+                      "rules": [
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Priced"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Within threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Within target"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Succeeded"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Failed"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Above threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Stale"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Stale sample"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Canceled or skipped"
+                          },
+                          "value": {
+                            "foregroundColor": "#835710"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "No price match"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Partial pricing"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Review price snapshot"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Awaiting billing data"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "outcome",
+                            "fn": "==",
+                            "literal": "Awaiting telemetry"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "result_state",
+                    "displayName": "Lakeflow result",
+                    "title": "Lakeflow result",
+                    "order": 4,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "execution_id",
+                    "displayName": "Run or update ID",
+                    "title": "Run or update ID",
+                    "order": 5,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "workload_url",
+                    "displayName": "Databricks",
+                    "title": "Databricks",
+                    "order": 6,
+                    "type": "string",
+                    "displayAs": "link",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "Open",
+                    "linkTitleTemplate": "Open this workload in Databricks",
+                    "linkOpenInNewTab": true
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12,
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ops_alerts",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Admin email alerts\n",
+                    "\n",
+                    "[Daily cost threshold](https://adb-7405611654917779.19.azuredatabricks.net/sql/alerts-v2/1601660400749388?o=7405611654917779) · [Job or pipeline failure](https://adb-7405611654917779.19.azuredatabricks.net/sql/alerts-v2/1601660400749394?o=7405611654917779) · [Pipeline and quality freshness](https://adb-7405611654917779.19.azuredatabricks.net/sql/alerts-v2/1601660400749393?o=7405611654917779) · [Kafka freshness](https://adb-7405611654917779.19.azuredatabricks.net/sql/alerts-v2/1601660400749385?o=7405611654917779)\n\nWhen enabled and triggered, these alerts email Maven Market Operations Admins. Open each alert to review its condition, history, and current schedule."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF1D9",
+                "dark": "#4A371D"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 12,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "estimate",
+      "displayName": "Budget & Optimization",
+      "layout": [
+        {
+          "widget": {
+            "name": "budget_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Budget & optimization\n",
+                    "\n",
+                    "Compare observed list cost with the daily alert threshold. The budget is evaluated separately for project usage and the DEV shared warehouse."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0EAFB",
+                "dark": "#393057"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_limit",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_status",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "MAX(`budget_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Daily alert threshold (USD)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0EAFB",
+                "dark": "#393057"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "breach_days",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "budget_daily",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`above_budget`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Scope-days above threshold",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FDEBF0",
+                "dark": "#502940"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "breach_amount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "budget_daily",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`excess_usd`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Observed excess (USD)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF1D9",
+                "dark": "#4A371D"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "budget_unpriced",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "budget_daily",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`unpriced`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Unpriced billing records",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7EFFF",
+                "dark": "#193457"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "budget_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "budget_daily",
+                  "fields": [
+                    {
+                      "name": "Billing date",
+                      "expression": "`billing_day`"
+                    },
+                    {
+                      "name": "List cost (USD)",
+                      "expression": "SUM(`priced_usd`)"
+                    },
+                    {
+                      "name": "Budget result",
+                      "expression": "`budget_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Daily spend by threshold status (all scopes)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Billing date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "List cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "Budget result",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Above threshold",
+                        "color": "#B74161"
+                      },
+                      {
+                        "value": "Within threshold",
+                        "color": "#0B8475"
+                      },
+                      {
+                        "value": "Partial pricing",
+                        "color": "#A9711F"
+                      },
+                      {
+                        "value": "No price match",
+                        "color": "#64768B"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_outlook",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cost_status",
+                  "fields": [
+                    {
+                      "name": "cost_scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "observed_list_cost",
+                      "expression": "`observed_list_cost`"
+                    },
+                    {
+                      "name": "projected_list_cost",
+                      "expression": "`projected_list_cost`"
+                    },
+                    {
+                      "name": "pricing_status",
+                      "expression": "`pricing_status`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`cost_scope`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "30 billed-day outlook",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "cost_scope",
+                    "displayName": "Cost scope",
+                    "title": "Cost scope",
+                    "order": 0,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "observed_list_cost",
+                    "displayName": "Observed",
+                    "title": "Observed",
+                    "order": 1,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "projected_list_cost",
+                    "displayName": "30-day estimate",
+                    "title": "30-day estimate",
+                    "order": 2,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "pricing_status",
+                    "displayName": "Pricing status",
+                    "title": "Pricing status",
+                    "order": 3,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "cellFormat": {
+                      "rules": [
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Priced"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Within threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Within target"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Succeeded"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Failed"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Above threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Stale"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Stale sample"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Canceled or skipped"
+                          },
+                          "value": {
+                            "foregroundColor": "#835710"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "No price match"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Partial pricing"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Review price snapshot"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Awaiting billing data"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "pricing_status",
+                            "fn": "==",
+                            "literal": "Awaiting telemetry"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 4,
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 4,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "budget_days",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "budget_daily",
+                  "fields": [
+                    {
+                      "name": "day",
+                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                    },
+                    {
+                      "name": "cost_scope",
+                      "expression": "`cost_scope`"
+                    },
+                    {
+                      "name": "priced_usd",
+                      "expression": "`priced_usd`"
+                    },
+                    {
+                      "name": "budget_usd",
+                      "expression": "`budget_usd`"
+                    },
+                    {
+                      "name": "budget_status",
+                      "expression": "`budget_status`"
+                    },
+                    {
+                      "name": "excess_usd",
+                      "expression": "`excess_usd`"
+                    },
+                    {
+                      "name": "unpriced",
+                      "expression": "`unpriced`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_FORMAT(`billing_day`,'yyyy-MM-dd')"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`cost_scope`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Daily charges and threshold by scope",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "day",
+                    "displayName": "Billing date",
+                    "title": "Billing date",
+                    "order": 0,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "cost_scope",
+                    "displayName": "Scope",
+                    "title": "Scope",
+                    "order": 1,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false
+                  },
+                  {
+                    "fieldName": "priced_usd",
+                    "displayName": "List cost",
+                    "title": "List cost",
+                    "order": 2,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  },
+                  {
+                    "fieldName": "budget_usd",
+                    "displayName": "Threshold",
+                    "title": "Threshold",
+                    "order": 3,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  },
+                  {
+                    "fieldName": "budget_status",
+                    "displayName": "Budget result",
+                    "title": "Budget result",
+                    "order": 4,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "cellFormat": {
+                      "rules": [
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Priced"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Within threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Within target"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Succeeded"
+                          },
+                          "value": {
+                            "foregroundColor": "#087867"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Failed"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Above threshold"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Stale"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Stale sample"
+                          },
+                          "value": {
+                            "foregroundColor": "#A9334E"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Canceled or skipped"
+                          },
+                          "value": {
+                            "foregroundColor": "#835710"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "No price match"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Partial pricing"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Review price snapshot"
+                          },
+                          "value": {
+                            "foregroundColor": "#916019"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Awaiting billing data"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        },
+                        {
+                          "if": {
+                            "column": "budget_status",
+                            "fn": "==",
+                            "literal": "Awaiting telemetry"
+                          },
+                          "value": {
+                            "foregroundColor": "#546579"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "excess_usd",
+                    "displayName": "Over by",
+                    "title": "Over by",
+                    "order": 5,
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "$0,0.00"
+                  },
+                  {
+                    "fieldName": "unpriced",
+                    "displayName": "Unpriced",
+                    "title": "Unpriced",
+                    "order": 6,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowHTML": false,
+                    "numberFormat": "0,0"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12,
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rightsize",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### Reduce avoidable compute\n",
+                    "\n",
+                    "**Warehouse.** Keep auto-stop enabled and group dashboard reviews. **Jobs and pipelines.** Check the highest-priced workloads in Resources. Repair failed tasks from their failure point and prefer incremental runs when appropriate."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E3F5F1",
+                "dark": "#183C42"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "estimate_note",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "### What this estimate covers\n",
+                    "\n",
+                    "The outlook averages at least seven past billed days with complete pricing and projects 30 billed days. Check Azure Cost Management for infrastructure charges, discounts, and remaining credits."
+                  ],
+                  "fields": []
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7EFFF",
+                "dark": "#193457"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#EEF3F9",
+        "dark": "#101A29"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#1B293C"
+      },
+      "widgetBorderColor": {
+        "light": "#CDDAE9",
+        "dark": "#496078"
+      },
+      "selectionColor": {
+        "light": "#1B61A2",
+        "dark": "#65A8E1"
+      },
+      "visualizationColors": [
+        "#2458A6",
+        "#0B8475",
+        "#7654AC",
+        "#B74161",
+        "#A9711F",
+        "#5086A5"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetPadding": 12,
+      "widgetMargin": 10,
+      "widgetCornerRadius": 12,
+      "widgetShadow": 6,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter"
+        },
+        "widgetTitle": {
+          "fontWeight": 600
+        }
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "Project",
+          "color": "#2458A6"
+        },
+        {
+          "value": "Shared warehouse",
+          "color": "#0B8475"
+        },
+        {
+          "value": "Classic",
+          "color": "#7654AC"
+        },
+        {
+          "value": "Serverless",
+          "color": "#247E8F"
+        },
+        {
+          "value": "Other or unknown",
+          "color": "#64768B"
+        },
+        {
+          "value": "Job",
+          "color": "#2458A6"
+        },
+        {
+          "value": "Pipeline",
+          "color": "#7654AC"
+        },
+        {
+          "value": "Warehouse",
+          "color": "#0B8475"
+        },
+        {
+          "value": "Cluster",
+          "color": "#B7782B"
+        },
+        {
+          "value": "Other",
+          "color": "#64768B"
+        },
+        {
+          "value": "Succeeded",
+          "color": "#0B8475"
+        },
+        {
+          "value": "Failed",
+          "color": "#B74161"
+        },
+        {
+          "value": "Canceled or skipped",
+          "color": "#A9711F"
+        },
+        {
+          "value": "Within threshold",
+          "color": "#0B8475"
+        },
+        {
+          "value": "Above threshold",
+          "color": "#B74161"
+        },
+        {
+          "value": "Partial pricing",
+          "color": "#A9711F"
+        },
+        {
+          "value": "No price match",
+          "color": "#64768B"
+        }
+      ]
+    },
+    "applyModeEnabled": true
+  }
+}

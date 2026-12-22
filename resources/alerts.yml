@@ -1,0 +1,249 @@
+# All SQL alert schedules PAUSED. Scoped billing view avoids broad account telemetry grants.
+resources:
+  alerts:
+    maven_runtime_failure:
+      display_name: Maven Market - ${bundle.target} - Job or pipeline failure
+      parent_path: ${workspace.resource_path}
+      warehouse_id: ${var.warehouse_id}
+      query_text: |
+        WITH job_definitions AS (
+          SELECT job_id, tags FROM system.lakeflow_by_principal.jobs
+          WHERE workspace_id = '${var.workspace_id}'
+          QUALIFY row_number() OVER (PARTITION BY job_id ORDER BY change_time DESC) = 1
+        ), job_runs AS (
+          SELECT t.result_state AS outcome
+          FROM system.lakeflow_by_principal.job_run_timeline t LEFT JOIN job_definitions j ON t.job_id = j.job_id
+          WHERE t.workspace_id = '${var.workspace_id}' AND t.period_end_time >= current_timestamp() - INTERVAL 1 DAY
+            AND t.result_state IS NOT NULL
+            AND (cast(t.job_id AS STRING) = '${resources.jobs.maven_refresh.id}' OR
+                 (j.tags['project'] = '${var.project}' AND j.tags['environment'] = '${bundle.target}'))
+          QUALIFY row_number() OVER (PARTITION BY t.job_id, t.run_id ORDER BY t.period_end_time DESC) = 1
+        ), pipeline_definitions AS (
+          SELECT pipeline_id, tags FROM system.lakeflow_by_principal.pipelines
+          WHERE workspace_id = '${var.workspace_id}'
+          QUALIFY row_number() OVER (PARTITION BY pipeline_id ORDER BY change_time DESC) = 1
+        ), pipeline_runs AS (
+          SELECT t.pipeline_id, t.update_id, t.result_state AS outcome
+          FROM system.lakeflow_by_principal.pipeline_update_timeline t
+          LEFT JOIN pipeline_definitions p ON t.pipeline_id = p.pipeline_id
+          WHERE t.workspace_id = '${var.workspace_id}' AND t.period_end_time >= current_timestamp() - INTERVAL 1 DAY
+            AND t.result_state IS NOT NULL
+            AND (t.pipeline_id = '${resources.pipelines.maven_medallion.id}' OR
+                 (p.tags['project'] = '${var.project}' AND p.tags['environment'] = '${bundle.target}'))
+          QUALIFY row_number() OVER (PARTITION BY t.pipeline_id, t.update_id ORDER BY t.period_end_time DESC) = 1
+        ), medallion_updates AS (
+          SELECT cast(origin.pipeline_id AS STRING) AS pipeline_id, cast(origin.update_id AS STRING) AS update_id,
+                 cast(details:update_progress.state AS STRING) AS outcome
+          FROM ${var.catalog}.ops.${var.pipeline_event_log_name}
+          WHERE event_type = 'update_progress' AND cast(origin.pipeline_id AS STRING) = '${resources.pipelines.maven_medallion.id}'
+            AND timestamp >= current_timestamp() - INTERVAL 1 DAY
+          QUALIFY row_number() OVER (PARTITION BY origin.update_id ORDER BY timestamp DESC, id DESC) = 1
+        ), terminal AS (
+          SELECT 'Job' AS resource_type, outcome FROM job_runs
+          UNION ALL SELECT 'Pipeline', outcome FROM pipeline_runs
+          UNION ALL
+          SELECT 'Pipeline', m.outcome FROM medallion_updates m
+          LEFT ANTI JOIN pipeline_runs p ON m.pipeline_id = p.pipeline_id AND m.update_id = p.update_id
+        ), failures AS (
+          SELECT * FROM terminal WHERE upper(outcome) IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')
+        )
+        SELECT count_if(resource_type = 'Job') AS failed_jobs,
+               count_if(resource_type = 'Pipeline') AS failed_pipeline_updates,
+               CASE WHEN count(*) > 0 THEN 1 ELSE 0 END AS breach_flag
+        FROM failures
+      run_as:
+        service_principal_name: ${var.runtime_sp}
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: breach_flag
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 3600
+          subscriptions: ${var.cost_operations_alert_subscriptions}
+      schedule:
+        quartz_cron_schedule: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    maven_data_quality:
+      display_name: Maven Market - ${bundle.target} - Data quality, critical rules and reconciliation
+      parent_path: ${workspace.resource_path}
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT env,pass_rate,total_evaluations,failed_evaluations,critical_failures,unexplained_variance,\n\
+        \ CASE WHEN total_evaluations IS NULL OR total_evaluations=0 THEN 'NO_TELEMETRY'\n      WHEN pass_rate<0.99\
+        \ OR critical_failures>0 OR unexplained_variance>=0.01 THEN 'BREACH'\n      ELSE 'OK' END AS telemetry_status,\n\
+        \ CASE WHEN total_evaluations IS NULL OR total_evaluations=0 OR pass_rate<0.99\n        OR critical_failures>0\
+        \ OR unexplained_variance>=0.01 THEN 1 ELSE 0 END AS breach_flag\nFROM ${var.catalog}.ops.vw_dq_kpis WHERE\
+        \ env='${bundle.target}'"
+      run_as:
+        service_principal_name: ${var.runtime_sp}
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: breach_flag
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 3600
+          subscriptions: ${var.alert_subscriptions}
+      schedule:
+        quartz_cron_schedule: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    maven_stream_freshness:
+      display_name: Maven Market - ${bundle.target} - Streaming freshness SLO - two consecutive breaches
+      parent_path: ${workspace.resource_path}
+      warehouse_id: ${var.warehouse_id}
+      query_text: "WITH samples AS (\n SELECT *, row_number() OVER (PARTITION BY stream_name ORDER BY measured_at\
+        \ DESC) AS rn\n FROM ${var.catalog}.ops.stream_health WHERE env='${bundle.target}'\n), streams AS (\n SELECT\
+        \ stream_name,COUNT(*) AS sample_count,\n   SUM(CASE WHEN latest_event_ts IS NULL OR lag_seconds>${var.stream_freshness_seconds}\
+        \ THEN 1 ELSE 0 END) AS bad_samples,\n   MAX(measured_at) AS last_sample\n FROM samples WHERE rn<=2 GROUP\
+        \ BY stream_name\n)\nSELECT CASE WHEN COUNT(*)=0 THEN 'NO_TELEMETRY' ELSE 'OBSERVED' END AS telemetry_status,\n\
+        \ CASE WHEN COUNT(*)=0 OR SUM(CASE WHEN sample_count>=2 AND bad_samples=2 THEN 1 ELSE 0 END)>0\n   OR MAX(last_sample)<current_timestamp()-INTERVAL\
+        \ 30 MINUTES THEN 1 ELSE 0 END AS breach_flag\nFROM streams"
+      run_as:
+        service_principal_name: ${var.runtime_sp}
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: breach_flag
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 3600
+          subscriptions: ${var.cost_operations_alert_subscriptions}
+      schedule:
+        quartz_cron_schedule: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    maven_quarantine_review:
+      display_name: Maven Market - ${bundle.target} - Distinct quarantine records require review
+      parent_path: ${workspace.resource_path}
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT COUNT(DISTINCT quarantine_id) AS distinct_quarantined_records,\n CASE WHEN COUNT(DISTINCT\
+        \ quarantine_id)>${var.quarantine_record_threshold} THEN 1 ELSE 0 END AS breach_flag\nFROM ${var.catalog}.ops.dq_quarantine\
+        \ WHERE env='${bundle.target}' AND NOT reprocessed_flag"
+      run_as:
+        service_principal_name: ${var.runtime_sp}
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: breach_flag
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 3600
+          subscriptions: ${var.alert_subscriptions}
+      schedule:
+        quartz_cron_schedule: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    maven_dashboard_freshness:
+      display_name: Maven Market - ${bundle.target} - Dashboard data freshness - completed pipeline and quality
+        snapshot
+      parent_path: ${workspace.resource_path}
+      warehouse_id: ${var.warehouse_id}
+      query_text: "WITH pipeline AS (\n SELECT MAX(timestamp) AS last_success FROM ${var.catalog}.ops.${var.pipeline_event_log_name}\n\
+        \ WHERE event_type='update_progress' AND CAST(details:update_progress.state AS STRING)='COMPLETED'\n   AND\
+        \ CAST(origin.pipeline_id AS STRING)='${resources.pipelines.maven_medallion.id}'\n), quality AS (\n SELECT\
+        \ MAX(event_ts) AS last_quality_snapshot FROM ${var.catalog}.ops.dq_rule_results\n WHERE env='${bundle.target}'\n\
+        )\nSELECT last_success,last_quality_snapshot,\n CASE WHEN last_success IS NULL OR last_quality_snapshot\
+        \ IS NULL THEN 'NO_TELEMETRY' ELSE 'OBSERVED' END AS telemetry_status,\n CASE WHEN last_success IS NULL\
+        \ OR last_quality_snapshot IS NULL\n   OR timestampdiff(SECOND,last_success,current_timestamp())>${var.dashboard_freshness_seconds}\n\
+        \   OR timestampdiff(SECOND,last_quality_snapshot,current_timestamp())>${var.dashboard_freshness_seconds}\n\
+        \   THEN 1 ELSE 0 END AS breach_flag FROM pipeline CROSS JOIN quality"
+      run_as:
+        service_principal_name: ${var.runtime_sp}
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: breach_flag
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 3600
+          subscriptions: ${var.cost_operations_alert_subscriptions}
+      schedule:
+        quartz_cron_schedule: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+    maven_daily_cost_budget:
+      display_name: Maven Market - ${bundle.target} - Daily estimated Databricks cost budget
+      parent_path: ${workspace.resource_path}
+      warehouse_id: ${var.warehouse_id}
+      query_text: |
+        WITH priced_usage AS (
+          SELECT u.usage_date,
+                 CASE WHEN u.usage_metadata.warehouse_id = '${var.warehouse_id}' THEN 'Shared warehouse'
+                      ELSE 'Project' END AS cost_scope,
+                 u.usage_quantity, p.price_usd AS unit_price
+          FROM system.billing_by_principal.usage u
+          LEFT JOIN ${var.catalog}.ops.dabs_list_price_snapshot p
+            ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit
+            AND p.currency_code = 'USD' AND u.usage_start_time >= p.price_start_time
+            AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)
+          WHERE u.workspace_id = '${var.workspace_id}'
+            AND u.usage_date BETWEEN date_sub(current_date(), 1) AND current_date()
+            AND CASE WHEN u.usage_metadata.warehouse_id = '${var.warehouse_id}' THEN '${bundle.target}' = 'dev'
+                     ELSE u.custom_tags['project'] = '${var.project}'
+                      AND u.custom_tags['environment'] = '${bundle.target}' END
+          QUALIFY row_number() OVER (PARTITION BY u.record_id
+            ORDER BY p.price_start_time DESC NULLS LAST, p.price_end_time DESC NULLS FIRST,
+                     p.price_usd DESC NULLS LAST) = 1
+        ), daily AS (
+          SELECT usage_date, cost_scope, count(*) AS billing_records, count_if(unit_price IS NULL) AS unpriced,
+                 coalesce(sum(usage_quantity * unit_price), 0) AS priced_usd
+          FROM priced_usage GROUP BY usage_date, cost_scope
+        ), totals AS (
+          SELECT coalesce(sum(billing_records), 0) AS billing_records, coalesce(sum(unpriced), 0) AS unpriced_records,
+                 max(priced_usd) AS peak_daily_scope_usd, count_if(priced_usd > ${var.daily_cost_budget_usd}) AS budget_breaches,
+                 concat_ws(', ', sort_array(collect_set(CASE WHEN priced_usd > ${var.daily_cost_budget_usd}
+                   THEN concat(cost_scope, ' ', cast(usage_date AS STRING)) END))) AS over_budget
+          FROM daily
+        ), snapshot AS (
+          SELECT max(captured_at) AS captured_at FROM ${var.catalog}.ops.dabs_list_price_snapshot
+        )
+        SELECT t.*, ${var.daily_cost_budget_usd} AS daily_budget_usd,
+               CASE WHEN budget_breaches > 0 THEN 'BUDGET_BREACH'
+                    WHEN captured_at IS NULL OR captured_at < current_timestamp() - INTERVAL 30 DAYS
+                      THEN 'PRICE_SNAPSHOT_REQUIRES_REVIEW'
+                    WHEN unpriced_records > 0 THEN 'MISSING_PRICE'
+                    WHEN billing_records = 0 THEN 'NO_USAGE_OR_DELAYED_TELEMETRY'
+                    ELSE 'LIST_PRICE_ESTIMATE' END AS telemetry_status,
+               CASE WHEN budget_breaches > 0 OR unpriced_records > 0 OR captured_at IS NULL
+                      OR captured_at < current_timestamp() - INTERVAL 30 DAYS THEN 1 ELSE 0 END AS breach_flag
+        FROM totals t CROSS JOIN snapshot
+      run_as:
+        service_principal_name: ${var.runtime_sp}
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: breach_flag
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: TRIGGERED
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 3600
+          subscriptions: ${var.cost_operations_alert_subscriptions}
+      schedule:
+        quartz_cron_schedule: 0 0/15 * * * ?
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED

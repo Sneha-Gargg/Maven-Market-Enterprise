@@ -1,0 +1,4410 @@
+{
+  "datasets": [
+    {
+      "name": "d8_job_runs",
+      "displayName": "Maven job runs",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         CAST(NULL AS STRING) AS monitoring_environment\n",
+        "), jobs AS (\n",
+        "  SELECT resource_id, name, upper(tags['environment']) AS environment\n",
+        "  FROM (\n",
+        "    SELECT x.job_id AS resource_id, x.name, x.tags\n",
+        "    FROM system.lakeflow_by_principal.jobs x CROSS JOIN config c\n",
+        "    WHERE x.workspace_id = c.workspace_id\n",
+        "    QUALIFY row_number() OVER (PARTITION BY x.job_id ORDER BY x.change_time DESC) = 1\n",
+        "  ) latest CROSS JOIN config c\n",
+        "  WHERE tags['project'] = c.project_tag AND lower(tags['environment']) IN ('dev','test','prod')\n",
+        "    AND (c.monitoring_environment IS NULL OR lower(tags['environment']) = c.monitoring_environment)\n",
+        ") , job_episodes AS (\n",
+        "  SELECT j.environment, t.workspace_id, t.job_id, t.run_id, j.name AS job_name,\n",
+        "         min(t.period_start_time) OVER (PARTITION BY t.workspace_id,t.job_id,t.run_id) AS started,\n",
+        "         t.period_end_time AS last_seen, upper(t.result_state) AS source_status,\n",
+        "         t.termination_code, t.trigger_type\n",
+        "  FROM system.lakeflow_by_principal.job_run_timeline t JOIN jobs j ON t.job_id=j.resource_id\n",
+        "  CROSS JOIN config c\n",
+        "  WHERE t.workspace_id=c.workspace_id AND t.period_end_time >= date_sub(current_date(),29)\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.workspace_id,t.job_id,t.run_id\n",
+        "    ORDER BY t.period_end_time DESC, t.result_state IS NOT NULL DESC, t.period_start_time DESC) = 1\n",
+        "), job_runs AS (\n",
+        "  SELECT *,\n",
+        "         concat(environment, ' · ', replace(regexp_replace(substring_index(job_name, '] ', -1),\n",
+        "                '^job_maven_', ''), '_', ' ')) AS job_label,\n",
+        "         to_date(started) AS activity_day,\n",
+        "         CASE WHEN source_status IN ('SUCCEEDED','SUCCESS','COMPLETED') THEN 'Succeeded'\n",
+        "              WHEN source_status IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR') THEN 'Failed'\n",
+        "              WHEN source_status IN ('CANCELED','CANCELLED','SKIPPED') THEN 'Canceled or skipped'\n",
+        "              WHEN source_status IS NULL THEN 'In progress'\n",
+        "              ELSE initcap(replace(source_status,'_',' ')) END AS outcome,\n",
+        "         CASE WHEN source_status IS NOT NULL THEN last_seen END AS ended,\n",
+        "         CASE WHEN source_status IS NOT NULL AND last_seen >= started\n",
+        "              THEN timestampdiff(SECOND,started,last_seen)/60.0 END AS minutes\n",
+        "  FROM job_episodes\n",
+        "), task_episodes AS (\n",
+        "  SELECT t.workspace_id,t.job_id,t.job_run_id,t.task_key,t.run_id AS task_run_id,\n",
+        "         min(t.period_start_time) OVER (PARTITION BY t.workspace_id,t.job_id,t.job_run_id,t.task_key,t.run_id)\n",
+        "              AS task_started,\n",
+        "         t.period_end_time AS task_observed_at,upper(t.result_state) AS task_state,t.termination_code\n",
+        "  FROM system.lakeflow_by_principal.job_task_run_timeline t JOIN job_runs j\n",
+        "    ON t.workspace_id=j.workspace_id AND t.job_id=j.job_id AND t.job_run_id=j.run_id\n",
+        "  WHERE t.period_end_time >= date_sub(current_date(),29) AND t.task_key IS NOT NULL\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.workspace_id,t.job_id,t.job_run_id,t.task_key,t.run_id\n",
+        "    ORDER BY t.period_end_time DESC,t.result_state IS NOT NULL DESC,t.period_start_time DESC) = 1\n",
+        "), attempts AS (\n",
+        "  SELECT *, row_number() OVER (PARTITION BY workspace_id,job_id,job_run_id,task_key\n",
+        "               ORDER BY task_started,task_run_id) AS attempt_number\n",
+        "  FROM task_episodes\n",
+        ")\n",
+        ", task_totals AS (\n",
+        "  SELECT workspace_id,job_id,job_run_id,\n",
+        "         count_if(task_state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')) AS failed_task_attempts,\n",
+        "         count_if(attempt_number > 1) AS repeated_task_attempts\n",
+        "  FROM attempts GROUP BY workspace_id,job_id,job_run_id\n",
+        ")\n",
+        "SELECT j.*,\n",
+        "       int(outcome='Failed') AS failed_run,\n",
+        "       CASE WHEN source_status IS NOT NULL THEN 100.0*int(outcome='Succeeded') END AS success_pct,\n",
+        "       CASE WHEN source_status IS NOT NULL THEN 100.0*int(outcome='Failed') END AS failure_pct,\n",
+        "       CASE WHEN outcome='Succeeded' THEN date_format(ended,'yyyy-MM-dd HH:mm') END AS successful_run_at,\n",
+        "       int(upper(coalesce(trigger_type,''))='ONETIME_RETRY') AS retry_run,\n",
+        "       coalesce(t.failed_task_attempts,0) AS failed_task_attempts,\n",
+        "       coalesce(t.repeated_task_attempts,0) AS repeated_task_attempts,\n",
+        "       concat('https://adb-7405611654917779.19.azuredatabricks.net/jobs/',j.job_id,'/runs/',j.run_id,'?o=',j.workspace_id) AS run_url\n",
+        "FROM job_runs j LEFT JOIN task_totals t ON t.workspace_id=j.workspace_id AND t.job_id=j.job_id\n",
+        "                                     AND t.job_run_id=j.run_id\n",
+        "ORDER BY j.started DESC, j.run_id DESC\n"
+      ]
+    },
+    {
+      "name": "d8_failed_tasks",
+      "displayName": "Failed and repeated task attempts",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         CAST(NULL AS STRING) AS monitoring_environment\n",
+        "), jobs AS (\n",
+        "  SELECT resource_id, name, upper(tags['environment']) AS environment\n",
+        "  FROM (\n",
+        "    SELECT x.job_id AS resource_id, x.name, x.tags\n",
+        "    FROM system.lakeflow_by_principal.jobs x CROSS JOIN config c\n",
+        "    WHERE x.workspace_id = c.workspace_id\n",
+        "    QUALIFY row_number() OVER (PARTITION BY x.job_id ORDER BY x.change_time DESC) = 1\n",
+        "  ) latest CROSS JOIN config c\n",
+        "  WHERE tags['project'] = c.project_tag AND lower(tags['environment']) IN ('dev','test','prod')\n",
+        "    AND (c.monitoring_environment IS NULL OR lower(tags['environment']) = c.monitoring_environment)\n",
+        ") , job_episodes AS (\n",
+        "  SELECT j.environment, t.workspace_id, t.job_id, t.run_id, j.name AS job_name,\n",
+        "         min(t.period_start_time) OVER (PARTITION BY t.workspace_id,t.job_id,t.run_id) AS started,\n",
+        "         t.period_end_time AS last_seen, upper(t.result_state) AS source_status,\n",
+        "         t.termination_code, t.trigger_type\n",
+        "  FROM system.lakeflow_by_principal.job_run_timeline t JOIN jobs j ON t.job_id=j.resource_id\n",
+        "  CROSS JOIN config c\n",
+        "  WHERE t.workspace_id=c.workspace_id AND t.period_end_time >= date_sub(current_date(),29)\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.workspace_id,t.job_id,t.run_id\n",
+        "    ORDER BY t.period_end_time DESC, t.result_state IS NOT NULL DESC, t.period_start_time DESC) = 1\n",
+        "), job_runs AS (\n",
+        "  SELECT *,\n",
+        "         concat(environment, ' · ', replace(regexp_replace(substring_index(job_name, '] ', -1),\n",
+        "                '^job_maven_', ''), '_', ' ')) AS job_label,\n",
+        "         to_date(started) AS activity_day,\n",
+        "         CASE WHEN source_status IN ('SUCCEEDED','SUCCESS','COMPLETED') THEN 'Succeeded'\n",
+        "              WHEN source_status IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR') THEN 'Failed'\n",
+        "              WHEN source_status IN ('CANCELED','CANCELLED','SKIPPED') THEN 'Canceled or skipped'\n",
+        "              WHEN source_status IS NULL THEN 'In progress'\n",
+        "              ELSE initcap(replace(source_status,'_',' ')) END AS outcome,\n",
+        "         CASE WHEN source_status IS NOT NULL THEN last_seen END AS ended,\n",
+        "         CASE WHEN source_status IS NOT NULL AND last_seen >= started\n",
+        "              THEN timestampdiff(SECOND,started,last_seen)/60.0 END AS minutes\n",
+        "  FROM job_episodes\n",
+        "), task_episodes AS (\n",
+        "  SELECT t.workspace_id,t.job_id,t.job_run_id,t.task_key,t.run_id AS task_run_id,\n",
+        "         min(t.period_start_time) OVER (PARTITION BY t.workspace_id,t.job_id,t.job_run_id,t.task_key,t.run_id)\n",
+        "              AS task_started,\n",
+        "         t.period_end_time AS task_observed_at,upper(t.result_state) AS task_state,t.termination_code\n",
+        "  FROM system.lakeflow_by_principal.job_task_run_timeline t JOIN job_runs j\n",
+        "    ON t.workspace_id=j.workspace_id AND t.job_id=j.job_id AND t.job_run_id=j.run_id\n",
+        "  WHERE t.period_end_time >= date_sub(current_date(),29) AND t.task_key IS NOT NULL\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.workspace_id,t.job_id,t.job_run_id,t.task_key,t.run_id\n",
+        "    ORDER BY t.period_end_time DESC,t.result_state IS NOT NULL DESC,t.period_start_time DESC) = 1\n",
+        "), attempts AS (\n",
+        "  SELECT *, row_number() OVER (PARTITION BY workspace_id,job_id,job_run_id,task_key\n",
+        "               ORDER BY task_started,task_run_id) AS attempt_number\n",
+        "  FROM task_episodes\n",
+        ")\n",
+        "SELECT j.environment,j.job_name,j.job_label,j.activity_day,j.outcome,j.started AS run_started,\n",
+        "       a.job_run_id AS run_id,a.task_key,a.task_run_id,a.task_started,a.task_observed_at,a.attempt_number,\n",
+        "       CASE WHEN a.task_state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR') THEN 'Failed'\n",
+        "            WHEN a.task_state IN ('SUCCEEDED','SUCCESS','COMPLETED') THEN 'Succeeded'\n",
+        "            WHEN a.task_state IS NULL THEN 'In progress'\n",
+        "            ELSE initcap(replace(a.task_state,'_',' ')) END AS task_outcome,\n",
+        "       a.termination_code,int(coalesce(a.task_state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR'),false)) AS failed_task,\n",
+        "       concat('https://adb-7405611654917779.19.azuredatabricks.net/jobs/',j.job_id,'/runs/',j.run_id,'?o=',j.workspace_id) AS run_url\n",
+        "FROM attempts a JOIN job_runs j ON a.workspace_id=j.workspace_id AND a.job_id=j.job_id\n",
+        "                                AND a.job_run_id=j.run_id\n",
+        "WHERE a.attempt_number > 1 OR a.task_state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR')\n",
+        "ORDER BY a.task_observed_at DESC,a.task_run_id DESC\n"
+      ]
+    },
+    {
+      "name": "d9_pipeline_updates",
+      "displayName": "Maven pipeline updates",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         CAST(NULL AS STRING) AS monitoring_environment\n",
+        "), pipelines AS (\n",
+        "  SELECT resource_id, name, upper(tags['environment']) AS environment\n",
+        "  FROM (\n",
+        "    SELECT x.pipeline_id AS resource_id, x.name, x.tags\n",
+        "    FROM system.lakeflow_by_principal.pipelines x CROSS JOIN config c\n",
+        "    WHERE x.workspace_id = c.workspace_id\n",
+        "    QUALIFY row_number() OVER (PARTITION BY x.pipeline_id ORDER BY x.change_time DESC) = 1\n",
+        "  ) latest CROSS JOIN config c\n",
+        "  WHERE tags['project'] = c.project_tag AND lower(tags['environment']) IN ('dev','test','prod')\n",
+        "    AND (c.monitoring_environment IS NULL OR lower(tags['environment']) = c.monitoring_environment)\n",
+        "), published_logs AS (\n",
+        "  -- Begin monitoring event sources\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_test.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_prod.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  -- End monitoring event sources\n",
+        "), scope_events AS (\n",
+        "  SELECT e.*, p.name AS pipeline_name, p.environment\n",
+        "  FROM published_logs e JOIN pipelines p ON e.pipeline_id = p.resource_id\n",
+        "  WHERE e.update_id IS NOT NULL\n",
+        "), update_events AS (\n",
+        "  SELECT pipeline_id, update_id,\n",
+        "         min(event_ts) OVER (PARTITION BY pipeline_id,update_id) AS first_event,\n",
+        "         event_ts AS update_event_ts, upper(cast(details:update_progress.state AS STRING)) AS state\n",
+        "  FROM scope_events\n",
+        "  WHERE event_type = 'update_progress' AND details:update_progress.state IS NOT NULL\n",
+        "  QUALIFY row_number() OVER (PARTITION BY pipeline_id,update_id ORDER BY event_ts DESC,id DESC) = 1\n",
+        "), timeline AS (\n",
+        "  SELECT t.pipeline_id, t.update_id,\n",
+        "         min(t.period_start_time) OVER (PARTITION BY t.pipeline_id,t.update_id) AS started,\n",
+        "         t.period_end_time AS ended, upper(t.result_state) AS terminal_state\n",
+        "  FROM system.lakeflow_by_principal.pipeline_update_timeline t\n",
+        "  JOIN pipelines p ON p.resource_id=t.pipeline_id CROSS JOIN config c\n",
+        "  WHERE t.workspace_id=c.workspace_id AND t.period_end_time >= date_sub(current_date(),29)\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.pipeline_id,t.update_id\n",
+        "      ORDER BY t.period_end_time DESC, t.result_state IS NOT NULL DESC) = 1\n",
+        "), combined_updates AS (\n",
+        "  SELECT coalesce(t.pipeline_id,e.pipeline_id) AS pipeline_id,coalesce(t.update_id,e.update_id) AS update_id,\n",
+        "         least(t.started,e.first_event) AS started,\n",
+        "         CASE WHEN e.state IN ('COMPLETED','FAILED','CANCELED','CANCELLED') THEN e.update_event_ts\n",
+        "              WHEN t.terminal_state IS NOT NULL THEN t.ended END AS ended,\n",
+        "         greatest(t.ended,e.update_event_ts) AS last_observed,\n",
+        "         coalesce(t.terminal_state,e.state,'UNKNOWN') AS state\n",
+        "  FROM timeline t FULL OUTER JOIN update_events e ON t.pipeline_id=e.pipeline_id AND t.update_id=e.update_id\n",
+        "), pipeline_updates AS (\n",
+        "  SELECT p.environment,c.workspace_id,u.pipeline_id,u.update_id,p.name AS pipeline_name,\n",
+        "         u.started,u.ended,u.last_observed,to_date(u.started) AS activity_day,\n",
+        "         CASE WHEN u.state IN ('COMPLETED','SUCCEEDED','SUCCESS') THEN 'COMPLETED'\n",
+        "              WHEN u.state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR') THEN 'FAILED'\n",
+        "              WHEN u.state IN ('CANCELED','CANCELLED') THEN 'CANCELED'\n",
+        "              ELSE u.state END AS result_state,\n",
+        "         CASE WHEN u.ended >= u.started THEN timestampdiff(MILLISECOND,u.started,u.ended) / 60000.0 END AS minutes\n",
+        "  FROM combined_updates u JOIN pipelines p ON u.pipeline_id=p.resource_id CROSS JOIN config c\n",
+        ")\n",
+        "\n",
+        "SELECT *,\n",
+        "       concat(environment, ' · ', replace(regexp_replace(substring_index(pipeline_name, '] ', -1),\n",
+        "              '^ldp_maven_', ''), '_', ' ')) AS pipeline_label,\n",
+        "       CASE WHEN result_state='COMPLETED' THEN 'Succeeded'\n",
+        "            WHEN result_state='FAILED' THEN 'Failed'\n",
+        "            WHEN result_state='CANCELED' THEN 'Canceled or skipped'\n",
+        "            WHEN result_state='UNKNOWN' THEN 'Unknown'\n",
+        "            ELSE 'In progress' END AS outcome,\n",
+        "       int(result_state='FAILED') AS failed_update,\n",
+        "       CASE WHEN result_state IN ('COMPLETED','FAILED','CANCELED')\n",
+        "            THEN 100.0*int(result_state='COMPLETED') END AS success_pct,\n",
+        "       CASE WHEN result_state='COMPLETED' THEN date_format(ended,'yyyy-MM-dd HH:mm') END AS successful_update_at,\n",
+        "       CASE WHEN result_state='COMPLETED' THEN timestampdiff(MINUTE,ended,current_timestamp()) END AS minutes_since_success,\n",
+        "       concat('https://adb-7405611654917779.19.azuredatabricks.net/pipelines/',pipeline_id,'?o=',workspace_id) AS pipeline_url\n",
+        "FROM pipeline_updates\n",
+        "ORDER BY started DESC, update_id DESC\n"
+      ]
+    },
+    {
+      "name": "d9_flow_log",
+      "displayName": "Maven · flow progress",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         CAST(NULL AS STRING) AS monitoring_environment\n",
+        "), pipelines AS (\n",
+        "  SELECT resource_id, name, upper(tags['environment']) AS environment\n",
+        "  FROM (\n",
+        "    SELECT x.pipeline_id AS resource_id, x.name, x.tags\n",
+        "    FROM system.lakeflow_by_principal.pipelines x CROSS JOIN config c\n",
+        "    WHERE x.workspace_id = c.workspace_id\n",
+        "    QUALIFY row_number() OVER (PARTITION BY x.pipeline_id ORDER BY x.change_time DESC) = 1\n",
+        "  ) latest CROSS JOIN config c\n",
+        "  WHERE tags['project'] = c.project_tag AND lower(tags['environment']) IN ('dev','test','prod')\n",
+        "    AND (c.monitoring_environment IS NULL OR lower(tags['environment']) = c.monitoring_environment)\n",
+        "), published_logs AS (\n",
+        "  -- Begin monitoring event sources\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_test.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_prod.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  -- End monitoring event sources\n",
+        "), scope_events AS (\n",
+        "  SELECT e.*, p.name AS pipeline_name, p.environment\n",
+        "  FROM published_logs e JOIN pipelines p ON e.pipeline_id = p.resource_id\n",
+        "  WHERE e.update_id IS NOT NULL\n",
+        "), flow_events AS (\n",
+        "  SELECT environment,pipeline_id,pipeline_name,update_id,flow_name,event_ts,id,level,\n",
+        "         cast(details:flow_progress.status AS STRING) AS flow_state,\n",
+        "         try_cast(details:flow_progress.metrics.num_output_rows AS BIGINT) AS output_rows,\n",
+        "         try_cast(details:flow_progress.data_quality.dropped_records AS BIGINT) AS dropped_rows\n",
+        "  FROM scope_events WHERE event_type='flow_progress' AND flow_name IS NOT NULL\n",
+        "), flows AS (\n",
+        "  SELECT environment,pipeline_id,pipeline_name,update_id,flow_name,\n",
+        "         max_by(flow_state, named_struct('ts',event_ts,'id',id)) FILTER (WHERE flow_state IS NOT NULL) AS flow_state,\n",
+        "         min(event_ts) AS first_event_at,max(event_ts) AS last_event_at,\n",
+        "         sum(output_rows) AS output_rows,sum(dropped_rows) AS dropped_rows,\n",
+        "         count_if(level IN ('ERROR','FATAL')) AS error_events\n",
+        "  FROM flow_events GROUP BY environment,pipeline_id,pipeline_name,update_id,flow_name\n",
+        ")\n",
+        "SELECT *,to_date(first_event_at) AS activity_day,\n",
+        "       CASE WHEN upper(flow_state) IN ('COMPLETED','SUCCEEDED') THEN 'Succeeded'\n",
+        "            WHEN upper(flow_state) IN ('FAILED','ERROR') THEN 'Failed'\n",
+        "            WHEN upper(flow_state) IN ('CANCELED','CANCELLED','SKIPPED','EXCLUDED') THEN 'Canceled or skipped'\n",
+        "            WHEN flow_state IS NULL THEN 'Unknown' ELSE initcap(replace(flow_state,'_',' ')) END AS flow_outcome,\n",
+        "       timestampdiff(MILLISECOND,first_event_at,last_event_at)/1000.0 AS observed_seconds,\n",
+        "       round(try_divide(output_rows,timestampdiff(MILLISECOND,first_event_at,last_event_at)/1000.0), 2) AS rows_per_second\n",
+        "FROM flows\n",
+        "ORDER BY last_event_at DESC,update_id,flow_name\n"
+      ]
+    },
+    {
+      "name": "d9_expectations",
+      "displayName": "Lakeflow expectation evaluations",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         CAST(NULL AS STRING) AS monitoring_environment\n",
+        "), pipelines AS (\n",
+        "  SELECT resource_id, name, upper(tags['environment']) AS environment\n",
+        "  FROM (\n",
+        "    SELECT x.pipeline_id AS resource_id, x.name, x.tags\n",
+        "    FROM system.lakeflow_by_principal.pipelines x CROSS JOIN config c\n",
+        "    WHERE x.workspace_id = c.workspace_id\n",
+        "    QUALIFY row_number() OVER (PARTITION BY x.pipeline_id ORDER BY x.change_time DESC) = 1\n",
+        "  ) latest CROSS JOIN config c\n",
+        "  WHERE tags['project'] = c.project_tag AND lower(tags['environment']) IN ('dev','test','prod')\n",
+        "    AND (c.monitoring_environment IS NULL OR lower(tags['environment']) = c.monitoring_environment)\n",
+        "), published_logs AS (\n",
+        "  -- Begin monitoring event sources\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_test.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_prod.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  -- End monitoring event sources\n",
+        "), scope_events AS (\n",
+        "  SELECT e.*, p.name AS pipeline_name, p.environment\n",
+        "  FROM published_logs e JOIN pipelines p ON e.pipeline_id = p.resource_id\n",
+        "  WHERE e.update_id IS NOT NULL\n",
+        "), rules AS (\n",
+        "  SELECT environment,pipeline_id,pipeline_name,update_id,flow_name,event_ts,\n",
+        "         x.dataset AS dataset_name,x.name AS expectation,x.passed_records,x.failed_records\n",
+        "  FROM scope_events\n",
+        "  LATERAL VIEW explode(from_json(cast(details:flow_progress.data_quality.expectations AS STRING),\n",
+        "    'array<struct<name:string,dataset:string,passed_records:bigint,failed_records:bigint>>')) e AS x\n",
+        "  WHERE event_type='flow_progress'\n",
+        ")\n",
+        "SELECT environment,pipeline_id,pipeline_name,update_id,flow_name,dataset_name,expectation,\n",
+        "       to_date(event_ts) AS activity_day,sum(passed_records) AS passed,sum(failed_records) AS failed,\n",
+        "       sum(passed_records + failed_records) AS evaluated,max(event_ts) AS observed_at\n",
+        "FROM rules\n",
+        "WHERE passed_records IS NOT NULL AND failed_records IS NOT NULL\n",
+        "GROUP BY environment,pipeline_id,pipeline_name,update_id,flow_name,dataset_name,expectation,to_date(event_ts)"
+      ]
+    },
+    {
+      "name": "d9_incidents",
+      "displayName": "Lakeflow pipeline incidents",
+      "queryLines": [
+        "WITH config AS (\n",
+        "  SELECT '7405611654917779' AS workspace_id, 'maven_market' AS project_tag,\n",
+        "         CAST(NULL AS STRING) AS monitoring_environment\n",
+        "), pipelines AS (\n",
+        "  SELECT resource_id, name, upper(tags['environment']) AS environment\n",
+        "  FROM (\n",
+        "    SELECT x.pipeline_id AS resource_id, x.name, x.tags\n",
+        "    FROM system.lakeflow_by_principal.pipelines x CROSS JOIN config c\n",
+        "    WHERE x.workspace_id = c.workspace_id\n",
+        "    QUALIFY row_number() OVER (PARTITION BY x.pipeline_id ORDER BY x.change_time DESC) = 1\n",
+        "  ) latest CROSS JOIN config c\n",
+        "  WHERE tags['project'] = c.project_tag AND lower(tags['environment']) IN ('dev','test','prod')\n",
+        "    AND (c.monitoring_environment IS NULL OR lower(tags['environment']) = c.monitoring_environment)\n",
+        "), published_logs AS (\n",
+        "  -- Begin monitoring event sources\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_dev.ops.event_log_maven_live_kafka WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_test.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  UNION ALL\n",
+        "  SELECT id, timestamp AS event_ts, origin.pipeline_id AS pipeline_id, origin.update_id AS update_id,\n",
+        "         origin.flow_name AS flow_name, cast(details AS STRING) AS details, level, event_type,\n",
+        "         get(error.exceptions,0).class_name AS exception_class\n",
+        "  FROM maven_prod.ops.event_log_maven_medallion_pipeline WHERE timestamp >= date_sub(current_date(), 29)\n",
+        "  -- End monitoring event sources\n",
+        "), scope_events AS (\n",
+        "  SELECT e.*, p.name AS pipeline_name, p.environment\n",
+        "  FROM published_logs e JOIN pipelines p ON e.pipeline_id = p.resource_id\n",
+        "  WHERE e.update_id IS NOT NULL\n",
+        "), update_events AS (\n",
+        "  SELECT pipeline_id, update_id,\n",
+        "         min(event_ts) OVER (PARTITION BY pipeline_id,update_id) AS first_event,\n",
+        "         event_ts AS update_event_ts, upper(cast(details:update_progress.state AS STRING)) AS state\n",
+        "  FROM scope_events\n",
+        "  WHERE event_type = 'update_progress' AND details:update_progress.state IS NOT NULL\n",
+        "  QUALIFY row_number() OVER (PARTITION BY pipeline_id,update_id ORDER BY event_ts DESC,id DESC) = 1\n",
+        "), timeline AS (\n",
+        "  SELECT t.pipeline_id, t.update_id,\n",
+        "         min(t.period_start_time) OVER (PARTITION BY t.pipeline_id,t.update_id) AS started,\n",
+        "         t.period_end_time AS ended, upper(t.result_state) AS terminal_state\n",
+        "  FROM system.lakeflow_by_principal.pipeline_update_timeline t\n",
+        "  JOIN pipelines p ON p.resource_id=t.pipeline_id CROSS JOIN config c\n",
+        "  WHERE t.workspace_id=c.workspace_id AND t.period_end_time >= date_sub(current_date(),29)\n",
+        "  QUALIFY row_number() OVER (PARTITION BY t.pipeline_id,t.update_id\n",
+        "      ORDER BY t.period_end_time DESC, t.result_state IS NOT NULL DESC) = 1\n",
+        "), combined_updates AS (\n",
+        "  SELECT coalesce(t.pipeline_id,e.pipeline_id) AS pipeline_id,coalesce(t.update_id,e.update_id) AS update_id,\n",
+        "         least(t.started,e.first_event) AS started,\n",
+        "         CASE WHEN e.state IN ('COMPLETED','FAILED','CANCELED','CANCELLED') THEN e.update_event_ts\n",
+        "              WHEN t.terminal_state IS NOT NULL THEN t.ended END AS ended,\n",
+        "         greatest(t.ended,e.update_event_ts) AS last_observed,\n",
+        "         coalesce(t.terminal_state,e.state,'UNKNOWN') AS state\n",
+        "  FROM timeline t FULL OUTER JOIN update_events e ON t.pipeline_id=e.pipeline_id AND t.update_id=e.update_id\n",
+        "), pipeline_updates AS (\n",
+        "  SELECT p.environment,c.workspace_id,u.pipeline_id,u.update_id,p.name AS pipeline_name,\n",
+        "         u.started,u.ended,u.last_observed,to_date(u.started) AS activity_day,\n",
+        "         CASE WHEN u.state IN ('COMPLETED','SUCCEEDED','SUCCESS') THEN 'COMPLETED'\n",
+        "              WHEN u.state IN ('FAILED','ERROR','TIMED_OUT','TIMEDOUT','INTERNAL_ERROR') THEN 'FAILED'\n",
+        "              WHEN u.state IN ('CANCELED','CANCELLED') THEN 'CANCELED'\n",
+        "              ELSE u.state END AS result_state,\n",
+        "         CASE WHEN u.ended >= u.started THEN timestampdiff(MILLISECOND,u.started,u.ended) / 60000.0 END AS minutes\n",
+        "  FROM combined_updates u JOIN pipelines p ON u.pipeline_id=p.resource_id CROSS JOIN config c\n",
+        "), incidents AS (\n",
+        "  SELECT environment,pipeline_id,pipeline_name,update_id,coalesce(flow_name,'Update') AS flow_name,\n",
+        "         event_ts,to_date(event_ts) AS activity_day,level AS event_level,event_type,\n",
+        "         coalesce(cast(details:flow_progress.status AS STRING),\n",
+        "                  cast(details:update_progress.state AS STRING),'Error event') AS event_state,\n",
+        "         coalesce(exception_class,'Unavailable') AS exception_class\n",
+        "  FROM scope_events\n",
+        "  WHERE event_type IN ('flow_progress','update_progress') AND (\n",
+        "    level IN ('ERROR','FATAL') OR upper(cast(details:flow_progress.status AS STRING))='FAILED'\n",
+        "    OR upper(cast(details:update_progress.state AS STRING)) IN ('FAILED','CANCELED','CANCELLED')\n",
+        "  )\n",
+        ")\n",
+        "SELECT * FROM incidents\n",
+        "UNION ALL\n",
+        "SELECT p.environment,p.pipeline_id,p.pipeline_name,p.update_id,'Update',p.ended,to_date(p.ended),\n",
+        "       CASE WHEN p.result_state='FAILED' THEN 'ERROR' ELSE 'WARN' END,'update_timeline',p.result_state,\n",
+        "       'No event detail recorded'\n",
+        "FROM pipeline_updates p\n",
+        "LEFT ANTI JOIN incidents i ON p.pipeline_id=i.pipeline_id AND p.update_id=i.update_id\n",
+        "WHERE p.result_state IN ('FAILED','CANCELED')"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "maven_8",
+      "displayName": "Jobs Monitoring",
+      "layout": [
+        {
+          "widget": {
+            "name": "jobs_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Jobs Monitoring\n",
+                    "\n",
+                    "Review 30 days of job runs. Click a bar to filter charts that share its data. Right-click a mark and choose **Drill to → Execution Details** for matching runs or tasks."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_select_job",
+            "queries": [
+              {
+                "name": "j_select_job_1",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "j_select_job_2",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Job",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "job_name",
+                    "queryName": "j_select_job_1"
+                  },
+                  {
+                    "fieldName": "job_name",
+                    "queryName": "j_select_job_2"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 8,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_select_outcome",
+            "queries": [
+              {
+                "name": "j_select_outcome_1",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "j_select_outcome_2",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Run outcome",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "outcome",
+                    "queryName": "j_select_outcome_1"
+                  },
+                  {
+                    "fieldName": "outcome",
+                    "queryName": "j_select_outcome_2"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Job runs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7F0FF",
+                "dark": "#173252"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_success",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "AVG(`success_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Success rate (%)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E2F5EE",
+                "dark": "#123B36"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`failed_run`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed runs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FCEBF0",
+                "dark": "#49263B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_failure_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "AVG(`failure_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failure rate (%)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FCEBF0",
+                "dark": "#49263B"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_duration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "AVG(`minutes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Avg elapsed time (min)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EEE9FC",
+                "dark": "#342B53"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_latest",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "completion",
+                      "expression": "COALESCE(MAX(`successful_run_at`), 'No success in selection')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Last successful run",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "completion",
+                    "displayName": "Completed",
+                    "title": "Completed",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 1
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E2F5EE",
+                "dark": "#123B36"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_task_fail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`failed_task_attempts`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed task attempts",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FCEBF0",
+                "dark": "#49263B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_retry",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`retry_run`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Retry-triggered runs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF2D6",
+                "dark": "#493814"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Date",
+                      "expression": "`activity_day`"
+                    },
+                    {
+                      "name": "Runs",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "Outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Runs by day and outcome",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Runs",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Outcome",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "j_failures_by_job",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Job",
+                      "expression": "`job_label`"
+                    },
+                    {
+                      "name": "Failed runs",
+                      "expression": "SUM(`failed_run`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed runs by job",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Failed runs",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Job",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 8,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "j_duration_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Date",
+                      "expression": "`activity_day`"
+                    },
+                    {
+                      "name": "Minutes",
+                      "expression": "AVG(`minutes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Average elapsed time by day",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Minutes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "j_failed_tasks",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "Task",
+                      "expression": "`task_key`"
+                    },
+                    {
+                      "name": "Failed attempts",
+                      "expression": "SUM(`failed_task`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed attempts by task",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Failed attempts",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Task",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 14,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "j_repeated_by_workload",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "Job",
+                      "expression": "`job_label`"
+                    },
+                    {
+                      "name": "Repeated attempts",
+                      "expression": "SUM(`repeated_task_attempts`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Repeated task attempts by job",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Repeated attempts",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Job",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "jobs_metrics",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## How to read these metrics\n",
+                    "\n",
+                    "Rates use finished runs. Failed runs include errors and timeouts. Retry-triggered runs use the Lakeflow trigger type. Repeated task attempts count additional task runs, including repairs and retries."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "maven_9",
+      "displayName": "Declarative Pipeline Monitoring",
+      "layout": [
+        {
+          "widget": {
+            "name": "pipelines_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Declarative Pipeline Monitoring\n",
+                    "\n",
+                    "Review 30 days of pipeline updates and Lakeflow event logs. Right-click a mark and choose **Drill to → Execution Details** for matching updates, flows, or expectations."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_select_pipeline",
+            "queries": [
+              {
+                "name": "p_select_pipeline_1",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "p_select_pipeline_2",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "p_select_pipeline_3",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "p_select_pipeline_4",
+                "query": {
+                  "datasetName": "d9_incidents",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Pipeline",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "p_select_pipeline_1"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "p_select_pipeline_2"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "p_select_pipeline_3"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "p_select_pipeline_4"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_select_outcome",
+            "queries": [
+              {
+                "name": "p_select_outcome_1",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Update outcome",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "outcome",
+                    "queryName": "p_select_outcome_1"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_select_flow",
+            "queries": [
+              {
+                "name": "p_select_flow_1",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "p_select_flow_2",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "p_select_flow_3",
+                "query": {
+                  "datasetName": "d9_incidents",
+                  "fields": [
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Flow",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "flow_name",
+                    "queryName": "p_select_flow_1"
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "queryName": "p_select_flow_2"
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "queryName": "p_select_flow_3"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_updates",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Pipeline updates",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7F0FF",
+                "dark": "#173252"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_success",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "AVG(`success_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Success rate (%)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E2F5EE",
+                "dark": "#123B36"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "COALESCE(SUM(`failed_update`),0)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed updates",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FCEBF0",
+                "dark": "#49263B"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_duration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "AVG(`minutes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Avg elapsed time (min)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#EEE9FC",
+                "dark": "#342B53"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_last",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "completion",
+                      "expression": "COALESCE(MAX(`successful_update_at`), 'No success in selection')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Last successful update",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "completion",
+                    "displayName": "Completed",
+                    "title": "Completed",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 1
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E2F5EE",
+                "dark": "#123B36"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_freshness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "MIN(`minutes_since_success`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Minutes since last success",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FFF2D6",
+                "dark": "#493814"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_output",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "SUM(`output_rows`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Reported output rows",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#E7F0FF",
+                "dark": "#173252"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_quality",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "Value",
+                      "expression": "SUM(`failed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed expectation evaluations",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "Value",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#FCEBF0",
+                "dark": "#49263B"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 6,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "Date",
+                      "expression": "`activity_day`"
+                    },
+                    {
+                      "name": "Updates",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "Outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Updates by day and outcome",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Updates",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Outcome",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_duration_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "Date",
+                      "expression": "`activity_day`"
+                    },
+                    {
+                      "name": "Minutes",
+                      "expression": "AVG(`minutes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Average update duration by day",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "Minutes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 8,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_flow_progress",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "State",
+                      "expression": "`flow_outcome`"
+                    },
+                    {
+                      "name": "Flows",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Flows by latest reported state",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Flows",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "State",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "State",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_flow_output",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "Flow",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "Rows",
+                      "expression": "SUM(`output_rows`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Reported output by flow",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Rows",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Flow",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 14,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_rules",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "Expectation",
+                      "expression": "`expectation`"
+                    },
+                    {
+                      "name": "Failed evaluations",
+                      "expression": "SUM(`failed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed evaluations by expectation",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Failed evaluations",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Expectation",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_throughput",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "Flow",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "Rows per second",
+                      "expression": "AVG(`rows_per_second`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Average reported throughput by flow",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "Rows per second",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Flow",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 20,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_metric_notes",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## How to read flow telemetry\n",
+                    "\n",
+                    "Flow counts, output, and expectations use published event logs. Throughput appears when a flow reports output rows and an observed time span. Empty metrics mean the selected updates did not report them."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "execution_details",
+      "displayName": "Execution Details",
+      "layout": [
+        {
+          "widget": {
+            "name": "details_intro",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Execution Details\n",
+                    "\n",
+                    "Follow a selection from Jobs or Pipelines, or choose a run or update below. Use **Open run** or **Open pipeline** to view Databricks run logs."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "job_detail_title",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Job runs and task attempts\n"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "dt_job",
+            "queries": [
+              {
+                "name": "dt_job_1",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_job_2",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Job",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "job_name",
+                    "queryName": "dt_job_1"
+                  },
+                  {
+                    "fieldName": "job_name",
+                    "queryName": "dt_job_2"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dt_job_run",
+            "queries": [
+              {
+                "name": "dt_job_run_1",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_job_run_2",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Job run ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "run_id",
+                    "queryName": "dt_job_run_1"
+                  },
+                  {
+                    "fieldName": "run_id",
+                    "queryName": "dt_job_run_2"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "j_history",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    },
+                    {
+                      "name": "started",
+                      "expression": "`started`"
+                    },
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "minutes",
+                      "expression": "`minutes`"
+                    },
+                    {
+                      "name": "termination_code",
+                      "expression": "`termination_code`"
+                    },
+                    {
+                      "name": "failed_task_attempts",
+                      "expression": "`failed_task_attempts`"
+                    },
+                    {
+                      "name": "repeated_task_attempts",
+                      "expression": "`repeated_task_attempts`"
+                    },
+                    {
+                      "name": "trigger_type",
+                      "expression": "`trigger_type`"
+                    },
+                    {
+                      "name": "run_url",
+                      "expression": "`run_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Job run history",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Env",
+                    "title": "Env",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "job_name",
+                    "displayName": "Job",
+                    "title": "Job",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "run_id",
+                    "displayName": "Run ID",
+                    "title": "Run ID",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "started",
+                    "displayName": "Started",
+                    "title": "Started",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "outcome",
+                    "displayName": "Outcome",
+                    "title": "Outcome",
+                    "order": 4,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "minutes",
+                    "displayName": "Elapsed min",
+                    "title": "Elapsed min",
+                    "order": 5,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "termination_code",
+                    "displayName": "Termination",
+                    "title": "Termination",
+                    "order": 6,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "failed_task_attempts",
+                    "displayName": "Failed tasks",
+                    "title": "Failed tasks",
+                    "order": 7,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "repeated_task_attempts",
+                    "displayName": "Task repeats",
+                    "title": "Task repeats",
+                    "order": 8,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "trigger_type",
+                    "displayName": "Trigger",
+                    "title": "Trigger",
+                    "order": 9,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "run_url",
+                    "displayName": "Open run",
+                    "title": "Open run",
+                    "order": 10,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "link",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "Open run",
+                    "linkOpenInNewTab": true
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "j_attempts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "job_label",
+                      "expression": "`job_label`"
+                    },
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    },
+                    {
+                      "name": "task_key",
+                      "expression": "`task_key`"
+                    },
+                    {
+                      "name": "attempt_number",
+                      "expression": "`attempt_number`"
+                    },
+                    {
+                      "name": "task_outcome",
+                      "expression": "`task_outcome`"
+                    },
+                    {
+                      "name": "termination_code",
+                      "expression": "`termination_code`"
+                    },
+                    {
+                      "name": "task_observed_at",
+                      "expression": "`task_observed_at`"
+                    },
+                    {
+                      "name": "task_run_id",
+                      "expression": "`task_run_id`"
+                    },
+                    {
+                      "name": "run_url",
+                      "expression": "`run_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Failed and repeated task attempts",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Env",
+                    "title": "Env",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "job_label",
+                    "displayName": "Job",
+                    "title": "Job",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "run_id",
+                    "displayName": "Job run ID",
+                    "title": "Job run ID",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "task_key",
+                    "displayName": "Task",
+                    "title": "Task",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "attempt_number",
+                    "displayName": "Observed attempt",
+                    "title": "Observed attempt",
+                    "order": 4,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "task_outcome",
+                    "displayName": "Outcome",
+                    "title": "Outcome",
+                    "order": 5,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "termination_code",
+                    "displayName": "Termination",
+                    "title": "Termination",
+                    "order": 6,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "task_observed_at",
+                    "displayName": "Last event",
+                    "title": "Last event",
+                    "order": 7,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "task_run_id",
+                    "displayName": "Task run ID",
+                    "title": "Task run ID",
+                    "order": 8,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "run_url",
+                    "displayName": "Open run",
+                    "title": "Open run",
+                    "order": 9,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "link",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "Open run",
+                    "linkOpenInNewTab": true
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline_detail_title",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Pipeline updates and flow events\n"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "dt_pipeline",
+            "queries": [
+              {
+                "name": "dt_pipeline_1",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_pipeline_2",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_pipeline_3",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_pipeline_4",
+                "query": {
+                  "datasetName": "d9_incidents",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Pipeline",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "dt_pipeline_1"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "dt_pipeline_2"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "dt_pipeline_3"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "queryName": "dt_pipeline_4"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dt_update",
+            "queries": [
+              {
+                "name": "dt_update_1",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_update_2",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_update_3",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dt_update_4",
+                "query": {
+                  "datasetName": "d9_incidents",
+                  "fields": [
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Update ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "update_id",
+                    "queryName": "dt_update_1"
+                  },
+                  {
+                    "fieldName": "update_id",
+                    "queryName": "dt_update_2"
+                  },
+                  {
+                    "fieldName": "update_id",
+                    "queryName": "dt_update_3"
+                  },
+                  {
+                    "fieldName": "update_id",
+                    "queryName": "dt_update_4"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "p_history",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    },
+                    {
+                      "name": "started",
+                      "expression": "`started`"
+                    },
+                    {
+                      "name": "ended",
+                      "expression": "`ended`"
+                    },
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "minutes",
+                      "expression": "`minutes`"
+                    },
+                    {
+                      "name": "pipeline_url",
+                      "expression": "`pipeline_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Pipeline update history",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Env",
+                    "title": "Env",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline",
+                    "title": "Pipeline",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "update_id",
+                    "displayName": "Update ID",
+                    "title": "Update ID",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "started",
+                    "displayName": "Started",
+                    "title": "Started",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "ended",
+                    "displayName": "Finished",
+                    "title": "Finished",
+                    "order": 4,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "outcome",
+                    "displayName": "Outcome",
+                    "title": "Outcome",
+                    "order": 5,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "minutes",
+                    "displayName": "Elapsed min",
+                    "title": "Elapsed min",
+                    "order": 6,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "pipeline_url",
+                    "displayName": "Open pipeline",
+                    "title": "Open pipeline",
+                    "order": 7,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "link",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "Open pipeline",
+                    "linkOpenInNewTab": true
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_flow_details",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    },
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "flow_outcome",
+                      "expression": "`flow_outcome`"
+                    },
+                    {
+                      "name": "last_event_at",
+                      "expression": "`last_event_at`"
+                    },
+                    {
+                      "name": "output_rows",
+                      "expression": "`output_rows`"
+                    },
+                    {
+                      "name": "dropped_rows",
+                      "expression": "`dropped_rows`"
+                    },
+                    {
+                      "name": "observed_seconds",
+                      "expression": "`observed_seconds`"
+                    },
+                    {
+                      "name": "rows_per_second",
+                      "expression": "`rows_per_second`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Flow progress and throughput",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Env",
+                    "title": "Env",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline",
+                    "title": "Pipeline",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "update_id",
+                    "displayName": "Update ID",
+                    "title": "Update ID",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "displayName": "Flow",
+                    "title": "Flow",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "flow_outcome",
+                    "displayName": "State",
+                    "title": "State",
+                    "order": 4,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "last_event_at",
+                    "displayName": "Last progress",
+                    "title": "Last progress",
+                    "order": 5,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "output_rows",
+                    "displayName": "Output rows",
+                    "title": "Output rows",
+                    "order": 6,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "dropped_rows",
+                    "displayName": "Dropped rows",
+                    "title": "Dropped rows",
+                    "order": 7,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "observed_seconds",
+                    "displayName": "Observed sec",
+                    "title": "Observed sec",
+                    "order": 8,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "rows_per_second",
+                    "displayName": "Rows/sec",
+                    "title": "Rows/sec",
+                    "order": 9,
+                    "visible": true,
+                    "type": "float",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0.00"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_quality_details",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    },
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "expectation",
+                      "expression": "`expectation`"
+                    },
+                    {
+                      "name": "passed",
+                      "expression": "`passed`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    },
+                    {
+                      "name": "observed_at",
+                      "expression": "`observed_at`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Expectation results by update",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Env",
+                    "title": "Env",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline",
+                    "title": "Pipeline",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "update_id",
+                    "displayName": "Update ID",
+                    "title": "Update ID",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "displayName": "Flow",
+                    "title": "Flow",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "dataset_name",
+                    "displayName": "Dataset",
+                    "title": "Dataset",
+                    "order": 4,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "expectation",
+                    "displayName": "Expectation",
+                    "title": "Expectation",
+                    "order": 5,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "passed",
+                    "displayName": "Passed",
+                    "title": "Passed",
+                    "order": 6,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "failed",
+                    "displayName": "Failed",
+                    "title": "Failed",
+                    "order": 7,
+                    "visible": true,
+                    "type": "integer",
+                    "displayAs": "number",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "observed_at",
+                    "displayName": "Observed",
+                    "title": "Observed",
+                    "order": 8,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p_incident_details",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d9_incidents",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    },
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "event_ts",
+                      "expression": "`event_ts`"
+                    },
+                    {
+                      "name": "event_level",
+                      "expression": "`event_level`"
+                    },
+                    {
+                      "name": "event_type",
+                      "expression": "`event_type`"
+                    },
+                    {
+                      "name": "event_state",
+                      "expression": "`event_state`"
+                    },
+                    {
+                      "name": "exception_class",
+                      "expression": "`exception_class`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "title": "Pipeline incidents",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Env",
+                    "title": "Env",
+                    "order": 0,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline",
+                    "title": "Pipeline",
+                    "order": 1,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "update_id",
+                    "displayName": "Update ID",
+                    "title": "Update ID",
+                    "order": 2,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "displayName": "Flow",
+                    "title": "Flow",
+                    "order": 3,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "event_ts",
+                    "displayName": "Event time",
+                    "title": "Event time",
+                    "order": 4,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "event_level",
+                    "displayName": "Level",
+                    "title": "Level",
+                    "order": 5,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "event_type",
+                    "displayName": "Event",
+                    "title": "Event",
+                    "order": 6,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "event_state",
+                    "displayName": "State",
+                    "title": "State",
+                    "order": 7,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "exception_class",
+                    "displayName": "Exception",
+                    "title": "Exception",
+                    "order": 8,
+                    "visible": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "itemsPerPage": 12
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 38,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "ops_date",
+            "queries": [
+              {
+                "name": "ops_date_1",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_date_2",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_date_3",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_date_4",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_date_5",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_date_6",
+                "query": {
+                  "datasetName": "d9_incidents",
+                  "fields": [
+                    {
+                      "name": "activity_day",
+                      "expression": "`activity_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "frame": {
+                "title": "Activity date",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity_day",
+                    "queryName": "ops_date_1"
+                  },
+                  {
+                    "fieldName": "activity_day",
+                    "queryName": "ops_date_2"
+                  },
+                  {
+                    "fieldName": "activity_day",
+                    "queryName": "ops_date_3"
+                  },
+                  {
+                    "fieldName": "activity_day",
+                    "queryName": "ops_date_4"
+                  },
+                  {
+                    "fieldName": "activity_day",
+                    "queryName": "ops_date_5"
+                  },
+                  {
+                    "fieldName": "activity_day",
+                    "queryName": "ops_date_6"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ops_environment",
+            "queries": [
+              {
+                "name": "ops_environment_1",
+                "query": {
+                  "datasetName": "d8_job_runs",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_environment_2",
+                "query": {
+                  "datasetName": "d8_failed_tasks",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_environment_3",
+                "query": {
+                  "datasetName": "d9_pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_environment_4",
+                "query": {
+                  "datasetName": "d9_flow_log",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_environment_5",
+                "query": {
+                  "datasetName": "d9_expectations",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ops_environment_6",
+                "query": {
+                  "datasetName": "d9_incidents",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Environment",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "environment",
+                    "queryName": "ops_environment_1"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "queryName": "ops_environment_2"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "queryName": "ops_environment_3"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "queryName": "ops_environment_4"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "queryName": "ops_environment_5"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "queryName": "ops_environment_6"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#EDF3F9",
+        "dark": "#111D2B"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#192C3B"
+      },
+      "widgetBorderColor": {
+        "light": "#B8C9DB",
+        "dark": "#50677D"
+      },
+      "selectionColor": {
+        "light": "#235F9E",
+        "dark": "#559CE1"
+      },
+      "visualizationColors": [
+        "#24588D",
+        "#087F70",
+        "#B5475A",
+        "#A96917",
+        "#7466A2",
+        "#4F809A"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetCornerRadius": 12,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter"
+        },
+        "widgetTitle": {
+          "fontWeight": 600
+        }
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "Succeeded",
+          "color": "#087F70"
+        },
+        {
+          "value": "Failed",
+          "color": "#B5475A"
+        },
+        {
+          "value": "Canceled or skipped",
+          "color": "#A96917"
+        },
+        {
+          "value": "In progress",
+          "color": "#397CB3"
+        },
+        {
+          "value": "Unknown",
+          "color": "#607689"
+        },
+        {
+          "value": "DEV",
+          "color": "#396FBA"
+        },
+        {
+          "value": "TEST",
+          "color": "#7466A2"
+        },
+        {
+          "value": "PROD",
+          "color": "#087F70"
+        }
+      ]
+    },
+    "applyModeEnabled": false
+  }
+}
