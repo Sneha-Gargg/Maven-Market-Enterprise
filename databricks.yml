@@ -11,7 +11,7 @@ workspace:
 run_as:
   service_principal_name: ${var.runtime_sp}
 permissions:
-- user_name: anshmittal1323@gmail.com
+- group_name: maven_admins
   level: CAN_MANAGE
 - service_principal_name: ${var.runtime_sp}
   level: CAN_MANAGE
