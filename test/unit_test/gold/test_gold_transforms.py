@@ -23,6 +23,9 @@ if os.path.isdir(_GOLD_SRC) and _GOLD_SRC not in sys.path:
 import gold_transforms
 
 
+# ==============================================================================
+# 1. Schema Validation Tests (assertSchemaEqual)
+# ==============================================================================
 def test_get_dim_customer_schema_match(spark):
     input_schema = StructType([
         StructField("customer_id", IntegerType(), True),
@@ -87,6 +90,9 @@ def test_get_product_affinity_schema_match(spark):
     assertSchemaEqual(actual_schema, expected_schema)
 
 
+# ==============================================================================
+# 2. DataFrame Transformation Tests (assertDataFrameEqual)
+# ==============================================================================
 def test_safe_pct_valid_and_zero_denominator(spark):
     sample_df = spark.createDataFrame([(25.0, 100.0), (10.0, 0.0)], ["num", "den"])
     expected_df = spark.createDataFrame(

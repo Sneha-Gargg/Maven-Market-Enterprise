@@ -1,0 +1,84 @@
+# Triggered, bounded pipeline compute; no idle shutdown delay after updates.
+resources:
+  pipelines:
+    maven_medallion:
+      name: ldp_maven_medallion_${bundle.target}
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: false
+      photon: false
+      continuous: false
+      edition: ADVANCED
+      channel: ${var.pipeline_channel}
+      root_path: ${workspace.file_path}/src
+      configuration:
+        catalog: ${var.catalog}
+        landing_path: /Volumes/${var.catalog}/landing/synthetic_files
+        repo_root: ${workspace.file_path}
+        environment: ${bundle.target}
+        batch_id: updated_${bundle.target}
+        spark.sql.session.timeZone: UTC
+        spark.sql.legacy.timeParserPolicy: CORRECTED
+        pipelines.clusterShutdown.delay: 0s
+      event_log:
+        catalog: ${var.catalog}
+        schema: ops
+        name: ${var.pipeline_event_log_name}
+      libraries:
+      - notebook:
+          path: ../src/bronze/01_bronze_autoloader.ipynb
+      - notebook:
+          path: ../src/bronze/02_bronze_kafka.ipynb
+      - notebook:
+          path: ../src/silver/01_silver_dimensions.ipynb
+      - notebook:
+          path: ../src/silver/02_silver_mongo_master.ipynb
+      - notebook:
+          path: ../src/silver/03_silver_batch_facts.ipynb
+      - notebook:
+          path: ../src/silver/04_silver_streaming_json.ipynb
+      - notebook:
+          path: ../src/gold/01_gold_dimensions.ipynb
+      - notebook:
+          path: ../src/gold/02_gold_facts.ipynb
+      - notebook:
+          path: ../src/gold/03_gold_aggregates.ipynb
+      - notebook:
+          path: ../src/gold/05_gold_innovation.ipynb
+      clusters:
+      - label: default
+        node_type_id: ${var.job_node_type}
+        driver_node_type_id: ${var.job_node_type}
+        num_workers: 0
+        azure_attributes:
+          availability: ON_DEMAND_AZURE
+        custom_tags:
+          cost_center: ${var.cost_center}
+          dev: ${var.developer}
+          environment: ${bundle.target}
+          managed_by: dab
+          owner: ${var.owner_team}
+          project: ${var.project}
+          branch: newupdated.feature
+          workflow_role: medallion_pipeline
+          ResourceClass: SingleNode
+        spark_conf:
+          spark.databricks.cluster.profile: singleNode
+          spark.master: local[*]
+        policy_id: ${resources.cluster_policies.maven_pipeline_compute.id}
+        apply_policy_default_values: true
+      tags:
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
+        environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
+        branch: newupdated.feature
+        workflow_role: medallion_pipeline
+      notifications:
+      - alerts:
+        - on-update-failure
+        - on-update-fatal-failure
+        - on-flow-failure
+        email_recipients: ${var.notification_emails}

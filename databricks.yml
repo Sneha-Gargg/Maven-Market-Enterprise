@@ -1,0 +1,197 @@
+# Bundle entry point; all resource definitions are under resources/.
+bundle:
+  name: maven_market_updated
+  databricks_cli_version: '>= 1.32.0, < 2.0.0'
+  engine: direct
+include:
+- resources/*.yml
+workspace:
+  host: https://adb-7405611654917779.19.azuredatabricks.net
+  root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
+run_as:
+  service_principal_name: ${var.runtime_sp}
+permissions:
+- user_name: anshmittal1323@gmail.com
+  level: CAN_MANAGE
+- service_principal_name: ${var.runtime_sp}
+  level: CAN_MANAGE
+sync:
+  exclude:
+  - .github/**
+  - resources/finalize_run.py
+  - resources/source_manifest.json
+  - resources/dashboard_settings.json
+  - README.md
+  - dashboard/**
+  - governance/**
+  - src/setup/bootstrap/**
+  - src/setup/seeding_scripts/00_drop_data_from_adls.ipynb
+  - resources/*.yml
+variables:
+  catalog:
+    description: Existing Unity Catalog project catalog.
+  dev_workspace_root_path:
+    description: Existing DEV deployment path. GitHub Actions overrides it for validation as the CI principal.
+    default: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
+  runtime_sp:
+    description: Runtime service-principal application ID; deployment authentication is separate.
+  warehouse_id:
+    description: Existing SQL warehouse. Deployment does not start or resize it; manual SQL checks and unpaused
+      alerts consume compute.
+    default: 88267ce6d68e6365
+  workspace_id:
+    default: '7405611654917779'
+  job_runtime:
+    description: New notebooks use try_to_date, requiring Databricks Runtime 17.2 or later.
+    default: 17.3.x-scala2.13
+  job_node_type:
+    default: Standard_D4ds_v7
+  pipeline_channel:
+    description: Lakeflow selects its own runtime; verify try_to_date support before the first approved update.
+    default: CURRENT
+  notification_emails:
+    description: Job and pipeline failure recipients; names only, never credentials.
+    type: complex
+    default:
+    - anshmittal1323@gmail.com
+  project:
+    default: maven_market
+  cost_center:
+    default: retail_analytics
+  developer:
+    default: anshmittal1323
+  owner_team:
+    default: data_engineers
+  pipeline_event_log_name:
+    default: event_log_maven_medallion_pipeline
+  alert_subscriptions:
+    description: Paused SQL-alert subscriptions, with recovery notifications.
+    type: complex
+    default:
+    - user_email: anshmittal1323@gmail.com
+  cost_operations_alert_subscriptions:
+    description: Notification destination for Maven Market Operations Admins in this workspace.
+    type: complex
+    default:
+    - destination_id: 5257dd65-eeb5-4876-8718-1c7a79182954
+  daily_cost_budget_usd:
+    description: Daily list-price alert threshold for the target project and, separately in DEV, the shared warehouse.
+      Excludes separate Azure charges. Notification only.
+    default: '5'
+  quarantine_record_threshold:
+    description: Alert when active distinct quarantine records exceed this review threshold.
+    default: '0'
+  stream_freshness_seconds:
+    default: '300'
+  live_kafka_scope:
+    description: Key Vault-backed secret scope for this target's live Kafka consumer.
+    default: ''
+  live_mongo_database:
+    description: MongoDB database for extraction only. Do not reuse DEV for another environment.
+    default: ''
+  live_orders_topic:
+    description: Environment-specific live orders topic. Empty until live access is provisioned.
+    default: ''
+  live_inventory_topic:
+    description: Environment-specific live inventory topic. Empty until live access is provisioned.
+    default: ''
+  dashboard_freshness_seconds:
+    default: '900'
+  dashboard_gold_prefix:
+    description: Set to v_approved_ for TEST or PROD after its first approved snapshot is published.
+    default: ''
+  business_dashboard_viewers:
+    description: Existing viewer groups with access to the target's approved Gold views.
+    type: complex
+    default: []
+  environment_label:
+    description: Display label matching the supplied dashboards environment filters.
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      root_path: ${var.dev_workspace_root_path}
+    presets:
+      name_prefix: '[dev ${workspace.current_user.short_name}] '
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 1
+      pipelines_development: false
+      tags: &id001
+        cost_center: ${var.cost_center}
+        dev: ${var.developer}
+        environment: ${bundle.target}
+        managed_by: dab
+        owner: ${var.owner_team}
+        project: ${var.project}
+        branch: newupdated.feature
+    variables:
+      catalog: maven_dev
+      runtime_sp: e231da3c-411f-4e1a-81e7-21eb07daddf2
+      environment_label: DEV
+      live_kafka_scope: kv-pysparksurvivors3
+      live_mongo_database: maven_market
+      live_orders_topic: online-orders
+      live_inventory_topic: inventory-events
+    git:
+      branch: newupdated.feature
+    resources:
+      jobs:
+        maven_refresh:
+          tasks:
+          # Give a previous four-core cluster one bounded window to release
+          # Azure quota. Never replay the pipeline or financial writes here.
+          - task_key: preflight
+            max_retries: 1
+            min_retry_interval_millis: 300000
+      pipelines:
+        maven_medallion:
+          permissions:
+          - user_name: kishorbankar481972@gmail.com
+            level: IS_OWNER
+  test:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    presets:
+      name_prefix: '[mm-updated-test] '
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 1
+      pipelines_development: false
+      tags: *id001
+    variables:
+      catalog: maven_test
+      runtime_sp: c1abb3fe-0dd5-4cb1-a704-1e995184bb08
+      environment_label: TEST
+      dashboard_gold_prefix: v_approved_
+    git:
+      branch: newupdated.feature
+    resources:
+      pipelines:
+        maven_medallion:
+          permissions:
+          - user_name: anshmittal1323@gmail.com
+            level: IS_OWNER
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    presets:
+      name_prefix: '[mm-updated-prod] '
+      trigger_pause_status: PAUSED
+      jobs_max_concurrent_runs: 1
+      pipelines_development: false
+      tags: *id001
+    variables:
+      catalog: maven_prod
+      runtime_sp: 2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8
+      environment_label: PROD
+      dashboard_gold_prefix: v_approved_
+    git:
+      branch: newupdated.feature
+    resources:
+      pipelines:
+        maven_medallion:
+          permissions:
+          - user_name: anshmittal1323@gmail.com
+            level: IS_OWNER

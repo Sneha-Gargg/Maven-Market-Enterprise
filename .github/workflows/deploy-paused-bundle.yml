@@ -1,0 +1,56 @@
+# Enable MM_ENABLE_TEST_CI for deployment on feature-branch pushes.
+# Enable MM_ENABLE_PROD_DEPLOYMENTS for reviewed maven-market-v* release tags.
+# Configure the test and production environments with DATABRICKS_CLIENT_ID
+# and matching Databricks OIDC policies. Require independent production
+# reviewers, prevent self-review, and disable administrator bypass.
+name: Verify TEST and promote a release to PROD
+
+on:
+  push:
+    branches: [newupdated.feature]
+    tags: ['maven-market-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-market-deployment
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: >-
+      (startsWith(github.ref, 'refs/tags/maven-market-v') && vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true') ||
+      (github.ref == 'refs/heads/newupdated.feature' && vars.MM_ENABLE_TEST_CI == 'true')
+    uses: ./.github/workflows/validate-bundle.yml
+
+  test:
+    needs: validate
+    uses: ./.github/workflows/deploy-target.yml
+    with:
+      target: test
+    permissions:
+      contents: read
+      id-token: write
+
+  verify-production-protection:
+    if: startsWith(github.ref, 'refs/tags/maven-market-v') && vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true'
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify independent production reviewers are configured
+        shell: bash
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" |
+            jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length) > 0) and .can_admins_bypass == false'
+
+  prod:
+    needs: verify-production-protection
+    uses: ./.github/workflows/deploy-target.yml
+    with:
+      target: prod
+    permissions:
+      contents: read
+      id-token: write

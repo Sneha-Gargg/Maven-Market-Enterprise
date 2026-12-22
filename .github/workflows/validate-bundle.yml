@@ -1,0 +1,112 @@
+name: Validate bundle
+
+on:
+  push:
+    branches: [newupdated.feature]
+  pull_request:
+    branches: [newupdated.feature]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SPARK_LOCAL_IP: 127.0.0.1
+      PYSPARK_SUBMIT_ARGS: "--master local[2] --conf spark.ui.enabled=false --conf spark.sql.shuffle.partitions=4 --conf spark.sql.session.timeZone=UTC pyspark-shell"
+      PYTHONPATH: src/bronze:src/silver:src/gold:src/setup:src/setup/seeding_scripts
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan project files for secrets
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --location --silent --show-error --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb' "$archive" | sha256sum --check -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          for path in src governance resources databricks.yml; do
+            "$RUNNER_TEMP/gitleaks" dir --no-banner --redact=100 "$path"
+          done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python resources/prepare_bundle.py
+      - run: git diff --exit-code -- resources/dashboards.yml
+      - run: python -m pip install pytest==8.3.4 chispa==0.11.1 pyspark==4.1.0
+      - run: python -m compileall -q src test resources
+      - run: python -m pytest -q test/unit_test --junitxml=reports/unit-tests.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: reports/unit-tests.xml
+      # The release workflow validates its own target in deploy-target.yml.
+      - name: Install the pinned Databricks CLI
+        if: ${{ github.workflow == 'Validate bundle' }}
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/databricks/cli/releases/download/v1.32.0/databricks_cli_1.32.0_linux_amd64.zip \
+            --output "$RUNNER_TEMP/databricks-cli.zip"
+          unzip -q "$RUNNER_TEMP/databricks-cli.zip" -d "$RUNNER_TEMP/databricks-cli"
+          echo "$RUNNER_TEMP/databricks-cli" >> "$GITHUB_PATH"
+      - name: Validate DEV and TEST bundles
+        if: ${{ github.workflow == 'Validate bundle' }}
+        shell: python
+        env:
+          # Validate both targets as the DEV CI principal in their shared workspace.
+          DATABRICKS_HOST: https://adb-7405611654917779.19.azuredatabricks.net
+          DATABRICKS_CLIENT_ID: e231da3c-411f-4e1a-81e7-21eb07daddf2
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: |
+          import base64
+          import json
+          import os
+          import subprocess
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          client_id = os.environ.pop("DATABRICKS_CLIENT_ID")
+          secret = os.environ.pop("DATABRICKS_CLIENT_SECRET", "").strip()
+          if not secret or any(char.isspace() for char in secret):
+              raise SystemExit("Set DATABRICKS_CLIENT_SECRET to the OAuth secret value for sp_mm_dev_deployer.")
+
+          # The CLI's default M2M request asks for all-apis. CI needs metadata reads.
+          credentials = base64.b64encode(f"{client_id}:{secret}".encode()).decode("ascii")
+          request = Request(
+              f"{os.environ['DATABRICKS_HOST']}/oidc/v1/token",
+              data=urlencode({
+                  "grant_type": "client_credentials",
+                  "scope": "workspace:read access-management:read",
+              }).encode("ascii"),
+          )
+          request.add_unredirected_header("Authorization", f"Basic {credentials}")
+          try:
+              with urlopen(request, timeout=30) as response:
+                  token = json.load(response).get("access_token")
+          except HTTPError as error:
+              raise SystemExit(f"Databricks OAuth rejected the read scopes or credential (HTTP {error.code}).") from None
+          except URLError:
+              raise SystemExit("Could not reach the Databricks OAuth endpoint.") from None
+          if not isinstance(token, str) or not token or any(char.isspace() for char in token):
+              raise SystemExit("Databricks OAuth returned no usable access token.")
+
+          print(f"::add-mask::{token}", flush=True)
+          # The CLI's token authentication accepts a short-lived OAuth bearer token.
+          os.environ.update(DATABRICKS_AUTH_TYPE="pat", DATABRICKS_TOKEN=token)
+          for target in ("dev", "test"):
+              command = ["databricks", "bundle", "validate", "-t", target]
+              if target == "dev":
+                  dev_path = "/Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}"
+                  command.extend(["--var", f"dev_workspace_root_path={dev_path}"])
+              subprocess.run(command, check=True)
