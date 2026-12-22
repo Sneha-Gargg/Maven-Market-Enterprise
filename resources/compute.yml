@@ -84,7 +84,7 @@ resources:
           hidden: true
         custom_tags.branch:
           type: fixed
-          value: newupdated.feature
+          value: ${var.release_branch}
           hidden: true
       permissions:
       - service_principal_name: ${var.runtime_sp}
@@ -166,7 +166,7 @@ resources:
           hidden: true
         custom_tags.branch:
           type: fixed
-          value: newupdated.feature
+          value: ${var.release_branch}
           hidden: true
         custom_tags.workflow_role:
           type: fixed

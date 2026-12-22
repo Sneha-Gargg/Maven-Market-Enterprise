@@ -59,7 +59,7 @@ resources:
           managed_by: dab
           owner: ${var.owner_team}
           project: ${var.project}
-          branch: newupdated.feature
+          branch: ${var.release_branch}
           workflow_role: medallion_pipeline
           ResourceClass: SingleNode
         spark_conf:
@@ -74,7 +74,7 @@ resources:
         managed_by: dab
         owner: ${var.owner_team}
         project: ${var.project}
-        branch: newupdated.feature
+        branch: ${var.release_branch}
         workflow_role: medallion_pipeline
       notifications:
       - alerts:

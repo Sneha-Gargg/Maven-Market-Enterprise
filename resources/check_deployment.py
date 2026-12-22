@@ -57,7 +57,8 @@ def verify_catalog(target):
     if len(resources["dashboards"]) != 8 or any(not d.get("id") for d in resources["dashboards"].values()):
         raise RuntimeError("Expected eight deployed dashboards")
 
-    checks = [("catalog", catalog, ("USE_CATALOG",), ())]
+    # The supplied operations notebook issues CREATE SCHEMA IF NOT EXISTS.
+    checks = [("catalog", catalog, ("USE_CATALOG", "CREATE_SCHEMA"), ())]
     for schema in ("landing", "bronze", "silver", "gold", "ops", "governance"):
         required = ["USE_SCHEMA"]
         if schema not in ("landing", "governance"):
@@ -65,7 +66,7 @@ def verify_catalog(target):
         if schema in ("bronze", "silver", "gold"):
             required.append("CREATE_MATERIALIZED_VIEW")
         if schema == "governance":
-            required = []
+            required.append("CREATE_FUNCTION")
         checks.append(("schema", f"{catalog}.{schema}", required, ()))
     for volume in ("raw_files", "synthetic_files", "_checkpoints"):
         raw = volume == "raw_files"

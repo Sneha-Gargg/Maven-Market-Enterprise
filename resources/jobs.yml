@@ -15,7 +15,7 @@ resources:
         managed_by: dab
         owner: ${var.owner_team}
         project: ${var.project}
-        branch: newupdated.feature
+        branch: ${var.release_branch}
         workflow_role: master_orchestrator
       job_clusters:
       - job_cluster_key: preflight_compute
@@ -43,7 +43,7 @@ resources:
             managed_by: dab
             owner: ${var.owner_team}
             project: ${var.project}
-            branch: newupdated.feature
+            branch: ${var.release_branch}
             workflow_role: master_prechecks
       - job_cluster_key: task_compute
         new_cluster:
@@ -70,7 +70,7 @@ resources:
             managed_by: dab
             owner: ${var.owner_team}
             project: ${var.project}
-            branch: newupdated.feature
+            branch: ${var.release_branch}
             workflow_role: master_orchestrator
       tasks:
       - task_key: preflight
@@ -117,6 +117,7 @@ resources:
             catalog: ${var.catalog}
             local_tz: Asia/Kolkata
             repo_root: ${workspace.file_path}
+            runtime_sp: ${var.runtime_sp}
       - task_key: verify_gold_governance
         job_cluster_key: task_compute
         timeout_seconds: 900
@@ -248,10 +249,6 @@ targets:
                 mongo_db: ${var.live_mongo_database}
                 topic_orders: ${var.live_orders_topic}
                 topic_inventory: ${var.live_inventory_topic}
-          - task_key: bootstrap_ops
-            notebook_task:
-              base_parameters:
-                runtime_sp: ${var.runtime_sp}
           - task_key: extract_mongodb
             depends_on: [{task_key: unit_tests}]
             job_cluster_key: preflight_compute

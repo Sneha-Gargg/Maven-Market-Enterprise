@@ -1,4 +1,4 @@
-# Enable MM_ENABLE_TEST_CI for deployment on feature-branch pushes.
+# Enable MM_ENABLE_TEST_CI for TEST deployment on main pushes.
 # Enable MM_ENABLE_PROD_DEPLOYMENTS for reviewed maven-market-v* release tags.
 # Configure the test and production environments with DATABRICKS_CLIENT_ID
 # and matching Databricks OIDC policies. Require independent production
@@ -7,7 +7,7 @@ name: Verify TEST and promote a release to PROD
 
 on:
   push:
-    branches: [newupdated.feature]
+    branches: [main]
     tags: ['maven-market-v*']
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
   validate:
     if: >-
       (startsWith(github.ref, 'refs/tags/maven-market-v') && vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true') ||
-      (github.ref == 'refs/heads/newupdated.feature' && vars.MM_ENABLE_TEST_CI == 'true')
+      (github.ref == 'refs/heads/main' && vars.MM_ENABLE_TEST_CI == 'true')
     uses: ./.github/workflows/validate-bundle.yml
 
   test:
@@ -36,6 +36,8 @@ jobs:
   verify-production-protection:
     if: startsWith(github.ref, 'refs/tags/maven-market-v') && vars.MM_ENABLE_PROD_DEPLOYMENTS == 'true'
     needs: test
+    permissions:
+      actions: read
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

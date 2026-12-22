@@ -19,10 +19,11 @@ def run_system_checks(spark, catalog, root, workspace_id, job_id, job_run_id):
     # These IDs come from Databricks' resolved runtime references, not a host alias.
     assert workspace_id == "7405611654917779", "Wrong workspace"
     assert job_id.isdecimal() and job_run_id.isdecimal(), "Unresolved runtime identifiers"
+    expected_branch = "newupdated.feature" if env == "dev" else "main"
     masters = [job for job in client.jobs.list()
                if (job.settings.tags or {}).get("project") == "maven_market"
                and (job.settings.tags or {}).get("environment") == env
-               and (job.settings.tags or {}).get("branch") == "newupdated.feature"
+               and (job.settings.tags or {}).get("branch") == expected_branch
                and (job.settings.tags or {}).get("workflow_role") == "master_orchestrator"]
     assert len(masters) == 1, f"Expected one {env} master job, got {len(masters)}"
     assert str(masters[0].job_id) == job_id, "Wrong master job"

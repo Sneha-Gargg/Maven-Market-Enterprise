@@ -2,9 +2,9 @@ name: Validate bundle
 
 on:
   push:
-    branches: [newupdated.feature]
+    branches: [newupdated.feature, main]
   pull_request:
-    branches: [newupdated.feature]
+    branches: [newupdated.feature, main]
   workflow_call:
 
 permissions:

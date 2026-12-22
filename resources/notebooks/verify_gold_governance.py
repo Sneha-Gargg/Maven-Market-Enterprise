@@ -2,6 +2,7 @@
 """Check the catalog administrator's Gold policies after a refresh."""
 import sys
 from pathlib import Path
+from databricks.sdk import WorkspaceClient
 
 for parameter in ("catalog", "repo_root"):
     dbutils.widgets.text(parameter, "")
@@ -31,23 +32,13 @@ if catalog == "maven_dev":
 
 root = Path(dbutils.widgets.get("repo_root"))
 sys.path.insert(0, str(root / "resources"))
-from gold_governance import COLUMN_MASKS, REGIONAL_TABLES
+from gold_governance import COLUMN_MASKS, REGIONAL_TABLES, gold_policy_attachments
 
-filters = spark.sql(f"""
-    SELECT table_name
-    FROM {catalog}.information_schema.row_filters
-    WHERE table_schema = 'gold'
-      AND filter_name = '{catalog}.governance.rls_sales_region' AND target_columns = 'sales_region'
-""").collect()
-masks = spark.sql(f"""
-    SELECT table_name, column_name, mask_name
-    FROM {catalog}.information_schema.column_masks
-    WHERE table_schema = 'gold'
-""").collect()
-missing_filters = set(REGIONAL_TABLES) - {row.table_name for row in filters}
-expected_masks = {(table, column, f"{catalog}.governance.{name}")
-                  for table, column, name in COLUMN_MASKS}
-missing_masks = expected_masks - {tuple(row) for row in masks}
+filters, masks = gold_policy_attachments(WorkspaceClient().tables.list(catalog_name=catalog, schema_name="gold"))
+expected_filter = (f"{catalog}.governance.rls_sales_region", ("sales_region",))
+missing_filters = {table for table in REGIONAL_TABLES if filters.get(table) != expected_filter}
+missing_masks = {(table, column, f"{catalog}.governance.{name}") for table, column, name in COLUMN_MASKS
+                 if masks.get((table, column)) != f"{catalog}.governance.{name}"}
 assert not missing_filters and not missing_masks, f"Missing filters {sorted(missing_filters)} or masks {sorted(missing_masks)}"
 
 assert spark.sql(f"SELECT COUNT(*) FROM {catalog}.gold.fact_sales").first()[0] > 0

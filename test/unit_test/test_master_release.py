@@ -11,6 +11,9 @@ RESOURCES = Path(__file__).resolve().parents[2] / "resources"
 spec = importlib.util.spec_from_file_location("master_release", RESOURCES / "master_release.py")
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
+spec = importlib.util.spec_from_file_location("gold_governance", RESOURCES / "gold_governance.py")
+governance = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(governance)
 
 
 def report(**changes):
@@ -21,6 +24,31 @@ def report(**changes):
 
 
 class TestMasterRelease(unittest.TestCase):
+    def test_first_release_attaches_missing_policies_without_replacing_existing_ones(self):
+        for catalog, principal in (
+            ("maven_test", "c1abb3fe-0dd5-4cb1-a704-1e995184bb08"),
+            ("maven_prod", "2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8"),
+        ):
+            fresh = list(governance.gold_policy_statements(
+                catalog, principal, existing_row_filters={}, existing_column_masks={}))
+            creates = [sql for sql in fresh if sql.startswith("CREATE FUNCTION IF NOT EXISTS")]
+            self.assertEqual(len(creates), 5)
+            self.assertTrue(all(f"session_user() = '{principal}'" in sql for sql in creates))
+            self.assertEqual(sum(" SET ROW FILTER " in sql for sql in fresh), len(governance.REGIONAL_TABLES))
+            self.assertEqual(sum(" SET MASK " in sql for sql in fresh), len(governance.COLUMN_MASKS))
+            self.assertTrue(all(f"{catalog}." in sql for sql in fresh))
+
+            table = SimpleNamespace(
+                name="dim_customer", row_filter=None, columns=[
+                    SimpleNamespace(name="email", mask=SimpleNamespace(function_name=f"{catalog}.governance.mask_pii_str"))
+                ])
+            filters, masks = governance.gold_policy_attachments([table])
+            partial = list(governance.gold_policy_statements(
+                catalog, principal, existing_functions={"mask_pii_str"},
+                existing_row_filters=filters, existing_column_masks=masks))
+            self.assertEqual(len(partial), len(fresh) - 2)
+            self.assertTrue(all("ALTER COLUMN email SET MASK" not in sql for sql in partial))
+
     def test_boundary(self):
         self.assertEqual(release.decision(report(), 0.99), ("APPROVED", 0.99))
         for row in (report(passed=98), report(critical=1), report(gap=0.01), report(gap=-0.01),

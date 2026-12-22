@@ -28,14 +28,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify release commit and preserve the bundle branch
+      - name: Verify the release commit belongs to main
         shell: bash
         run: |
           test "$TARGET" = test || test "$TARGET" = prod
           release_commit=$(git rev-parse "$GITHUB_SHA^{commit}")
           test "$(git rev-parse HEAD)" = "$release_commit"
-          git merge-base --is-ancestor "$release_commit" refs/remotes/origin/newupdated.feature
-          git switch -C newupdated.feature "$release_commit"
+          git merge-base --is-ancestor "$release_commit" refs/remotes/origin/main
+          git switch -C main "$release_commit"
           test -n "$DATABRICKS_CLIENT_ID"
       - uses: actions/setup-python@v5
         with:

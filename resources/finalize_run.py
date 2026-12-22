@@ -41,7 +41,8 @@ def main():
     assert run["state"].get("result_state") == "SUCCESS", "Cannot record success for an unsuccessful master"
     job = cli("jobs", "get", str(run["job_id"]))
     tags = job["settings"].get("tags", {})
-    assert tags.get("environment") == args.target and tags.get("branch") == "newupdated.feature"
+    expected_branch = "newupdated.feature" if args.target == "dev" else "main"
+    assert tags.get("environment") == args.target and tags.get("branch") == expected_branch
     assert tags.get("workflow_role") == "master_orchestrator"
     assert run.get("end_time", 0) > 0
     catalog = "maven_" + args.target

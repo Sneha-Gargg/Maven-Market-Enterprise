@@ -30,6 +30,9 @@ sync:
 variables:
   catalog:
     description: Existing Unity Catalog project catalog.
+  release_branch:
+    description: Source branch recorded on the target's resources and compute.
+    default: newupdated.feature
   medallion_landing_path:
     description: Unity Catalog landing path shared by the medallion pipeline and the master preflight check.
     default: /Volumes/${var.catalog}/landing/synthetic_files
@@ -127,7 +130,7 @@ targets:
         managed_by: dab
         owner: ${var.owner_team}
         project: ${var.project}
-        branch: newupdated.feature
+        branch: ${var.release_branch}
     variables:
       catalog: maven_dev
       runtime_sp: e231da3c-411f-4e1a-81e7-21eb07daddf2
@@ -164,11 +167,12 @@ targets:
       tags: *id001
     variables:
       catalog: maven_test
+      release_branch: main
       runtime_sp: c1abb3fe-0dd5-4cb1-a704-1e995184bb08
       environment_label: TEST
       dashboard_gold_prefix: v_approved_
     git:
-      branch: newupdated.feature
+      branch: main
     resources:
       pipelines:
         maven_medallion:
@@ -187,11 +191,12 @@ targets:
       tags: *id001
     variables:
       catalog: maven_prod
+      release_branch: main
       runtime_sp: 2c645c45-35ce-4f2e-8bc1-8f4dcfbf13a8
       environment_label: PROD
       dashboard_gold_prefix: v_approved_
     git:
-      branch: newupdated.feature
+      branch: main
     resources:
       pipelines:
         maven_medallion:
