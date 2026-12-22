@@ -96,6 +96,7 @@ class TestMasterRelease(unittest.TestCase):
             with patch.dict(sys.modules, {"databricks.sdk": sdk, "master_release": release}), \
                     patch.object(sys, "path", sys.path.copy()), \
                     patch.object(release, "gate_sql", return_value="gate"), \
+                    patch.object(release, "provision_sql", return_value=["create snapshot", "create views"]), \
                     patch.object(release, "publish_sql", return_value="write"):
                 def execute():
                     exec(code, {"spark": SimpleNamespace(sql=sql), "dbutils": utils})
@@ -105,5 +106,9 @@ class TestMasterRelease(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         execute()
             self.assertEqual(calls.count("write"), int(allowed and action == "publish"))
+            if allowed and action == "publish":
+                self.assertEqual(calls[-3:], ["create snapshot", "create views", "write"])
+            else:
+                self.assertNotIn("create snapshot", calls)
             if action == "check":
                 self.assertEqual(calls, [])

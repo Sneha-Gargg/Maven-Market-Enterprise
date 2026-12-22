@@ -29,8 +29,10 @@ FINANCIAL_COLUMNS = (
 COLUMN_MASKS = tuple(("dim_customer", column, "mask_pii_str") for column in PII_COLUMNS) + FINANCIAL_COLUMNS
 
 
-def gold_policy_statements(catalog, runtime):
-    if catalog not in ("maven_test", "maven_prod"):
+def gold_policy_statements(catalog, runtime, *, existing_functions=(), existing_row_filters=None,
+                           existing_column_masks=None):
+    bootstrap_dev = catalog == "maven_dev" and existing_row_filters is not None and existing_column_masks is not None
+    if catalog not in ("maven_test", "maven_prod") and not bootstrap_dev:
         raise ValueError(f"Unsupported governance target: {catalog}")
     from uuid import UUID
     runtime = str(UUID(runtime))
@@ -47,20 +49,34 @@ def gold_policy_statements(catalog, runtime):
         ("canada", "region LIKE 'Canada%'"),
     )
     regional_access = " OR ".join(f"({expr} AND is_account_group_member('maven_region_{role}'))" for role, expr in regions)
+    analyst = "is_account_group_member('maven_analysts')"
+    row_access = f"COALESCE({finance} OR {analyst} OR {regional_access}, FALSE)"
+    function_prefix = "CREATE OR REPLACE FUNCTION"
+    if bootstrap_dev:
+        membership = " OR ".join(f"is_account_group_member('maven_region_{role}')" for role, _ in regions)
+        row_access = (f"CASE WHEN {finance} THEN TRUE WHEN {membership} "
+                      f"THEN COALESCE({regional_access}, FALSE) ELSE {analyst} END")
+        pii = (f"{admin} OR is_account_group_member('maven_pii_readers') "
+               "OR is_account_group_member('maven_pii_authorized') OR is_account_group_member('pii_readers')")
+        function_prefix = "CREATE FUNCTION IF NOT EXISTS"
 
-    yield f"""CREATE OR REPLACE FUNCTION {governance}.rls_sales_region(region STRING)
-    RETURNS BOOLEAN RETURN COALESCE({finance}
-        OR is_account_group_member('maven_analysts') OR {regional_access}, FALSE)"""
-    yield f"""CREATE OR REPLACE FUNCTION {governance}.mask_pii_str(val STRING)
-    RETURNS STRING RETURN CASE WHEN val IS NULL OR {pii} THEN val ELSE 'MASKED' END"""
+    if not bootstrap_dev or "rls_sales_region" not in existing_functions:
+        yield f"""{function_prefix} {governance}.rls_sales_region(region STRING)
+        RETURNS BOOLEAN RETURN {row_access}"""
+    if not bootstrap_dev or "mask_pii_str" not in existing_functions:
+        yield f"""{function_prefix} {governance}.mask_pii_str(val STRING)
+        RETURNS STRING RETURN CASE WHEN val IS NULL OR {pii} THEN val ELSE 'MASKED' END"""
     for name, sql_type in (("mask_fin_12", "DECIMAL(12,2)"), ("mask_fin", "DECIMAL(18,2)"), ("mask_pct", "DECIMAL(6,2)")):
-        yield f"""CREATE OR REPLACE FUNCTION {governance}.{name}(val {sql_type})
-        RETURNS {sql_type} RETURN IF({finance}, val, NULL)"""
+        if not bootstrap_dev or name not in existing_functions:
+            yield f"""{function_prefix} {governance}.{name}(val {sql_type})
+            RETURNS {sql_type} RETURN IF({finance}, val, NULL)"""
 
     for table in REGIONAL_TABLES:
-        yield f"ALTER MATERIALIZED VIEW {catalog}.gold.{table} SET ROW FILTER {governance}.rls_sales_region ON (sales_region)"
+        if not bootstrap_dev or table not in existing_row_filters:
+            yield f"ALTER MATERIALIZED VIEW {catalog}.gold.{table} SET ROW FILTER {governance}.rls_sales_region ON (sales_region)"
     for table, column, function in COLUMN_MASKS:
-        yield f"ALTER MATERIALIZED VIEW {catalog}.gold.{table} ALTER COLUMN {column} SET MASK {governance}.{function}"
+        if not bootstrap_dev or (table, column) not in existing_column_masks:
+            yield f"ALTER MATERIALIZED VIEW {catalog}.gold.{table} ALTER COLUMN {column} SET MASK {governance}.{function}"
 
 
 if __name__ == "__main__":

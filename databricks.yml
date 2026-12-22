@@ -30,6 +30,9 @@ sync:
 variables:
   catalog:
     description: Existing Unity Catalog project catalog.
+  medallion_landing_path:
+    description: Unity Catalog landing path shared by the medallion pipeline and the master preflight check.
+    default: /Volumes/${var.catalog}/landing/synthetic_files
   dev_workspace_root_path:
     description: Existing DEV deployment path. GitHub Actions overrides it for validation as the CI principal.
     default: /Workspace/Users/anshmittal1323@gmail.com/.bundle/${bundle.name}/${bundle.target}

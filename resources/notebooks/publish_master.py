@@ -30,18 +30,17 @@ def publish(expected):
     if status != "APPROVED" or rate < 0.99 or report["update_id"] != expected or latest.update_id != expected:
         raise RuntimeError(f"Master approval is missing or stale ({status}). Previous dashboard snapshot retained.")
 
-    if catalog != "maven_dev":
-        published_objects = spark.sql(f"""
-            SELECT table_name FROM {catalog}.information_schema.tables
-            WHERE (table_schema = 'ops' AND table_name = 'master_dashboard_snapshot')
-               OR (table_schema = 'gold' AND table_name LIKE 'v_approved_%')
-        """).collect()
-        required_objects = {"master_dashboard_snapshot", *(f"v_approved_{name}" for name in COLUMNS)}
-        if not required_objects.issubset(row.table_name for row in published_objects):
-            for statement in provision_sql(catalog):
-                spark.sql(statement).collect()
-            if client.pipelines.get(pid).latest_updates[0].update_id != expected:
-                raise RuntimeError("A newer medallion update started during reporting setup.")
+    published_objects = spark.sql(f"""
+        SELECT table_schema, table_name FROM {catalog}.information_schema.tables
+        WHERE (table_schema = 'ops' AND table_name = 'master_dashboard_snapshot')
+           OR (table_schema = 'gold' AND table_name LIKE 'v_approved_%')
+    """).collect()
+    required_objects = {("ops", "master_dashboard_snapshot"), *(("gold", f"v_approved_{name}") for name in COLUMNS)}
+    if not required_objects.issubset((row.table_schema, row.table_name) for row in published_objects):
+        for statement in provision_sql(catalog):
+            spark.sql(statement).collect()
+        if client.pipelines.get(pid).latest_updates[0].update_id != expected:
+            raise RuntimeError("A newer medallion update started during reporting setup.")
 
     spark.sql(publish_sql(catalog, run_id, expected)).collect()
     return {"published_run": run_id, "update_id": expected, "pass_rate": rate,
