@@ -31,6 +31,12 @@ COLUMNS = {
                              "active_customers latest_event_ts",
 }
 
+CUSTOMER_ROW_FILTERS = {
+    "dim_customer": ("rls_dim_customer", ("country", "customer_sk")),
+    "agg_customer_loyalty": ("rls_country", ("country",)),
+    "agg_customer_rfm_segments": ("rls_country", ("country",)),
+}
+
 
 def environment(catalog):
     if catalog not in {"maven_dev", "maven_test", "maven_prod"}:
@@ -178,12 +184,14 @@ FROM observed WHERE NOT EXISTS (
 """
 
 
-def snapshot_query(catalog, run_id, update_id):
+def snapshot_query(catalog, run_id, update_id, *, include_customer_country=False):
     """Each record carries one typed source struct. All 16 sources switch together."""
     environment(catalog)
     branches = []
     for name, columns in COLUMNS.items():
         fields = ", ".join(columns.split())
+        if name == "dim_customer" and include_customer_country:
+            fields += ", country"
         structs = ", ".join(f"struct({fields}) AS {key}" if key == name else f"NULL AS {key}"
                             for key in COLUMNS)
         branches.append(f"SELECT {structs} FROM {catalog}.gold.{name}")
@@ -192,29 +200,42 @@ def snapshot_query(catalog, run_id, update_id):
               current_timestamp() AS published_at, candidate.* FROM ({rows}) candidate"""
 
 
-def publish_sql(catalog, run_id, update_id):
+def publish_sql(catalog, run_id, update_id, *, include_customer_country=False):
     return (f"INSERT OVERWRITE TABLE {catalog}.ops.master_dashboard_snapshot BY NAME\n"
-            + snapshot_query(catalog, run_id, update_id))
+            + snapshot_query(catalog, run_id, update_id, include_customer_country=include_customer_country))
 
 
-def provision_sql(catalog):
-    """Create the snapshot and views using the existing Gold governance policies."""
+def reporting_query(catalog, name, customer_filter=None):
     environment(catalog)
+    columns = COLUMNS[name].split()
+    where = f"s.{name} IS NOT NULL"
+    fields = []
+    for col in columns:
+        field = f"s.{name}.{col}"
+        if col == "gross_profit":
+            field = f"{catalog}.governance.mask_fin({field})"
+        fields.append(f"{field} AS {col}")
+    if "sales_region" in columns:
+        where += f" AND {catalog}.governance.rls_sales_region(s.{name}.sales_region)"
+    if customer_filter:
+        policy, inputs = CUSTOMER_ROW_FILTERS[name]
+        functions = {f"{catalog}.governance.{policy}", f"{catalog}.governance.{policy}_dev_runtime"}
+        if customer_filter not in functions:
+            raise ValueError(f"Unexpected customer reporting policy for {name}: {customer_filter}")
+        args = ", ".join(f"s.{name}.{column}" for column in inputs)
+        where += f" AND {customer_filter}({args})"
+    return f"SELECT {', '.join(fields)} FROM {catalog}.ops.master_dashboard_snapshot s WHERE {where}"
+
+
+def provision_sql(catalog, *, customer_filters=None):
+    """Create the snapshot and views using the existing Gold governance policies."""
+    customer_filters = customer_filters or {}
     store = f"{catalog}.ops.master_dashboard_snapshot"
-    empty = snapshot_query(catalog, 0, str(UUID(int=0)))
+    empty = snapshot_query(catalog, 0, str(UUID(int=0)), include_customer_country="dim_customer" in customer_filters)
     yield f"CREATE TABLE IF NOT EXISTS {store} USING DELTA AS {empty} WHERE false"
-    for name, columns in COLUMNS.items():
-        select = []
-        where = f"s.{name} IS NOT NULL"
-        for col in columns.split():
-            field = f"s.{name}.{col}"
-            if col == "gross_profit":
-                field = f"{catalog}.governance.mask_fin({field})"
-            select.append(f"{field} AS {col}")
-        if "sales_region" in columns.split():
-            where += f" AND {catalog}.governance.rls_sales_region(s.{name}.sales_region)"
+    for name in COLUMNS:
         yield (f"CREATE VIEW IF NOT EXISTS {catalog}.gold.v_approved_{name} AS\n"
-               f"SELECT {', '.join(select)} FROM {store} s WHERE {where}")
+               + reporting_query(catalog, name, customer_filters.get(name)))
 
 
 if __name__ == "__main__":

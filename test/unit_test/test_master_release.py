@@ -53,6 +53,18 @@ class TestMasterRelease(unittest.TestCase):
             self.assertEqual("mask_fin(" in ddl, "gross_profit" in columns)
         self.assertEqual(set(release.COLUMNS["dim_customer"].split()), {"customer_sk", "customer_id", "loyalty_tier"})
 
+        filters = {"dim_customer": "maven_dev.governance.rls_dim_customer_dev_runtime",
+                   "agg_customer_loyalty": "maven_dev.governance.rls_country_dev_runtime"}
+        secured = list(release.provision_sql("maven_dev", customer_filters=filters))
+        self.assertIn("struct(customer_sk, customer_id, loyalty_tier, country)", secured[0])
+        customer = next(query for query in secured if ".v_approved_dim_customer AS" in query)
+        self.assertIn("rls_dim_customer_dev_runtime(s.dim_customer.country, s.dim_customer.customer_sk)", customer)
+        self.assertNotIn("country AS country", customer)
+        loyalty = next(query for query in secured if ".v_approved_agg_customer_loyalty AS" in query)
+        self.assertIn("rls_country_dev_runtime(s.agg_customer_loyalty.country)", loyalty)
+        with self.assertRaisesRegex(ValueError, "Unexpected customer reporting policy"):
+            release.reporting_query("maven_dev", "dim_customer", "maven_test.governance.rls_dim_customer")
+
     def test_landed_input_run_requires_all_non_live_tasks(self):
         keys = ["preflight", "unit_tests", "medallion", "bootstrap_ops",
                 "verify_gold_governance", "integration_tests", "collect_metrics"]
@@ -91,6 +103,7 @@ class TestMasterRelease(unittest.TestCase):
             sdk = ModuleType("databricks.sdk")
             sdk.WorkspaceClient = lambda: SimpleNamespace(
                 api_client=SimpleNamespace(do=lambda *a, **kw: {"tasks": tasks}),
+                tables=SimpleNamespace(get=lambda name: SimpleNamespace(row_filter=None)),
                 pipelines=SimpleNamespace(get=lambda pid: SimpleNamespace(
                     latest_updates=[SimpleNamespace(update_id=latest)])))
             with patch.dict(sys.modules, {"databricks.sdk": sdk, "master_release": release}), \

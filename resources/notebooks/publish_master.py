@@ -9,7 +9,8 @@ def publish(expected):
     from databricks.sdk import WorkspaceClient
 
     sys.path.insert(0, str(Path(dbutils.widgets.get("repo_root")) / "resources"))
-    from master_release import COLUMNS, gate_sql, decision, provision_sql, publish_sql
+    from master_release import (COLUMNS, CUSTOMER_ROW_FILTERS, decision, gate_sql, provision_sql,
+                                publish_sql, reporting_query)
 
     catalog = dbutils.widgets.get("catalog")
     pid = dbutils.widgets.get("pipeline_id")
@@ -30,19 +31,58 @@ def publish(expected):
     if status != "APPROVED" or rate < 0.99 or report["update_id"] != expected or latest.update_id != expected:
         raise RuntimeError(f"Master approval is missing or stale ({status}). Previous dashboard snapshot retained.")
 
+    customer_filters = {}
+    if catalog == "maven_dev":
+        for name, (_, columns) in CUSTOMER_ROW_FILTERS.items():
+            attached = client.tables.get(f"{catalog}.gold.{name}").row_filter
+            if attached:
+                if tuple(attached.input_column_names) != columns:
+                    raise RuntimeError(f"Unexpected customer policy inputs for {name}")
+                reporting_query(catalog, name, attached.function_name)
+                customer_filters[name] = attached.function_name
+
     published_objects = spark.sql(f"""
         SELECT table_schema, table_name FROM {catalog}.information_schema.tables
         WHERE (table_schema = 'ops' AND table_name = 'master_dashboard_snapshot')
            OR (table_schema = 'gold' AND table_name LIKE 'v_approved_%')
     """).collect()
+    published_objects = {(row.table_schema, row.table_name) for row in published_objects}
     required_objects = {("ops", "master_dashboard_snapshot"), *(("gold", f"v_approved_{name}") for name in COLUMNS)}
-    if not required_objects.issubset((row.table_schema, row.table_name) for row in published_objects):
-        for statement in provision_sql(catalog):
-            spark.sql(statement).collect()
-        if client.pipelines.get(pid).latest_updates[0].update_id != expected:
-            raise RuntimeError("A newer medallion update started during reporting setup.")
+    include_customer_country = "dim_customer" in customer_filters
+    snapshot = f"{catalog}.ops.master_dashboard_snapshot"
+    if catalog == "maven_dev" and ("ops", "master_dashboard_snapshot") in published_objects:
+        has_country = "country" in spark.table(snapshot).schema["dim_customer"].dataType.fieldNames()
+        if include_customer_country and not has_country:
+            spark.sql(f"ALTER TABLE {snapshot} ADD COLUMNS (dim_customer.country STRING)").collect()
+        include_customer_country = include_customer_country or has_country
 
-    spark.sql(publish_sql(catalog, run_id, expected)).collect()
+    if not required_objects.issubset(published_objects):
+        for statement in provision_sql(catalog, customer_filters=customer_filters):
+            spark.sql(statement).collect()
+
+    if customer_filters and any(("gold", f"v_approved_{name}") in published_objects for name in customer_filters):
+        definitions = spark.sql(f"""
+            SELECT table_name, view_definition FROM {catalog}.information_schema.views
+            WHERE table_schema = 'gold' AND table_name LIKE 'v_approved_%'
+        """).collect()
+        existing = {row.table_name: " ".join((row.view_definition or "").split()) for row in definitions}
+        for name, function in customer_filters.items():
+            view = f"v_approved_{name}"
+            if ("gold", view) not in published_objects:
+                continue
+            base_function = f"{catalog}.governance.{CUSTOMER_ROW_FILTERS[name][0]}"
+            current_query = reporting_query(catalog, name, function)
+            approved = {" ".join(reporting_query(catalog, name, policy).split())
+                        for policy in (function, base_function)}
+            if existing.get(view) in approved:
+                continue
+            if existing.get(view) != " ".join(reporting_query(catalog, name).split()):
+                raise RuntimeError(f"Review the existing definition of {catalog}.gold.{view} before publishing")
+            spark.sql(f"ALTER VIEW {catalog}.gold.{view} AS {current_query}").collect()
+
+    if client.pipelines.get(pid).latest_updates[0].update_id != expected:
+        raise RuntimeError("A newer medallion update started during reporting setup.")
+    spark.sql(publish_sql(catalog, run_id, expected, include_customer_country=include_customer_country)).collect()
     return {"published_run": run_id, "update_id": expected, "pass_rate": rate,
             "comparisons": report["comparisons"]}
 
