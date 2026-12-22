@@ -13,7 +13,7 @@ resources:
       root_path: ${workspace.file_path}/src
       configuration:
         catalog: ${var.catalog}
-        landing_path: /Volumes/${var.catalog}/landing/synthetic_files
+        landing_path: ${var.medallion_landing_path}
         repo_root: ${workspace.file_path}
         environment: ${bundle.target}
         batch_id: updated_${bundle.target}

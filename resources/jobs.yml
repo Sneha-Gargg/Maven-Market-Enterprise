@@ -84,6 +84,7 @@ resources:
             catalog: ${var.catalog}
             target_env: ${bundle.target}
             workspace_id: ${var.workspace_id}
+            landing_path: ${var.medallion_landing_path}
       - task_key: unit_tests
         job_cluster_key: preflight_compute
         timeout_seconds: 1800
@@ -247,6 +248,10 @@ targets:
                 mongo_db: ${var.live_mongo_database}
                 topic_orders: ${var.live_orders_topic}
                 topic_inventory: ${var.live_inventory_topic}
+          - task_key: bootstrap_ops
+            notebook_task:
+              base_parameters:
+                runtime_sp: ${var.runtime_sp}
           - task_key: extract_mongodb
             depends_on: [{task_key: unit_tests}]
             job_cluster_key: preflight_compute
