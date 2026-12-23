@@ -4,7 +4,8 @@
       "name": "d3_fact_online_orders",
       "displayName": "Approved online orders",
       "queryLines": [
-        "SELECT order_id,event_ts,CAST(event_ts AS DATE) AS order_day,DATE_TRUNC('MINUTE',event_ts) AS order_minute,\n",
+        "SELECT order_id,event_ts,DATE_FORMAT(event_ts,'yyyy-MM-dd HH:mm:ss') AS event_time_label,\n",
+        "       CAST(event_ts AS DATE) AS order_day,DATE_TRUNC('MINUTE',event_ts) AS order_minute,\n",
         "       sales_region,payment_method,order_status,channel,store_sk,gross_order_value,discount_amount,net_order_value\n",
         "FROM maven_dev.gold.v_approved_fact_online_orders\n"
       ]
@@ -184,6 +185,13 @@
         "  SELECT * FROM live UNION ALL SELECT * FROM master_inventory\n",
         ")\n",
         "SELECT *,CAST(minute_utc AS DATE) AS event_day,\n",
+        "       CASE WHEN feed='Orders' THEN record_count ELSE 0 END AS order_events,\n",
+        "       CASE WHEN feed='Inventory' THEN record_count ELSE 0 END AS inventory_events,\n",
+        "       CASE WHEN feed='Orders' THEN COALESCE(gross_order_value,0) ELSE 0 END AS order_gross_value,\n",
+        "       CASE WHEN feed='Inventory' THEN COALESCE(quantity_delta,0) ELSE 0 END AS inventory_net_units,\n",
+        "       CASE WHEN published_at IS NOT NULL THEN 'Approved' ELSE 'Awaiting approval — inventory history shown' END AS snapshot_state,\n",
+        "       DATE_FORMAT(latest_event_ts,'yyyy-MM-dd HH:mm:ss') AS latest_event_label,\n",
+        "       COALESCE(DATE_FORMAT(published_at,'yyyy-MM-dd HH:mm:ss'),'Awaiting approval') AS published_label,\n",
         "       DATE_FORMAT(minute_utc,'yyyy-MM-dd HH:mm') AS event_minute_label,\n",
         "       COALESCE(DATE_FORMAT(published_at,'yyyy-MM-dd HH:mm:ss'),'Awaiting live approval') AS publication_label,\n",
         "       COALESCE(pipeline_update_id,'Master snapshot') AS update_label\n",
@@ -293,8 +301,8 @@
                   "datasetName": "d3_fact_online_orders",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(`net_order_value`),0)"
+                      "name": "sum(net_order_value)",
+                      "expression": "SUM(`net_order_value`)"
                     }
                   ],
                   "disaggregated": false
@@ -313,7 +321,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(net_order_value)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -782,8 +790,8 @@
                       "expression": "`order_id`"
                     },
                     {
-                      "name": "seen",
-                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
+                      "name": "event_time_label",
+                      "expression": "`event_time_label`"
                     },
                     {
                       "name": "sales_region",
@@ -806,7 +814,7 @@
                   "orders": [
                     {
                       "direction": "DESC",
-                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
+                      "expression": "`event_time_label`"
                     },
                     {
                       "direction": "ASC",
@@ -843,7 +851,7 @@
                     "allowHTML": false
                   },
                   {
-                    "fieldName": "seen",
+                    "fieldName": "event_time_label",
                     "title": "Event time",
                     "displayName": "Event time",
                     "order": 1,
@@ -2046,8 +2054,8 @@
                       "expression": "`order_id`"
                     },
                     {
-                      "name": "seen",
-                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
+                      "name": "event_time_label",
+                      "expression": "`event_time_label`"
                     },
                     {
                       "name": "sales_region",
@@ -2082,7 +2090,7 @@
                   "orders": [
                     {
                       "direction": "DESC",
-                      "expression": "DATE_FORMAT(`event_ts`,'yyyy-MM-dd HH:mm:ss')"
+                      "expression": "`event_time_label`"
                     },
                     {
                       "direction": "ASC",
@@ -2119,7 +2127,7 @@
                     "allowHTML": false
                   },
                   {
-                    "fieldName": "seen",
+                    "fieldName": "event_time_label",
                     "title": "Event time",
                     "displayName": "Event time",
                     "order": 1,
@@ -2422,8 +2430,8 @@
                   "datasetName": "approved_live_kafka",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Orders' THEN `record_count` END),0)"
+                      "name": "sum(order_events)",
+                      "expression": "SUM(`order_events`)"
                     }
                   ],
                   "disaggregated": false
@@ -2442,7 +2450,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(order_events)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -2478,8 +2486,8 @@
                   "datasetName": "approved_live_kafka",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Inventory' THEN `record_count` END),0)"
+                      "name": "sum(inventory_events)",
+                      "expression": "SUM(`inventory_events`)"
                     }
                   ],
                   "disaggregated": false
@@ -2498,7 +2506,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(inventory_events)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -2534,8 +2542,8 @@
                   "datasetName": "approved_live_kafka",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Orders' THEN `gross_order_value` END),0)"
+                      "name": "sum(order_gross_value)",
+                      "expression": "SUM(`order_gross_value`)"
                     }
                   ],
                   "disaggregated": false
@@ -2554,7 +2562,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(order_gross_value)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-currency",
@@ -2591,8 +2599,8 @@
                   "datasetName": "approved_live_kafka",
                   "fields": [
                     {
-                      "name": "Value",
-                      "expression": "COALESCE(SUM(CASE WHEN `feed`='Inventory' THEN `quantity_delta` END),0)"
+                      "name": "sum(inventory_net_units)",
+                      "expression": "SUM(`inventory_net_units`)"
                     }
                   ],
                   "disaggregated": false
@@ -2611,7 +2619,7 @@
               },
               "encodings": {
                 "value": {
-                  "fieldName": "Value",
+                  "fieldName": "sum(inventory_net_units)",
                   "rowNumber": 0,
                   "format": {
                     "type": "number-plain",
@@ -2647,20 +2655,20 @@
                   "datasetName": "approved_live_kafka",
                   "fields": [
                     {
-                      "name": "state",
-                      "expression": "CASE WHEN COUNT(`published_at`)>0 THEN 'Approved' WHEN COUNT(`publication_source`)>0 THEN 'Awaiting approval · inventory history shown' ELSE 'No records in this selection' END"
+                      "name": "min(snapshot_state)",
+                      "expression": "MIN(`snapshot_state`)"
                     },
                     {
-                      "name": "event_seen",
-                      "expression": "COALESCE(DATE_FORMAT(MAX(`latest_event_ts`),'yyyy-MM-dd HH:mm:ss'),'Unavailable')"
+                      "name": "max(latest_event_label)",
+                      "expression": "MAX(`latest_event_label`)"
                     },
                     {
-                      "name": "published",
-                      "expression": "COALESCE(DATE_FORMAT(MAX(`published_at`),'yyyy-MM-dd HH:mm:ss'),'Awaiting approval')"
+                      "name": "max(published_label)",
+                      "expression": "MAX(`published_label`)"
                     },
                     {
-                      "name": "delay",
-                      "expression": "COALESCE(CONCAT(CAST(MAX_BY(`latest_event_to_dashboard_seconds`,`latest_event_ts`) AS STRING),' s'),'Awaiting approval')"
+                      "name": "min(latest_event_to_dashboard_seconds)",
+                      "expression": "MIN(`latest_event_to_dashboard_seconds`)"
                     }
                   ],
                   "disaggregated": false
@@ -2668,7 +2676,7 @@
               }
             ],
             "spec": {
-              "version": 1,
+              "version": 2,
               "widgetType": "table",
               "data": {
                 "queryName": "main_query"
@@ -2680,67 +2688,24 @@
               "encodings": {
                 "columns": [
                   {
-                    "fieldName": "state",
-                    "title": "Live snapshot",
-                    "displayName": "Live snapshot",
-                    "order": 0,
-                    "visible": true,
-                    "type": "string",
-                    "displayAs": "string",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "fieldName": "min(snapshot_state)",
+                    "displayName": "Live snapshot"
                   },
                   {
-                    "fieldName": "event_seen",
-                    "title": "Latest event",
-                    "displayName": "Latest event",
-                    "order": 1,
-                    "visible": true,
-                    "type": "string",
-                    "displayAs": "string",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "fieldName": "max(latest_event_label)",
+                    "displayName": "Latest event"
                   },
                   {
-                    "fieldName": "published",
-                    "title": "Live publication time",
-                    "displayName": "Live publication time",
-                    "order": 2,
-                    "visible": true,
-                    "type": "string",
-                    "displayAs": "string",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "fieldName": "max(published_label)",
+                    "displayName": "Live publication time"
                   },
                   {
-                    "fieldName": "delay",
-                    "title": "Latest event to live publication",
-                    "displayName": "Latest event to live publication",
-                    "order": 3,
-                    "visible": true,
-                    "type": "string",
-                    "displayAs": "string",
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "allowHTML": false
+                    "fieldName": "min(latest_event_to_dashboard_seconds)",
+                    "displayName": "Latest event to live publication (seconds)"
                   }
                 ]
               },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "itemsPerPage": 1
+              "rowsPerPage": 10
             }
           },
           "position": {
@@ -2928,7 +2893,7 @@
                     },
                     {
                       "name": "Net units",
-                      "expression": "SUM(CASE WHEN `feed`='Inventory' THEN `quantity_delta` END)"
+                      "expression": "SUM(`inventory_net_units`)"
                     }
                   ],
                   "disaggregated": false
@@ -2983,7 +2948,7 @@
                     },
                     {
                       "name": "Gross value (USD)",
-                      "expression": "SUM(CASE WHEN `feed`='Orders' THEN `gross_order_value` END)"
+                      "expression": "SUM(`order_gross_value`)"
                     }
                   ],
                   "disaggregated": false
