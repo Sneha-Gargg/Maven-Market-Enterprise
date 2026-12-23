@@ -13,7 +13,7 @@ KEYS = ("commercial_performance", "customers_products", "real_time_orders", "reg
 REVIEWED_HASHES = {
     "dashboard/01_Commercial_Performance.lvdash.json": "b25e865c920a4fe48f581195a681e3133663dec60dc4c597d8c5b63104c8294a",
     "dashboard/02_Customers_and_Products.lvdash.json": "0edf2d4ac20ebe484ce56b6d5f3ed4a60e069c57bbb1da2edc235ac48431503a",
-    "dashboard/03_Real_Time_Orders.lvdash.json": "ec955e2ae0d07b759a71f8bbf14bc09539e775177c41e3ca4e9359206def8263",
+    "dashboard/03_Real_Time_Orders.lvdash.json": "63eabdfe92d60bc6ba4b63b311a523f5f230987e02acaaacb8912c0720b3db47",
     "dashboard/05_Data_Quality.lvdash.json": "9ae54a3afae1aef6535bc1e465b59ea53a7f1358a61410a8d2ae6dc88b08d4c0",
     "dashboard/06_Platform_Operations.lvdash.json": "ccae0cdee2c0cec1a02d786c0cbf56cff50fd468fae8769f09dfe433a2b3b131",
     "dashboard/08_Maven_Cost_Monitoring.lvdash.json": "f36d53015a501730a2adfaf118f164674d751b372ff1e27c3a2516374598d5c6",
